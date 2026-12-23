@@ -58,5 +58,17 @@ final class NativeArchive {
         return decode(input, 0, track, 0, 15);
     }
 
+    static byte[] progress(byte[] input, String track) {
+        return decode(input, 0, track, 0, 16);
+    }
+
+    static byte[] kartSample(byte[] html, long kart, String track) {
+        return decode(html, kart, track, 0, 17);
+    }
+
+    static byte[] kartScores(byte[] samples, int days, String track) {
+        return decode(samples, days, track, 0, 18);
+    }
+
     static native void closeStream(long stream);
 }

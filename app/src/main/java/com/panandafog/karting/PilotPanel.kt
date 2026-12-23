@@ -69,6 +69,8 @@ internal fun PilotPanel(club: Club, id: Long, exit: () -> Unit) {
                         val laps = pilot.laps?.let { stringResource(R.string.laps, it) }
                         Caption(listOfNotNull(races, laps).joinToString("  ·  "))
                         Spacer(Modifier.height(16.dp))
+                        ProgressCard(club, remember(pilot) { pilot.heats.map(::ProgressRun) }, pilot.races)
+                        Spacer(Modifier.height(16.dp))
                         Text(stringResource(R.string.races), style = MaterialTheme.typography.titleMedium)
                         if (pilot.heats.isEmpty()) Caption(stringResource(R.string.empty))
                     }

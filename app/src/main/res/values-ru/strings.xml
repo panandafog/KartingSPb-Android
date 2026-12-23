@@ -82,4 +82,27 @@
     <string name="older_pilots">Загрузить пилотов из более ранних заездов</string>
     <string name="directory">Каталог пилотов и избранное</string>
     <string name="box_ranking">Рейтинг Activity Box</string>
+    <string name="progress">Лучшие круги по заездам</string>
+    <string name="by_day">День</string>
+    <string name="by_week">Неделя</string>
+    <string name="by_month">Месяц</string>
+    <string name="by_year">Год</string>
+    <string name="avg_position">Ср. место</string>
+    <string name="podiums">Подиумы</string>
+    <string name="wins">Победы</string>
+    <string name="track_days">Дней на трассе · %1$d</string>
+    <string name="median">Медиана</string>
+    <string name="best_three">Ср. трёх лучших</string>
+    <string name="near_best">В 0,5 с</string>
+    <string name="stability_hint">Сколько зачётных кругов в пределах полусекунды от лучшего.</string>
+    <string name="comparison">Сравнение темпа</string>
+    <string name="comparison_hint">Медиана и отставание от лучшей медианы. Минимум два зачётных круга на пилота.</string>
+    <string name="adjusted">С поправкой</string>
+    <string name="adjusted_hint">Сравниваем одних и тех же пилотов на разных картах за день на одной конфигурации. Минус означает, что карт быстрее медианы своей группы. Разные группы несопоставимы.</string>
+    <string name="average_hint">Среднее по лучшим кругам каждого заезда на этом карте.</string>
+    <string name="no_comparison">Мало данных для сравнения. Попробуйте увеличить период.</string>
+    <string name="unranked">Картов без достаточных данных · %1$d</string>
+    <string name="fleet">Группа сравнения %1$d</string>
+    <string name="comparisons">Сопоставлений · %1$d</string>
+    <string name="sample_size">В архиве доступны результаты %1$d из %2$d заездов.</string>
 </resources>

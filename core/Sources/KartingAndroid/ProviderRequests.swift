@@ -45,8 +45,12 @@ struct ProviderRequest: Decodable {
             }
             return try encoder.encode(Route(url: url, kartChrono: direct))
         case .profile:
-            guard let id, let reference = TimingProfileReference(track: track, kind: .driver, id: id) else {
+            guard let id, let reference = TimingProfileReference(track: track, kind: karts == true ? .kart : .driver, id: id) else {
                 throw ArchiveError.format
+            }
+            if karts == true {
+                guard let period = TimingPeriod.allCases.first(where: { $0.days == days }) else { throw ArchiveError.format }
+                return try encoder.encode(Route(url: TimingProfileParser.url(for: reference, period: period)))
             }
             return try encoder.encode(Route(url: reference.url))
         case .ranking:

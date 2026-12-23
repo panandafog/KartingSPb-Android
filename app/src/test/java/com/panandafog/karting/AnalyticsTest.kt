@@ -1,0 +1,62 @@
+package com.panandafog.karting
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+class AnalyticsTest {
+    private val club = Club.PREMIUM
+
+    @Test fun progressUsesCalendarPeriodsAndChronologicalPoints() {
+        val runs = listOf(ProgressRun("c", 108005, "32.441", "C", 3),
+            ProgressRun("b", 108000, "31.210", "B", 1), ProgressRun("a", 200, "35.110", "A"))
+        val day = club.progress(runs, "day", null)
+        check(day.races == 2 && day.days == 1 && day.mean == 31826 && day.best == 31210)
+        check(day.position == 2.0 && day.wins == 1 && day.podiums == 2)
+        check(day.points.map { it.run.id } == listOf("b", "c"))
+        val earlier = club.progress(runs, "day", day.previous)
+        check(earlier.next == day.start && earlier.position == null && earlier.races == 1)
+        check(club.progress(runs, "all", null).days == 2)
+    }
+
+    @Test fun compareProtocolRows() {
+        val race = PersonalRace("r", "Race", "", null, null)
+        val session = """[{"id":"a","position":1},{"id":"b","position":2}]"""
+        val laps = """[{"participantId":"a","lapNumber":1,"LapTimeMs":32001},{"participantId":"a","lapNumber":2,"LapTimeMs":34001},
+            {"participantId":"b","lapNumber":1,"LapTimeMs":31000},{"participantId":"b","lapNumber":2,"LapTimeMs":31500}]"""
+        val roster = PersonalResults.drivers(club.key, race, session, null, laps)
+        check(roster.first().pace == DriverPace(1, 1751, 33001, 2, 1, null))
+        check(roster.last().pace == DriverPace(0, 0, 31250, 2, 2, null))
+    }
+
+    @Test fun rankOnlyKartsDrivenByTheSamePilot() {
+        val date = ZonedDateTime.now(ProgressRun.moscow).minusHours(1)
+            .format(DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.US))
+        fun sample(kart: Long, driver: Long, ms: Int): String {
+            val html = """<h4>Kart $kart</h4><table><tbody><tr><td>${lapTime(ms)}</td>
+                <td><a href="/tracks/premium/drivers/$driver">A</a></td>
+                <td><a href="/tracks/premium/heats/$kart">Heat</a></td><td>$date</td></tr></tbody></table>"""
+            return checkNotNull(NativeArchive.kartSample(html.encodeToByteArray(), kart, club.key)).decodeToString()
+        }
+        check(club.requests.kartProfile(1, 14).contains("/karts/1?m=times&p=14d"))
+        val samples = listOf(sample(1, 3, 30000), sample(2, 3, 29000), sample(3, 4, 25000))
+        val fleet = KartAnalysis.scores(club, 14, samples)
+        check(fleet.first().average == 30000 && fleet.first().count == 1)
+        check(fleet.map { it.percent } == listOf(1.7, -1.7, null))
+        check(runCatching { KartAnalysis.scores(Club.REVO, 14, samples) }.isFailure)
+    }
+
+    @Test fun publicKartSample() {
+        assumeTrue(java.lang.Boolean.getBoolean("liveSmoke"))
+        runBlocking {
+            val karts = PublicTiming.ranking(club, true, 14)
+            val samples = KartAnalysis.load(club, 14, karts)
+            println("Karts " + karts.size + " profiles " + samples.size + " averages " +
+                samples.count { it.average != null } + " adjusted " + samples.count { it.percent != null })
+            check(samples.any { it.average != null })
+        }
+    }
+}

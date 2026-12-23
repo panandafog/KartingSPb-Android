@@ -44,11 +44,9 @@ private struct ProtocolInput: Decodable {
         let heat = try ActivityBoxRaceParser.details(race, results: source, laps: laps.map { Data($0.utf8) },
                                                       history: source == details ? nil : details)
         let personalID = race.personalDriver(in: heat)
-        return heat.drivers.map { row in
-            var driver = result(row)
-            driver.personal = row.id == personalID
-            return driver
-        }
+        var rows = resultsForDisplay(heat.drivers)
+        for index in rows.indices { rows[index].personal = heat.drivers[index].id == personalID }
+        return rows
     }
 }
 

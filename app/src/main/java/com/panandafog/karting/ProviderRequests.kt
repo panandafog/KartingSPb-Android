@@ -40,6 +40,12 @@ internal class ProviderRequests(private val track: String) {
     }
 
     fun profile(id: Long) = plan("profile") { put("id", id) }.getString("url")
+    fun kartProfile(id: Long, days: Int) = plan("profile") {
+        put("id", id)
+        put("karts", true)
+        put("days", days)
+    }.getString("url")
+
     fun ranking(karts: Boolean, days: Int) = plan("ranking") {
         put("days", days)
         put("karts", karts)

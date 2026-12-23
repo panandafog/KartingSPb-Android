@@ -82,4 +82,27 @@
     <string name="older_pilots">Load drivers from older races</string>
     <string name="directory">Driver directory and favorites</string>
     <string name="box_ranking">Activity Box rankings</string>
+    <string name="progress">Best laps by race</string>
+    <string name="by_day">Day</string>
+    <string name="by_week">Week</string>
+    <string name="by_month">Month</string>
+    <string name="by_year">Year</string>
+    <string name="avg_position">Avg. position</string>
+    <string name="podiums">Podiums</string>
+    <string name="wins">Wins</string>
+    <string name="track_days">Days on track · %1$d</string>
+    <string name="median">Median</string>
+    <string name="best_three">Best 3 avg.</string>
+    <string name="near_best">Within 0.5 s</string>
+    <string name="stability_hint">Laps within half a second of your best out of all eligible laps.</string>
+    <string name="comparison">Pace comparison</string>
+    <string name="comparison_hint">Median time and gap to the fastest median. At least two eligible laps per driver.</string>
+    <string name="adjusted">Driver-adjusted</string>
+    <string name="adjusted_hint">Compares the same drivers on different karts on the same day and layout. Negative values mean faster than the group median. Compare within each group only.</string>
+    <string name="average_hint">Average of the best lap from each race on this kart.</string>
+    <string name="no_comparison">Not enough data for a comparison. Try a longer period.</string>
+    <string name="unranked">Karts without enough data · %1$d</string>
+    <string name="fleet">Comparison group %1$d</string>
+    <string name="comparisons">Comparisons · %1$d</string>
+    <string name="sample_size">Races with available results · %1$d of %2$d</string>
 </resources>

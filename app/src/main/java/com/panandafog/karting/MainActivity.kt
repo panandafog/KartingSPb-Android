@@ -233,6 +233,16 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null) {
                 driver.average?.let { Column { Caption(stringResource(R.string.average)); Text(it) } }
             }
         }
+        driver.pace?.let { pace ->
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Metric(R.string.median, lapTime(pace.median))
+                    pace.bestThree?.let { Metric(R.string.best_three, lapTime(it)) }
+                    Metric(R.string.near_best, "${pace.nearBest}/${pace.count}")
+                }
+                Caption(stringResource(R.string.stability_hint))
+            }
+        }
         if (driver.publicId != null && profile != null) item {
             Entry(stringResource(R.string.pilot_profile), null, {}, { Caption(driver.name) }) {
                 profile(driver.publicId)
@@ -274,6 +284,25 @@ internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? =
             Text(stringResource(R.string.charts) + if (expanded) " ▴" else " ▾")
         }
         if (expanded) LapChart(drivers)
+    }
+    val comparison = drivers.filter { it.pace != null }.sortedBy { it.pace?.order }
+    if (comparison.size > 1) item {
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.comparison) + if (expanded) " ▴" else " ▾")
+        }
+        if (expanded) {
+            Caption(stringResource(R.string.comparison_hint))
+            comparison.forEach { driver ->
+                val pace = checkNotNull(driver.pace)
+                val label = if (driver === personal) driver.name + " · " + stringResource(R.string.you) else driver.name
+                Spacer(Modifier.height(6.dp))
+                Entry(label, lapTime(pace.median), { PublicAvatar(driver.publicId, driver.name, driver.person) }, {
+                    val gap = if (pace.gap > 0) "+" + lapTime(pace.gap) else null
+                    Caption(listOfNotNull(gap, stringResource(R.string.laps, pace.count)).joinToString(" · "))
+                }) { open(driver) }
+            }
+        }
     }
     items(drivers) { driver ->
         val title = if (driver === personal) driver.name + " · " + stringResource(R.string.you) else driver.name

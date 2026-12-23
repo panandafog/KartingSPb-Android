@@ -79,6 +79,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
                     driverRows(items, personal, openPilot) { driver = it }
                 }
                 else -> Results(history, historyScroll, { refresh++ }) { list ->
+                    item { ProgressCard(track, remember(list) { list.map(::ProgressRun) }) }
                     items(list, key = { it.id }) { row ->
                         Entry(row.name ?: stringResource(R.string.race), row.best, {}, {
                             Caption(listOfNotNull(row.date, row.position?.let { "P$it" }).joinToString(" · "))
@@ -108,7 +109,7 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
         records = read { PublicTiming.ranking(club, karts, days) }
     }
     LaunchedEffect(book, refresh, records) {
-        if (records !is Load.Loading) {
+        if (!karts && records !is Load.Loading) {
             val seed = if (!karts && days == 14) (records as? Load.Ready)?.items else null
             book.load(refresh = refresh > 0, ranking = seed)
         }
@@ -131,17 +132,20 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
             }
         }
     }
+    if (karts) {
+        KartRankings(club, days, refresh, records) { retry++ }
+        return
+    }
     TextButton(onClick = { directory = true }, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.directory) + "  ›")
     }
     key(karts, days) {
         Results(records, rememberLazyListState(), { retry++ }) { list ->
             itemsIndexed(list) { index, record ->
-                val label = if (record.kart) stringResource(R.string.kart, record.name) else record.name
-                Entry(label, record.time, { Text("${index + 1}", Modifier.width(42.dp),
+                Entry(record.name, record.time, { Text("${index + 1}", Modifier.width(42.dp),
                     color = MaterialTheme.colorScheme.primary)
-                    if (!record.kart) PublicAvatar(record.id, record.name)
-                }, {}, if (record.kart) null else ({ openPilot(record.id) }))
+                    PublicAvatar(record.id, record.name)
+                }, {}) { openPilot(record.id) }
             }
         }
     }

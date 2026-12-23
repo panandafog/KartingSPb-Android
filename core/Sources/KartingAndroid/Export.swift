@@ -12,6 +12,9 @@ struct Driver: Encodable {
     let bestKart: String?
     let nickname: String?
     var personal = false
+    var pace: RacePace?
+    var paceGap: Int?
+    var paceOrder: Int?
     let person: String?
     let publicID: Int?
     let position: String?
@@ -34,10 +37,20 @@ struct Lap: Encodable {
     let average: String?
 }
 
-func result(_ driver: DriverResult) -> Driver {
+func resultsForDisplay(_ drivers: [DriverResult]) -> [Driver] {
+    var rows = drivers.map(result)
+    for (order, entry) in RacePace.comparison(drivers).enumerated() {
+        rows[entry.index].pace = entry.pace
+        rows[entry.index].paceGap = entry.gap
+        rows[entry.index].paceOrder = order
+    }
+    return rows
+}
+
+private func result(_ driver: DriverResult) -> Driver {
     // Preserve the decoder's lap order even when a protocol omits timestamps.
     let points = driver.lapResults.enumerated().compactMap { index, lap -> LapTrendPoint? in
-        guard lap.isPaceLap, let time = lap.time else { return nil }
+        guard lap.isPaceLap, lap.countsForRace, let time = lap.time, time > 0 else { return nil }
         return LapTrendPoint(id: String(lap.id), title: "", date: Date(timeIntervalSince1970: Double(index)), milliseconds: time)
     }
     let averages = LapTrend(points: points).runningAverages
@@ -45,7 +58,7 @@ func result(_ driver: DriverResult) -> Driver {
     let laps = driver.lapResults.compactMap { lap -> Lap? in
         guard let number = lap.number, let time = lap.time else { return nil }
         return Lap(number: number, milliseconds: time, position: lap.position, time: ArchiveTime.formatted(time),
-                   counted: lap.countsForRace, pace: lap.isPaceLap, average: byID[String(lap.id)].map(ArchiveTime.formatted))
+                   counted: lap.countsForRace, pace: lap.isPaceLap && lap.countsForRace && time > 0, average: byID[String(lap.id)].map(ArchiveTime.formatted))
     }
     return Driver(bestKart: driver.kartForBestLap, nickname: driver.nickname,
                   person: ActivityBoxPilotIdentity.id(driver.activityBoxPersonID), publicID: driver.profile?.id, position: driver.position, name: driver.name, kart: driver.kart, best: driver.bestLap,
@@ -81,13 +94,14 @@ private func parse(_ html: String, track: RaceTrack, id: Int, cursor: Int?, kart
             details = try TimingArchiveParser.parseResults(Data(html.utf8), url: url)
         }
     }
-    return try JSONEncoder().encode(details.drivers.map(result))
+    return try JSONEncoder().encode(resultsForDisplay(details.drivers))
 }
 
 enum Input: Int32 {
     case archive = 0, kartChrono = 1, profile = 2, drivers = 3, karts = 4
     case boxHistory = 5, boxResults = 6, protocolLinks = 7, liveLinks = 8, liveConfiguration = 9
     case publicFrame = 10, boxFrame = 11, account = 12, license = 13, provider = 14, directory = 15
+    case progress = 16, kartSample = 17, kartScores = 18
 }
 
 private struct Record: Encodable {
@@ -125,6 +139,12 @@ private struct Profile: Encodable {
 
 private func decode(_ html: String, kind: Input, track: RaceTrack, id: Int, cursor: Int?) throws -> Data {
     switch kind {
+    case .progress:
+        return try JSONEncoder().encode(JSONDecoder().decode(ProgressRequest.self, from: Data(html.utf8)).result())
+    case .kartSample:
+        return try JSONEncoder().encode(KartSample(html: html, track: track, id: id))
+    case .kartScores:
+        return try JSONEncoder().encode(KartSample.scores(Data(html.utf8), track: track, days: id))
     case .directory:
         return try JSONDecoder().decode(DirectoryInput.self, from: Data(html.utf8)).run(track: track)
     case .provider:
