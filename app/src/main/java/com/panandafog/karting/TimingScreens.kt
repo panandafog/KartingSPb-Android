@@ -37,15 +37,20 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
     val historyScroll = rememberLazyListState()
     val rosterScroll = rememberLazyListState()
     val history = cachedList(account.historyPages, club, refresh) { account.history(club) }
-    LaunchedEffect(race, retry) {
+    val book = LocalPilots.current
+    LaunchedEffect(book, race) {
+        if (race != null && book.signedIn) book.load()
+    }
+    LaunchedEffect(book, race, retry) {
         val selected = race ?: return@LaunchedEffect
         val loaded = read { account.results(club, selected) }
         protocol = loaded
         if (loaded is Load.Ready) {
             val linked = PilotLinks.forHeat(track, selected, loaded.items)
             val index = loaded.items.indexOfFirst { it === driver }
-            if (index >= 0) driver = linked[index]
-            protocol = Load.Ready(linked)
+            if (index >= 0) driver = linked.drivers[index]
+            protocol = Load.Ready(linked.drivers)
+            linked.archive?.let { book.observe(it, linked.roster) }
         }
     }
     val back = {

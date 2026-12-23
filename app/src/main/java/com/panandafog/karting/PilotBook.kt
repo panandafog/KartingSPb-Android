@@ -56,6 +56,7 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
     private val target = account.signedIn(club)
     val signedIn = target != null
     private var owner by mutableStateOf<PilotRow?>(null)
+    val ownerPerson get() = owner?.person
     val myArchiveId get() = if (signedIn) rows.singleOrNull { it.me && it.person == owner?.person && it.person != null }?.id else selected?.id
     val identified get() = signedIn || selected?.id != null
 
@@ -137,16 +138,20 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         rebuild()
     }
 
-    suspend fun observe(race: Race, drivers: List<Driver>) = lock.withLock {
+    suspend fun observe(race: Race, drivers: List<Driver>) {
         val timestamp = runCatching {
             LocalDateTime.parse(race.date + " " + race.time, DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
                 .atZone(ZoneId.of("Europe/Moscow")).toEpochSecond()
         }.getOrNull()
+        observe(race.id, timestamp, drivers)
+    }
+
+    suspend fun observe(heat: Long, timestamp: Long?, drivers: List<Driver>) = lock.withLock {
         for (driver in drivers) {
             val id = driver.publicId ?: continue
             add(PilotRow(id, null, driver.name, driver.nickname))
             if (driver.best != null && timestamp != null) {
-                fact(id, race.id, driver.nickname ?: driver.name, driver.bestKart ?: driver.kart, driver.best, timestamp)
+                fact(id, heat, driver.nickname ?: driver.name, driver.bestKart ?: driver.kart, driver.best, timestamp)
             }
         }
         rebuild()
@@ -213,7 +218,13 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
 
     fun cachedPortrait(person: String): Bitmap? = photos[person]
 
-    suspend fun portrait(person: String): Bitmap? {
+    // A podium and a standings row can request the same photo in the same frame.
+    private val photoLocks = Array(8) { Mutex() }
+
+    suspend fun portrait(person: String): Bitmap? =
+        photoLocks[Math.floorMod(person.hashCode(), photoLocks.size)].withLock { loadPortrait(person) }
+
+    private suspend fun loadPortrait(person: String): Bitmap? {
         val session = target ?: return null
         photos[person]?.let { return it }
         if ((missingPhotos.get(person) ?: 0L) > android.os.SystemClock.elapsedRealtime()) return null

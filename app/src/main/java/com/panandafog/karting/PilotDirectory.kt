@@ -21,6 +21,11 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun PilotAvatar(row: PilotRow, large: Boolean = false) {
+    PilotPortrait(row, Modifier.padding(end = 12.dp).size(if (large) 76.dp else 36.dp), large)
+}
+
+@Composable
+private fun PilotPortrait(row: PilotRow, modifier: Modifier, large: Boolean = false) {
     val book = LocalPilots.current
     val person = row.person
     val bitmap by key(book, person, book.portraitRevision) {
@@ -29,7 +34,7 @@ internal fun PilotAvatar(row: PilotRow, large: Boolean = false) {
             if (cached == null && person != null) value = book.portrait(person)
         }
     }
-    val shape = Modifier.padding(end = 12.dp).size(if (large) 76.dp else 36.dp).clip(CircleShape)
+    val shape = modifier.clip(CircleShape)
     val image = bitmap
     if (image != null) {
         Image(image.asImageBitmap(), null, shape, contentScale = ContentScale.Crop)
@@ -45,9 +50,14 @@ internal fun PilotAvatar(row: PilotRow, large: Boolean = false) {
 
 @Composable
 internal fun PublicAvatar(id: Long?, name: String, person: String? = null) {
+    PublicAvatar(id, name, person, Modifier.padding(end = 12.dp).size(36.dp))
+}
+
+@Composable
+internal fun PublicAvatar(id: Long?, name: String, person: String?, modifier: Modifier) {
     val book = LocalPilots.current
     val linked = if (id != null && person == null) book.rows.firstOrNull { it.id == id } else null
-    PilotAvatar(linked ?: PilotRow(id, person, name))
+    PilotPortrait(linked ?: PilotRow(id, person, name), modifier)
 }
 
 @Composable

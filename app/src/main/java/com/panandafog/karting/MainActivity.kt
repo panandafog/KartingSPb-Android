@@ -29,25 +29,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-
-private val leaderLap = Regex("Lap +([0-9]+)", RegexOption.IGNORE_CASE)
-private val lapsBehind = Regex("[+]?([0-9]+) +Laps?", RegexOption.IGNORE_CASE)
-
-@Composable
-private fun resultGapLabel(raw: String, hasLapCount: Boolean): String? {
-    val gap = raw.trim()
-    val lap = leaderLap.matchEntire(gap)?.groupValues?.get(1)
-    // Primo puts the leader's current lap in the gap column, one ahead of completed laps.
-    if (lap != null) return if (hasLapCount) null else stringResource(R.string.lap) + "\u00a0" + lap
-    val behind = lapsBehind.matchEntire(gap)?.groupValues?.get(1)?.toIntOrNull() ?: return raw
-    return pluralStringResource(R.plurals.gap_laps, behind, behind).replace(' ', '\u00a0')
-}
 
 private val colors @Composable get() = MaterialTheme.colorScheme
 
@@ -378,9 +363,9 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: 
             item { Entry(stringResource(R.string.pilot_profile), null, { primo.Avatar(driver) }, { Caption(driver.name) }, open = show) }
         }
         if (driver.publicId != null && profile != null) item {
-            Entry(stringResource(R.string.pilot_profile), null, {}, { Caption(driver.name) }) {
-                profile(driver.publicId)
-            }
+            Entry(stringResource(R.string.pilot_profile), null, {
+                DriverAvatar(driver, Modifier.padding(end = 12.dp).size(36.dp))
+            }, { Caption(driver.name) }) { profile(driver.publicId) }
         }
         if (driver.laps.size > 1) item { LapChart(listOf(driver)) }
         item {
@@ -411,58 +396,5 @@ private fun LapRow(number: String, position: String, time: String, average: Stri
         Text(position, Modifier.weight(1f), color)
         Text(time, Modifier.weight(2f), color, textAlign = TextAlign.End)
         Text(average, Modifier.weight(2f), color, textAlign = TextAlign.End)
-    }
-}
-
-internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? = null,
-                                      profile: ((Long) -> Unit)? = null, primo: PrimoLinks? = null, open: (Driver) -> Unit) {
-    val avatar: @Composable (Driver) -> Unit = { driver ->
-        if (primo != null) primo.Avatar(driver) else PublicAvatar(driver.publicId, driver.name, driver.person)
-    }
-    if (drivers.any { it.laps.size > 1 }) item {
-        var expanded by rememberSaveable { mutableStateOf(false) }
-        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-            DisclosureLabel(stringResource(R.string.charts), expanded)
-        }
-        if (expanded) LapChart(drivers)
-    }
-    val bestColors = PaceColors(drivers.mapNotNull { displayedLap(it.best) })
-    val comparison = drivers.filter { it.pace != null }.sortedBy { it.pace?.order }
-    val medianColors = PaceColors(comparison.mapNotNull { it.pace?.median })
-    if (comparison.size > 1) item {
-        var expanded by rememberSaveable { mutableStateOf(false) }
-        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-            DisclosureLabel(stringResource(R.string.comparison), expanded)
-        }
-        if (expanded) {
-            Caption(stringResource(R.string.comparison_hint))
-            comparison.forEach { driver ->
-                val pace = checkNotNull(driver.pace)
-                val label = if (driver === personal || primo?.mine(driver) == true) driver.name + " · " + stringResource(R.string.you) else driver.name
-                Spacer(Modifier.height(6.dp))
-                Entry(label, lapTime(pace.median), { avatar(driver) }, {
-                    val gap = if (pace.gap > 0) "+" + lapTime(pace.gap) else null
-                    Caption(listOfNotNull(gap, stringResource(R.string.laps, pace.count)).joinToString(" · "))
-                }, medianColors[pace.median]) { open(driver) }
-            }
-        }
-    }
-    items(drivers) { driver ->
-        val title = if (driver === personal || primo?.mine(driver) == true) driver.name + " · " + stringResource(R.string.you) else driver.name
-        val openProfile = if (profile != null && driver.publicId != null) {
-            { profile(driver.publicId) }
-        } else primo?.open(driver)
-        Entry(title, driver.best, {
-            Text(driver.position, color = colors.primary, fontWeight = FontWeight.Bold,
-                modifier = Modifier.widthIn(min = 32.dp))
-            avatar(driver)
-        }, {
-            val kart = driver.kart?.let { stringResource(R.string.kart, it) }
-            val count = driver.count?.let { stringResource(R.string.laps, it) }
-            Caption(listOfNotNull(kart, count, driver.gap?.let { resultGapLabel(it, count != null) }).joinToString("  ·  "))
-            if (primo != null && openProfile != null && driver.laps.isNotEmpty()) {
-                TextButton(openProfile) { Text(stringResource(R.string.pilot_profile)) }
-            }
-        }, bestColors[driver.best], if (driver.laps.isEmpty()) openProfile else ({ open(driver) }))
     }
 }

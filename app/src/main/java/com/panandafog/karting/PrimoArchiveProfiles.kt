@@ -17,8 +17,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
+private val rowPhoto = Modifier.padding(end = 10.dp).size(36.dp)
+
 @Composable
-internal fun PrimoAvatar(directory: PrimoDirectory?, id: String?, name: String, open: (() -> Unit)? = null) {
+internal fun PrimoAvatar(directory: PrimoDirectory?, id: String?, name: String) {
+    PrimoAvatar(directory, id, name, rowPhoto)
+}
+
+@Composable
+internal fun PrimoAvatar(directory: PrimoDirectory?, id: String?, name: String,
+                         modifier: Modifier, open: (() -> Unit)? = null) {
     val bitmap by key(directory, id) {
         produceState<android.graphics.Bitmap?>(null) {
             if (directory != null && id != null) {
@@ -27,7 +35,7 @@ internal fun PrimoAvatar(directory: PrimoDirectory?, id: String?, name: String, 
             }
         }
     }
-    val shape = Modifier.padding(end = 10.dp).size(36.dp).clip(CircleShape)
+    val shape = modifier.clip(CircleShape)
     val profile = stringResource(R.string.pilot_profile)
     val image = bitmap
     Surface(modifier = if (open != null) shape.clickable(onClickLabel = profile, onClick = open) else shape,
@@ -61,7 +69,13 @@ internal class PrimoLinks(
     @Composable
     fun Avatar(driver: Driver) {
         Resolve(driver)
-        PrimoAvatar(directory, members[driver.position], driver.name, open(driver))
+        PrimoAvatar(directory, members[driver.position], driver.name, rowPhoto, open(driver))
+    }
+
+    @Composable
+    fun Avatar(driver: Driver, modifier: Modifier) {
+        Resolve(driver)
+        PrimoAvatar(directory, members[driver.position], driver.name, modifier)
     }
 }
 

@@ -186,7 +186,6 @@
     <string name="primo_position">Место</string>
     <string name="primo_public">Рекорды</string>
     <string name="primo_card">Карта участника</string>
-    <string name="primo_all_laps">Сравнить всех пилотов</string>
     <string name="primo_unavailable">Нет данных о кругах этого пилота.</string>
     <string name="primo_laps_loaded">Покруговка · %1$d из %2$d</string>
     <string name="primo_live_changed">Этот пилот больше не отображается на текущем табло.</string>

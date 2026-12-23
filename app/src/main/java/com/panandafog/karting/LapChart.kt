@@ -35,7 +35,7 @@ internal fun chartLines(drivers: List<Driver>, positions: Boolean) = drivers.map
 private fun lineColor(index: Int) = Color.hsv((29f + 137.508f * index) % 360, .62f, 1f)
 
 @Composable
-internal fun LapChart(drivers: List<Driver>) {
+internal fun LapChart(drivers: List<Driver>, avatar: (@Composable (Int, Modifier) -> Unit)? = null) {
     val times = remember(drivers) { chartLines(drivers, false) }
     val places = remember(drivers) { chartLines(drivers, true) }
     var positions by rememberSaveable { mutableStateOf(false) }
@@ -122,7 +122,11 @@ internal fun LapChart(drivers: List<Driver>) {
                     FilterChip(active, {
                         selected = if (active) selected.filterNot { it == line.index }.toIntArray() else selected + line.index
                     }, { Text(line.label) }, leadingIcon = {
-                        Box(Modifier.size(10.dp).background(lineColor(line.index), CircleShape))
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).background(lineColor(line.index), CircleShape))
+                            avatar?.invoke(line.index, Modifier.size(22.dp))
+                        }
                     })
                 }
             }

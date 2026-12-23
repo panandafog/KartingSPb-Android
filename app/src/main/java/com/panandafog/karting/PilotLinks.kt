@@ -10,10 +10,13 @@ import java.time.ZoneId
 internal object PilotLinks {
     private val zone = ZoneId.of("Europe/Moscow")
 
+    data class LinkedHeat(val drivers: List<Driver>, val archive: Race? = null, val roster: List<Driver> = emptyList())
+
     // Match locally. Never send the account or a driver's alias to the archive.
-    suspend fun forHeat(club: Club, race: PersonalRace, drivers: List<Driver>): List<Driver> {
-        val start = race.start ?: return drivers
-        if (!club.usesBox || drivers.none { it.best != null }) return drivers
+    suspend fun forHeat(club: Club, race: PersonalRace, drivers: List<Driver>): LinkedHeat {
+        val fallback = LinkedHeat(drivers)
+        val start = race.start ?: return fallback
+        if (!club.usesBox || drivers.none { it.best != null }) return fallback
         val input = JSONObject().put("operation", "candidates").put("start", start.atZone(zone).toEpochSecond())
             .put("title", race.name).put("wide", drivers.any { it.laps.size >= 4 })
         return try {
@@ -23,13 +26,20 @@ internal object PilotLinks {
                 JSONObject().put("id", heat.id).put("name", heat.name).put("date", heat.date).put("time", heat.time)
             }))
             val candidates = JSONObject(club.directory(input)).getJSONArray("matches").objects()
-            if (candidates.isEmpty()) return drivers
+            if (candidates.isEmpty()) return fallback
             val rosters = candidates.map { Archive.results(club, it.getLong("id")) }
             val aligned = candidates.indices.filter { candidates[it].getBoolean("aligned") }
-            withContext(Dispatchers.Default) { link(club, drivers, rosters, aligned) }
+            val linked = withContext(Dispatchers.Default) { link(club, drivers, rosters, aligned) }
+            // Index only an actual public protocol, never a guess based on a shared alias.
+            val ids = linked.mapNotNull { it.publicId }.toSet()
+            val index = rosters.indices.singleOrNull { i ->
+                ids.isNotEmpty() && rosters[i].mapNotNull { it.publicId }.containsAll(ids)
+            } ?: return LinkedHeat(linked)
+            val heat = page.races.singleOrNull { it.id == candidates[index].getLong("id") }
+            LinkedHeat(linked, heat, rosters[index])
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) { drivers }
+        } catch (_: Exception) { fallback }
     }
 
     private fun roster(drivers: List<Driver>) = JSONArray(drivers.map { driver ->

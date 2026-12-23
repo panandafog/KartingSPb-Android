@@ -84,14 +84,16 @@ internal fun KartingLoader(modifier: Modifier = Modifier) {
     LoadingIndicator(modifier)
 }
 
+internal fun medalColor(place: Int): Color? = when (place) {
+    1 -> Color(0xFFFFCD62)
+    2 -> Color(0xFFCCD5E0)
+    3 -> Color(0xFFF3AA80)
+    else -> null
+}
+
 @Composable
 internal fun RankBadge(place: Int) {
-    val medal = when (place) {
-        1 -> Color(0xFFFFCD62)
-        2 -> Color(0xFFCCD5E0)
-        3 -> Color(0xFFF3AA80)
-        else -> null
-    }
+    val medal = medalColor(place)
     Box(Modifier.padding(end = 10.dp).widthIn(min = 32.dp), contentAlignment = Alignment.Center) {
         if (medal == null) {
             Text(place.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)

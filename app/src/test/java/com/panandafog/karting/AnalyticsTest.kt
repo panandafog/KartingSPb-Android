@@ -22,6 +22,14 @@ class AnalyticsTest {
         check(club.progress(runs, "all", null).days == 2)
     }
 
+    @Test fun podiumUsesPublishedPositionsInDisplayOrder() {
+        val drivers = listOf("P3", "4", "1", "DNF", "2")
+        check(podiumOrder(drivers) { it } == listOf("2", "1", "P3"))
+        check(podiumOrder(drivers.drop(1)) { it }.isEmpty())
+        check(podiumOrder(drivers + "3") { it }.isEmpty())
+        check(podiumOrder(listOf(null, "–", "2", "3")) { it }.isEmpty())
+    }
+
     @Test fun compareProtocolRows() {
         val race = PersonalRace("r", "Race", "", null, null)
         val session = """[{"id":"a","position":1},{"id":"b","position":2}]"""
