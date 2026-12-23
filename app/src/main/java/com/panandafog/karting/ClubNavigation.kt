@@ -76,7 +76,9 @@ internal fun ClubDock(tab: MainTab, select: (MainTab) -> Unit, modifier: Modifie
     Box(modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center) {
         ShortNavigationBar(
-            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().clip(RoundedCornerShape(30.dp)),
+            // ShortNavigationBar divides the available width itself. A fixed minimum
+            // would also be applied to every item, pushing the other tabs off screen.
+            modifier = Modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(30.dp)),
             containerColor = colors.surfaceContainerHigh,
             windowInsets = WindowInsets(0)
         ) {
