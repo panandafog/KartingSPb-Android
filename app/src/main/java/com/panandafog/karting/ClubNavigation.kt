@@ -71,13 +71,12 @@ private fun FlagPattern() {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ClubDock(tab: MainTab, select: (MainTab) -> Unit, menu: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ClubDock(tab: MainTab, select: (MainTab) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically) {
+    Box(modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center) {
         ShortNavigationBar(
-            modifier = Modifier.weight(1f, fill = false).widthIn(max = 480.dp).clip(RoundedCornerShape(30.dp)),
+            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().clip(RoundedCornerShape(30.dp)),
             containerColor = colors.surfaceContainerHigh,
             windowInsets = WindowInsets(0)
         ) {
@@ -93,12 +92,6 @@ internal fun ClubDock(tab: MainTab, select: (MainTab) -> Unit, menu: () -> Unit,
                     )
                 )
             }
-        }
-        FloatingActionButton(
-            onClick = menu, containerColor = colors.primary, contentColor = colors.onPrimary,
-            shape = MaterialTheme.shapes.medium
-        ) {
-            Icon(painterResource(R.drawable.ic_karting), stringResource(R.string.club_actions), Modifier.size(40.dp))
         }
     }
 }

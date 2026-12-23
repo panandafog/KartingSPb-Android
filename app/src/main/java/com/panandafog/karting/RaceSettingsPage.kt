@@ -16,7 +16,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 
 @Composable
 internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, close: () -> Unit) {
@@ -105,7 +104,7 @@ private fun LayoutEditor(activity: Activity, settings: RaceSettings, finish: Boo
         }
         if (preview) {
             val done = { preview = false }
-            Dialog(done, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Dialog(done, properties = fullScreenDialogProperties) {
                 val row = LiveRow("sample", kart = "17", position = 3, laps = 12, best = 32610, last = 32845,
                     gap = 2420, interval = 375, average = 33190, delta = -225, previous = 33070, pits = 1,
                     lapStart = 0L, duration = 33000L)

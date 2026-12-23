@@ -6,7 +6,7 @@ Karting SPb is a native Android app for following kart races in Saint Petersburg
 
 ## Features
 
-- Use the bottom bar to switch between Club, Live, Rankings and Profile. Tap the helmet or the club name to open the club picker, settings and available refresh actions. The selected club persists across launches.
+- Use the bottom bar to switch between Club, Live, Rankings and Profile. Tap the club name at the top to open the club picker, settings and available refresh actions. The selected club persists across launches.
 - Open Club for the address, website, opening hours, My races and the five most recent races. All races opens the full archive. Choose Yandex Maps, 2GIS or Google Maps for directions.
 - Profile shows your progress, statistics and account controls. Use the driver directory to select your public profile at Drive or when signed out of Activity Box.
 - Browse recent races, driver profiles, lap charts, and results. Drive uses Kart Chrono for race history. Premium, Narvskaya, Pulkovo, and Revo use the public timing archive.

@@ -268,7 +268,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                 ClubDock(tab, {
                     if (it == MainTab.CLUB) archive = false
                     select(it)
-                }, openActions, Modifier.onSizeChanged { onDockHeight(it.height) })
+                }, Modifier.onSizeChanged { onDockHeight(it.height) })
             }
         }
     }
