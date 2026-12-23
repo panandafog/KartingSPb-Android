@@ -33,12 +33,13 @@ private val leaderLap = Regex("Lap +([0-9]+)", RegexOption.IGNORE_CASE)
 private val lapsBehind = Regex("[+]?([0-9]+) +Laps?", RegexOption.IGNORE_CASE)
 
 @Composable
-private fun resultGapLabel(raw: String): String {
+private fun resultGapLabel(raw: String, hasLapCount: Boolean): String? {
     val gap = raw.trim()
     val lap = leaderLap.matchEntire(gap)?.groupValues?.get(1)
-    if (lap != null) return stringResource(R.string.lap) + " " + lap
+    // Primo puts the leader's current lap in the gap column, one ahead of completed laps.
+    if (lap != null) return if (hasLapCount) null else stringResource(R.string.lap) + "\u00a0" + lap
     val behind = lapsBehind.matchEntire(gap)?.groupValues?.get(1)?.toIntOrNull() ?: return raw
-    return pluralStringResource(R.plurals.gap_laps, behind, behind)
+    return pluralStringResource(R.plurals.gap_laps, behind, behind).replace(' ', '\u00a0')
 }
 
 private val colors = darkColorScheme(
@@ -467,7 +468,7 @@ internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? =
         }, {
             val kart = driver.kart?.let { stringResource(R.string.kart, it) }
             val count = driver.count?.let { stringResource(R.string.laps, it) }
-            Caption(listOfNotNull(kart, count, driver.gap?.let { resultGapLabel(it) }).joinToString("  ·  "))
+            Caption(listOfNotNull(kart, count, driver.gap?.let { resultGapLabel(it, count != null) }).joinToString("  ·  "))
             if (primo != null && openProfile != null && driver.laps.isNotEmpty()) {
                 TextButton(openProfile) { Text(stringResource(R.string.pilot_profile)) }
             }
