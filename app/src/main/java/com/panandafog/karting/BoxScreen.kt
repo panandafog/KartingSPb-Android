@@ -48,7 +48,7 @@ fun BoxScreen(account: BoxAccount, selected: Club, exit: () -> Unit) {
     val profile = account.profile
     val pending = account.pending
     var history by remember(club) { mutableStateOf(false) }
-    if (history && profile != null) {
+    if (history && profile != null && account.club == club) {
         PersonalPanel(account, club) { history = false }
         return
     }
@@ -64,7 +64,7 @@ fun BoxScreen(account: BoxAccount, selected: Club, exit: () -> Unit) {
                 Text("Activity Box", style = MaterialTheme.typography.headlineMedium)
             }
             Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-            if (account.busy || account.club != club) {
+            if ((account.busy && account.editor == null) || account.club != club) {
                 CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             } else if (profile != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -74,8 +74,6 @@ fun BoxScreen(account: BoxAccount, selected: Club, exit: () -> Unit) {
                         profile.alias?.let { Text(it) }
                     }
                 }
-                profile.races?.let { Text(stringResource(R.string.race_count, it)) }
-                profile.best?.let { Text(stringResource(R.string.best) + " · " + it) }
                 val license = account.license
                 val code = account.code
                 if (license != null && code != null) {
@@ -83,9 +81,11 @@ fun BoxScreen(account: BoxAccount, selected: Club, exit: () -> Unit) {
                     Button(onClick = { visible = true }) { Text(stringResource(R.string.license)) }
                     if (visible) LicenseCard(license, code, account.transfer) { visible = false }
                 }
+                BoxStats(profile)
                 OutlinedButton(onClick = { history = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.mine))
                 }
+                AccountLinks(account, club, profile)
                 TextButton(onClick = { account.forget(club); exit() }) { Text(stringResource(R.string.logout)) }
             } else {
                 OutlinedTextField(account.email, { account.email = it }, label = { Text(stringResource(R.string.email)) },

@@ -96,7 +96,7 @@ internal fun primoArchiveLinks(model: RacesModel, account: PrimoAccount, showAcc
         }.map { it.position }.toSet()
     }
     selected?.let { (id, name) ->
-        PrimoPage(name, { selected = null }) {
+        DetailPage(name, { selected = null }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) { PrimoProfile(account, id, name) }
         }

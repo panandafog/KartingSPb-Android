@@ -18,9 +18,16 @@ class BoxAccountTest {
          {"name":"login","actions":[{"name":"basicLogin","method":"POST","url":"api/login/{clientKey}"}]},
          {"name":"ranking","actions":[{"name":"settingsV2","method":"GET","url":"api/settings/{clientKey}"},
             {"name":"recordsV2","method":"GET","url":"api/records/{clientKey}"}]},
-         {"name":"person","actions":[{"name":"profile","method":"GET","url":"api/profile/{clientKey}"},
+         {"name":"inbox","actions":[{"name":"messages","method":"GET","url":"api/inbox/{clientKey}"}]},
+         {"name":"person","actions":[
+            {"name":"hasValidMembershipsV2","method":"GET","url":"api/status/{clientKey}"},
+            {"name":"setProfile","method":"POST","url":"api/edit/{clientKey}"},
+            {"name":"setPicture","method":"POST","url":"api/upload/{clientKey}"},
+            {"name":"profile","method":"GET","url":"api/profile/{clientKey}"},
             {"name":"picture","method":"GET","url":"api/picture/{clientKey}"}]}]}
     """
+    private val posts = mutableListOf<JSONObject>()
+    private var editAllowed = true
     private var logins = 0
     private var accepted = true
     private val api = ActivityBox(config) { call ->
@@ -53,12 +60,71 @@ class BoxAccountTest {
                 check(url.query.contains("rscId=race") && url.query.contains("scgId=group"))
                 url.query
             }
-            "/api/profile/premium" -> """{"personId":63000000000000001,"name":"Lee Test","firstName":"Lee","alias":"R","finishedRaces":7}"""
+            "/api/profile/premium" -> """{"personId":63000000000000001,"name":"Lee Test","firstName":"Lee","alias":"R","finishedRaces":7,
+                "allowEdit":$editAllowed,"memberSince":"2025-01-02","latestRace":"2026-03-01T22:04:00Z",
+                "firstPlaces":3,"secondPlaces":0,"thirdPlaces":1,"memberships":[{"name":"Club","expires":"2027-01-02"}]}"""
+            "/api/status/premium" -> """{"hasMembership":true}"""
+            "/api/inbox/premium" -> """[{"title":"Test","date":"2026-03-01T22:04:00Z","isRead":false},{"text":"Info"}]"""
+            "/api/edit/premium", "/api/upload/premium" -> {
+                check(call.getString("method") == "POST")
+                posts.add(call)
+                accepted.toString()
+            }
             else -> error("Unexpected call")
         }
     }
     private val club = api.clubs.first { it.key == "premium" }
     private val qr = checkNotNull(License.parse("KartingSPb:login:1:premium:SAMPLE11", club.key))
+
+    @Test fun profileDetailsAndLegacyRoutes() {
+        val session = api.login(club, qr)
+        val info = api.profile(session)
+        check(info.first == 3 && info.second == 0 && info.third == 1 && info.editable)
+        check(info.latest == "02.03.2026" && info.since == "02.01.2025")
+        check(info.memberships.single().expires == "02.01.2027")
+        session.data.getJSONObject("routes").remove("inbox.messages")
+        val messages = api.messages(session)
+        check(messages.first().unread && messages.first().date == "02.03.2026  01:04")
+        check(messages.last().text == "Info" && !messages.last().unread)
+        check(api.membership(session))
+    }
+
+    @Test fun editRequiresOwnerPermissionAndOneChange() {
+        val session = api.login(club, qr)
+        val profile = api.profile(session)
+        val fields = profile.fields.copy(alias = "  Driver  ")
+        check(runCatching { api.prepareEdit(session, "2", fields, null) }.isFailure)
+        check(runCatching { api.prepareEdit(session, profile.personId, null, null) }.isFailure)
+        editAllowed = false
+        check(runCatching { api.prepareEdit(session, profile.personId, fields, null) }.isFailure)
+        check(runCatching { api.prepareEdit(session, profile.personId, null, byteArrayOf(-1, -40, -1, -39)) }.isFailure)
+        check(posts.isEmpty())
+    }
+
+    @Test fun editsAndPhotoResponsesAreIndependent() {
+        val session = api.login(club, qr)
+        val profile = api.profile(session)
+        val fields = profile.fields.copy(alias = "  Driver  ")
+        api.submitEdit(club, api.prepareEdit(session, profile.personId, fields, null))
+        val data = JSONObject(posts.single().getString("body"))
+        check(data.length() == 3 && data.getString("alias") == "Driver" && data.getString("firstName") == "Lee")
+        val jpeg = byteArrayOf(-1, -40, -1, -39)
+        val upload = api.prepareEdit(session, profile.personId, null, jpeg)
+        check(upload.getJSONObject("headers").getString("Content-Type") == "application/octet-stream")
+        check(java.util.Base64.getDecoder().decode(upload.getString("upload")).contentEquals(jpeg))
+        accepted = false
+        check(runCatching { api.submitEdit(club, upload) }.isFailure)
+        check(posts.size == 2 && logins == 1)
+    }
+
+    @Test fun cropKeepsSquareInsidePortraitAndLandscape() {
+        check(PhotoCrop().square(800, 600) == PhotoCrop.Square(100, 0, 600))
+        val top = PhotoCrop().move(600, 800, 2f, 4f, 4f, 0.5f, 0.5f)
+        check(top.square(600, 800) == PhotoCrop.Square(0, 0, 300))
+        val bottom = top.move(600, 800, 1f, -4f, -4f, 0.5f, 0.5f)
+        check(bottom.square(600, 800) == PhotoCrop.Square(300, 500, 300))
+        check(bottom.move(600, 800, 0.1f, 0f, 0f, 0.5f, 0.5f).square(600, 800).side == 600)
+    }
 
     @Test fun raceAndPortraitRequests() {
         val session = api.login(club, qr)

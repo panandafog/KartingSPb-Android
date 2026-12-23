@@ -192,6 +192,20 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         rebuild()
     }
 
+    fun updateOwner(profile: BoxProfile) {
+        owner = PilotRow(null, profile.personId, profile.name, profile.alias)
+        loaded = false
+    }
+
+    var portraitRevision by mutableIntStateOf(0)
+        private set
+
+    fun replacePortrait(person: String, image: Bitmap) {
+        missingPhotos.remove(person)
+        photos.put(person, image)
+        portraitRevision++
+    }
+
     private val missingPhotos = LruCache<String, Long>(128)
     private val photos = object : LruCache<String, Bitmap>(4 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
@@ -209,6 +223,7 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
                 if (bounds.outWidth in 1..2048 && bounds.outHeight in 1..2048)
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
             }
+            photos.get(person)?.let { return it }
             if (photo != null) photos.put(person, photo)
             photo
         } catch (e: CancellationException) {

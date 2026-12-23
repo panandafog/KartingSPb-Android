@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 internal fun PilotAvatar(row: PilotRow, large: Boolean = false) {
     val book = LocalPilots.current
     val person = row.person
-    val bitmap by key(book, person) {
+    val bitmap by key(book, person, book.portraitRevision) {
         produceState<android.graphics.Bitmap?>(null) {
             if (person != null) value = book.portrait(person)
         }

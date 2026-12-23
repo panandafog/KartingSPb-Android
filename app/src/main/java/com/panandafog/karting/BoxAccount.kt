@@ -22,6 +22,8 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     private val store = SessionStore(app)
     private val sessions = mutableMapOf<BoxClub, BoxSession>()
     private val sessionLocks = api.clubs.associateWith { Mutex() }
+    internal var editor by mutableStateOf<BoxEditor?>(null)
+        private set
     private var challenge by mutableStateOf<EmailChallenge?>(null)
     val awaitingCode get() = challenge != null
     var email by mutableStateOf("")
@@ -100,6 +102,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
 
     fun close() {
         if (busy) return
+        editor = null
         club = null
         changeEmail()
         profile = null
@@ -146,6 +149,10 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun <T> read(target: BoxClub, fetch: (BoxSession) -> T): T {
+        return authorized(target, fetch) { it }
+    }
+
+    private suspend fun <T, R> authorized(target: BoxClub, fetch: (BoxSession) -> T, consume: suspend (T) -> R): R {
         return sessionLocks.getValue(target).withLock {
             check(target in saved)
             val revision = sessionRevision
@@ -155,7 +162,79 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
             if (revision != sessionRevision) throw CancellationException()
             sessions[target] = active
             if (active !== session && store.exists(target)) store.save(target, active.data)
-            value
+            consume(value)
+        }
+    }
+
+    internal suspend fun membership(target: BoxClub) = read(target, api::membership)
+    internal suspend fun messages(target: BoxClub) = read(target, api::messages)
+
+    internal fun editProfile() {
+        val current = profile ?: return
+        if (!busy && current.editable) editor = BoxEditor(current)
+    }
+
+    internal fun choosePhoto(uri: android.net.Uri) {
+        val draft = editor ?: return
+        if (busy || draft.preparing) return
+        draft.preparing = true
+        draft.error = null
+        viewModelScope.launch {
+            try {
+                val image = withContext(Dispatchers.IO) {
+                    decodePortrait(getApplication<Application>().contentResolver, uri)
+                }
+                draft.image = image
+                draft.crop = PhotoCrop()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                draft.error = R.string.box_photo_error
+            } finally { draft.preparing = false }
+        }
+    }
+
+    internal fun cancelEdit() {
+        if (!busy) editor = null
+    }
+
+    internal fun saveProfile(book: PilotBook) {
+        val target = club ?: return
+        val draft = editor ?: return
+        val original = profile ?: return
+        if (busy || !original.editable || !draft.canSave || book.club.key != target.key) return
+        busy = true
+        draft.error = null
+        viewModelScope.launch {
+            var fieldsSaved = false
+            suspend fun change(fields: BoxFields? = null, jpeg: ByteArray? = null) {
+                authorized(target, { api.prepareEdit(it, original.personId, fields, jpeg) }) { request ->
+                    ensureActive()
+                    withContext(Dispatchers.IO) { api.submitEdit(target, request) }
+                }
+            }
+            try {
+                val fields = draft.fields.trimmed()
+                if (fields != draft.saved) {
+                    val updated = original.updated(target, fields)
+                    change(fields)
+                    fieldsSaved = true
+                    draft.saved = fields
+                    profile = updated
+                    book.updateOwner(updated)
+                }
+                draft.image?.let { source ->
+                    val crop = draft.crop
+                    val (photo, jpeg) = withContext(Dispatchers.Default) { crop.encode(source) }
+                    change(jpeg = jpeg)
+                    book.replacePortrait(original.personId, photo)
+                }
+                editor = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                draft.error = if (fieldsSaved) R.string.box_partial else R.string.box_save_error
+            } finally { busy = false }
         }
     }
 

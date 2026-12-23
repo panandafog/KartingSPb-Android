@@ -4,30 +4,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
-
-@Composable
-internal fun PrimoPage(title: String, close: () -> Unit, content: @Composable () -> Unit) {
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(close) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
-                    Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2)
-                }
-                content()
-            }
-        }
-    }
-}
 
 @Composable
 internal fun PrimoProgress(account: PrimoAccount) {
@@ -94,7 +75,7 @@ internal fun PrimoHistoryLinks(account: PrimoAccount, profile: JSONObject, setLa
         finally { loading = false }
     }
     OutlinedButton({ show = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.mine)) }
-    if (show) PrimoPage(stringResource(R.string.mine), { show = false }) {
+    if (show) DetailPage(stringResource(R.string.mine), { show = false }) {
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(races, key = { it.id }) { race ->
                 Entry(race.name, race.best, {

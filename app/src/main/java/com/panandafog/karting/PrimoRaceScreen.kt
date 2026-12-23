@@ -60,7 +60,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
         retry++
     }
 
-    PrimoPage(heat.name, close) {
+    DetailPage(heat.name, close) {
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Caption(listOfNotNull(heat.date, heat.track, heat.kart).joinToString(" · "))
@@ -114,7 +114,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
         }
     }
     selected?.let { pilot ->
-        PrimoPage(pilot.name, { selected = null }) {
+        DetailPage(pilot.name, { selected = null }) {
             val result = results[pilot.id]
             when {
                 result != null -> LapTable(result.copy(kart = standings?.singleOrNull {
@@ -127,7 +127,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
         }
     }
     linked?.let { row ->
-        PrimoPage(row.name, { linked = null }) {
+        DetailPage(row.name, { linked = null }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) { PrimoProfile(account, requireNotNull(row.link), row.name) }
         }

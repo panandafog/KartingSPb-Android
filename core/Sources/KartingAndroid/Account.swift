@@ -4,6 +4,7 @@ import KartingCore
 // The bridge has no account state. Only the platform keeps sessions and performs HTTP calls.
 private struct AccountInput: Decodable {
     enum Step: String, Decodable {
+        case membership, messages, update, saved
         case connect, catalogue, routes, device, register, email, sent, login, confirm, restore, read, profile, portrait, ranking
     }
     let step: Step
@@ -19,6 +20,8 @@ private struct AccountInput: Decodable {
     let person: String?
     let started: Double?
     let earlier: Bool?
+    let fields: ActivityBoxProfileFields?
+    let photo: Data?
 
     private func required<T>(_ value: T?) throws -> T {
         guard let value else { throw ArchiveError.format }
@@ -35,15 +38,17 @@ private struct AccountInput: Decodable {
     func run() throws -> Data {
         guard session == nil || session?.venue == club.venue else { throw ArchiveError.format }
         let encoder = JSONEncoder()
-        func call(_ request: ActivityBoxCall) throws -> Data {
+        func call(_ request: ActivityBoxCall, binary: Bool = false) throws -> Data {
             struct Request: Encodable {
                 let url: URL
                 let headers: [String: String]
                 let method: String
                 let body: String?
+                let upload: Data?
             }
             return try encoder.encode(Request(url: request.url, headers: request.headers, method: request.method,
-                                              body: request.body.map { String(decoding: $0, as: UTF8.self) }))
+                                              body: binary ? nil : request.body.map { String(decoding: $0, as: UTF8.self) },
+                                              upload: binary ? request.body : nil))
         }
         func save(_ value: ActivityBoxSession) throws -> Data {
             struct Output: Encodable {
@@ -107,6 +112,29 @@ private struct AccountInput: Decodable {
             }
             let query = race.map { [URLQueryItem(name: "sessionId", value: $0)] } ?? []
             return try call(current.call(key, method: "GET", query: query))
+        case .membership:
+            return try encoder.encode(JSONDecoder().decode(ClubMembershipStatus.self, from: Data(required(response).utf8)))
+        case .messages:
+            struct Message: Encodable {
+                let title, text: String?
+                let isRead: Bool?
+                let sent: Double?
+            }
+            let rows = try JSONDecoder().decode([ClubMessage].self, from: Data(required(response).utf8))
+            return try encoder.encode(["messages": rows.map {
+                Message(title: $0.title, text: $0.text, isRead: $0.isRead,
+                        sent: ActivityBoxDate.parse($0.date)?.timeIntervalSince1970)
+            }])
+        case .update:
+            let profile = try JSONDecoder().decode(ActivityBoxProfile.self, from: Data(required(response).utf8))
+            guard profile.permitsEditing(owner: try required(person)) else { throw ArchiveError.format }
+            let current = try required(session)
+            if let fields, photo == nil { return try call(current.profileCall(.fields(fields))) }
+            if let photo, fields == nil { return try call(current.profileCall(.photo(photo)), binary: true) }
+            throw ArchiveError.format
+        case .saved:
+            try ActivityBoxSession.validateProfileUpdate(Data(required(response).utf8))
+            return Data("{}".utf8)
         case .profile:
             struct Profile: Encodable {
                 let personId: String
@@ -114,10 +142,26 @@ private struct AccountInput: Decodable {
                 let alias: String?
                 let races: Int?
                 let best: String?
+                let fields: ActivityBoxProfileFields
+                let editable: Bool
+                let first, second, third: Int?
+                let since, latest: Double?
+                let memberships: [Membership]
+            }
+            struct Membership: Encodable {
+                let name: String?
+                let expires: Double?
             }
             let profile = try JSONDecoder().decode(ActivityBoxProfile.self, from: Data(required(response).utf8))
             return try encoder.encode(Profile(personId: profile.personId, name: profile.displayName,
-                                              alias: profile.displayAlias, races: profile.finishedRaces, best: profile.bestTime))
+                                              alias: profile.displayAlias, races: profile.finishedRaces, best: profile.bestTime,
+                                              fields: ActivityBoxProfileFields(profile), editable: profile.allowEdit == true,
+                                              first: profile.firstPlaces, second: profile.secondPlaces, third: profile.thirdPlaces,
+                                              since: profile.memberSinceDate?.timeIntervalSince1970,
+                                              latest: profile.latestRaceDate?.timeIntervalSince1970,
+                                              memberships: (profile.memberships ?? []).map {
+                                                  Membership(name: $0.name, expires: $0.expiration?.timeIntervalSince1970)
+                                              }))
         }
     }
 }

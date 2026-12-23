@@ -26,10 +26,10 @@ The APK targets Android 9 or later on ARM64 devices (`arm64-v8a`). The project u
 
 ### Shared package
 
-From the Android repository root, clone [KartingCore 0.12.0](https://github.com/panandafog/KartingCore/tree/0.12.0) if the sibling checkout is missing.
+From the Android repository root, clone [KartingCore 0.13.0](https://github.com/panandafog/KartingCore/tree/0.13.0) if the sibling checkout is missing.
 
 ```sh
-git clone --branch 0.12.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
+git clone --branch 0.13.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
 ```
 
 If you already work on iOS, reuse the existing `../KartingCore` checkout. Both apps build against its current files. This repository's [core/](core) directory contains the Android bridge.
@@ -80,9 +80,11 @@ Host tests load a macOS build of the JNI bridge. Use an ARM64 Android device to 
 
 ### GitHub Actions
 
+The `BoxProfileTest` device checks use a synthetic portrait. Passing `-e boxReads true` to the instrumentation runner also checks profile, membership and inbox reads for the signed-in clubs on that device. The test never submits profile edits.
+
 The `PrimoStorageTest` device checks cover encrypted storage, club isolation, live driver details across heat changes, published profile matching, mobile lap splits and progress dates using synthetic fixtures. The optional `RaceServiceTest` device tests simulate a personal race and check system speech without playing audio. The service test requires notifications, background tracking on, and voice off. The speech tests require a working engine and a voice for the device language.
 
-The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.12.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.13.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
 
 ## How the projects fit together
 
@@ -98,6 +100,10 @@ Gradle builds the ARM64 library through [build-core.sh](scripts/build-core.sh) a
 ## Activity Box
 
 Select a supported club, open the profile screen, and scan your own race license from another phone. The license must match the selected club. If the license tag differs from the sign-in code, open the sign-in QR on the source phone. Keep both codes private.
+
+The profile shows your results, podium finishes and membership dates when available. Open **Membership** to check current status or **Inbox** to read club messages. These views fetch data on demand.
+
+When the club allows edits, **Edit profile** lets you update your name, nickname and photo. Drag or pinch to crop a square. **Save changes** sends the details and photo separately to the selected club. If only the photo fails, retrying skips the saved fields.
 
 With **Remember sign-in** enabled, the app encrypts each club session using Android Keystore and stores it in the app's no-backup directory. Sign out to remove it. With the switch off, the session stays in memory. An authenticated read that returns HTTP 401 triggers one renewal attempt if the session has a sign-in code. Network errors and HTTP 403 do not trigger sign-in.
 

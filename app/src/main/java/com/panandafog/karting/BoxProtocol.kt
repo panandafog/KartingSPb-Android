@@ -21,9 +21,10 @@ class BoxClub(val key: String, val title: Int, internal val config: JSONObject) 
         step: String, session: JSONObject? = null, response: String? = null,
         guest: String? = null, code: String? = null, action: String? = null, race: String? = null,
         previous: JSONObject? = null, email: String? = null, person: String? = null,
-        started: Long? = null, earlier: Boolean = false
+        started: Long? = null, earlier: Boolean = false, fields: JSONObject? = null, photo: ByteArray? = null
     ): JSONObject {
         val input = JSONObject().put("step", step).put("club", config).put("previous", previous).put("session", session)
+            .put("fields", fields).put("photo", photo?.let { java.util.Base64.getEncoder().encodeToString(it) })
             .put("started", started).put("earlier", earlier)
             .put("email", email).put("person", person).put("response", response).put("guest", guest).put("code", code).put("action", action).put("race", race)
         val output = NativeArchive.account(input.toString().encodeToByteArray(), key)

@@ -66,7 +66,7 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
             }
         }
         (scores as? Load.Ready)?.items?.firstOrNull { it.number == selected }?.let { kart ->
-            PrimoPage(stringResource(R.string.kart, kart.number.toString()), { selected = null }) {
+            DetailPage(stringResource(R.string.kart, kart.number.toString()), { selected = null }) {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         Caption("Kart-Center · " + period(days))

@@ -46,7 +46,7 @@ internal fun PrimoLiveScreen(target: PrimoLiveTarget, feed: ClubFeed, account: P
 
     val data = details
     val member = data?.member
-    PrimoPage(row.name, close) {
+    DetailPage(row.name, close) {
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Caption(target.initial.title)
@@ -122,7 +122,7 @@ internal fun PrimoLiveScreen(target: PrimoLiveTarget, feed: ClubFeed, account: P
     }
 
     profile?.let { id ->
-        PrimoPage(row.name, { profile = null }) {
+        DetailPage(row.name, { profile = null }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) { PrimoProfile(account, id, row.name) }
         }

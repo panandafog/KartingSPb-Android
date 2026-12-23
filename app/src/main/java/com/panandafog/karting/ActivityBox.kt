@@ -6,7 +6,6 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-class BoxProfile(val name: String, val alias: String?, val races: Int?, val best: String?, val personId: String)
 class Rejected(val status: Int? = null) : IOException()
 
 internal class EmailChallenge(val session: BoxSession, val email: String)
@@ -116,8 +115,31 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
 
     fun profile(session: BoxSession): BoxProfile {
         val data = session.club.step("profile", response = session.read("profile"))
-        return BoxProfile(data.getString("name"), data.value("alias"), data.optInt("races", -1).takeIf { it >= 0 },
-            data.value("best"), data.getString("personId"))
+        return BoxProfile(data)
+    }
+
+    fun membership(session: BoxSession): Boolean {
+        val route = "person.hasValidMembershipsV2"
+        val raw = session.withRoute(route).read(route)
+        return session.club.step("membership", response = raw).getBoolean("hasMembership")
+    }
+
+    fun messages(session: BoxSession): List<InboxMessage> {
+        val route = "inbox.messages"
+        val raw = session.withRoute(route).read(route)
+        return session.club.step("messages", response = raw).getJSONArray("messages").objects().map(::InboxMessage)
+    }
+
+    // Only the preflight GET may renew. Never replay a POST when its result is uncertain.
+    fun prepareEdit(session: BoxSession, owner: String, fields: BoxFields?, jpeg: ByteArray?): JSONObject {
+        val route = if (fields != null) "person.setProfile" else "person.setPicture"
+        val current = session.withRoute(route)
+        val profile = current.read("profile")
+        return session.club.step("update", current.data, profile, person = owner, fields = fields?.json(), photo = jpeg)
+    }
+
+    fun submitEdit(club: BoxClub, call: JSONObject) {
+        club.step("saved", response = request(call))
     }
 }
 
@@ -133,12 +155,16 @@ private fun sendBytes(call: JSONObject, image: Boolean = false): ByteArray {
         connection.requestMethod = call.getString("method")
         val headers = call.getJSONObject("headers")
         for (key in headers.keys()) connection.setRequestProperty(key, headers.getString(key))
-        call.value("body")?.let { body ->
+        val payload = call.value("upload")?.let { java.util.Base64.getDecoder().decode(it) }
+            ?: call.value("body")?.encodeToByteArray()
+        if (payload != null) {
+            if (call.has("upload")) connection.readTimeout = 45_000
             connection.doOutput = true
-            connection.outputStream.use { it.write(body.encodeToByteArray()) }
+            connection.setFixedLengthStreamingMode(payload.size)
+            connection.outputStream.use { it.write(payload) }
         }
         val status = connection.responseCode
-        if (status == 401 || status == 403 || (call.has("body") && status == 400)) throw Rejected(status)
+        if (status == 401 || status == 403 || (payload != null && status == 400)) throw Rejected(status)
         if (status !in 200..299) throw IOException()
         return connection.inputStream.use { input ->
             if (!image) return@use input.readBytes()
