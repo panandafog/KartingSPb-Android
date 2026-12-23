@@ -105,4 +105,18 @@
     <string name="fleet">Comparison group %1$d</string>
     <string name="comparisons">Comparisons · %1$d</string>
     <string name="sample_size">Races with available results · %1$d of %2$d</string>
+    <string name="driver_display">Driver Display</string>
+    <string name="your_race">Your race · %1$s</string>
+    <string name="race_fastest">Race best</string>
+    <string name="to_ahead">To car ahead</string>
+    <string name="to_leader">To leader</string>
+    <string name="laps_left">Laps left</string>
+    <string name="time_left">Time left</string>
+    <string name="lap_delta">Previous lap delta</string>
+    <string name="driver_missing">Driver no longer on the timing board</string>
+    <plurals name="gap_laps">
+        <item quantity="one">+%1$d lap</item>
+        <item quantity="other">+%1$d laps</item>
+    </plurals>
+    <string name="dismiss_banner">Dismiss race banner</string>
 </resources>

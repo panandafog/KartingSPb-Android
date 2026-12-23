@@ -70,5 +70,9 @@ final class NativeArchive {
         return decode(samples, days, track, 0, 18);
     }
 
+    static byte[] personal(byte[] input, String track) {
+        return decode(input, 0, track, 0, 19);
+    }
+
     static native void closeStream(long stream);
 }

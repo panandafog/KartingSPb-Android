@@ -41,7 +41,12 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colors) {
                 var tab by rememberSaveable { mutableIntStateOf(0) }
                 var inAccount by rememberSaveable { mutableStateOf(false) }
-                val book = remember(model.club, account.sessionRevision) { PilotBook(applicationContext, model.club, account) }
+                val books = remember(account.sessionRevision) {
+                    Club.entries.associateWith { PilotBook(applicationContext, it, account) }
+                }
+                val book = books.getValue(model.club)
+                val monitor = remember(books) { RaceMonitor() }
+                var pilotId by rememberSaveable(model.club) { mutableStateOf<Long?>(null) }
                 val results = model.results
                 val race = model.race
                 LaunchedEffect(book, race, results) {
@@ -50,11 +55,12 @@ class MainActivity : ComponentActivity() {
                         if (book.signedIn) book.load()
                     }
                 }
-                CompositionLocalProvider(LocalPilots provides book) {
+                CompositionLocalProvider(LocalPilots provides book, LocalMonitor provides monitor) {
+                    val live = model.club.takeIf { tab == 1 && !inAccount && pilotId == null }
+                    MonitorClubs(books, account, live)
                     Box {
                         key(model.club) {
-                            var pilotId by rememberSaveable { mutableStateOf<Long?>(null) }
-                            ArchiveScreen(model, account, tab, { tab = it }, inAccount || pilotId != null,
+                            ArchiveScreen(model, tab, { tab = it }, inAccount || pilotId != null,
                                 { pilotId = it }) { inAccount = true }
                             pilotId?.let { id ->
                                 PilotPanel(model.club, id) { pilotId = null }
@@ -62,6 +68,17 @@ class MainActivity : ComponentActivity() {
                         }
                         if (inAccount && model.club.usesBox) {
                             BoxScreen(account, model.club) { inAccount = false }
+                        }
+                        if (monitor.display == null && !account.busy) {
+                            RaceBanner(monitor, live, Modifier.align(Alignment.BottomCenter)) { club ->
+                                inAccount = false
+                                pilotId = null
+                                model.openLive(club)
+                                tab = 1
+                            }
+                        }
+                        monitor.display?.let {
+                            DriverDisplay(this@MainActivity, it, monitor.feeds.getValue(it.club)) { monitor.display = null }
                         }
                     }
                 }
@@ -71,10 +88,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ArchiveScreen(model: RacesModel, box: BoxAccount, tab: Int, select: (Int) -> Unit, covered: Boolean, openPilot: (Long) -> Unit, account: () -> Unit) {
+private fun ArchiveScreen(model: RacesModel, tab: Int, select: (Int) -> Unit, covered: Boolean, openPilot: (Long) -> Unit, account: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     val race = model.race
     val driver = model.driver
+    val feed = LocalMonitor.current.feeds.getValue(model.club)
     val historyScroll = rememberLazyListState()
     val resultScroll = rememberLazyListState()
     BackHandler(enabled = race != null) { model.back() }
@@ -103,7 +121,11 @@ private fun ArchiveScreen(model: RacesModel, box: BoxAccount, tab: Int, select: 
                     }
                 }
                 if (driver == null) {
-                    IconButton(onClick = { if (tab == 0) model.reload() else refresh++ }) {
+                    IconButton(onClick = { when (tab) {
+                        0 -> model.reload()
+                        1 -> feed.retry++
+                        else -> refresh++
+                    } }) {
                         Icon(painterResource(R.drawable.refresh), stringResource(R.string.refresh), tint = colors.primary)
                     }
                 }
@@ -116,7 +138,7 @@ private fun ArchiveScreen(model: RacesModel, box: BoxAccount, tab: Int, select: 
                 }
             }
             when {
-                tab == 1 -> if (!covered) LivePanel(box, model.club, refresh, openPilot)
+                tab == 1 -> if (!covered) LivePanel(model.club, openPilot)
                 tab == 2 -> RankingPanel(model.club, refresh, openPilot)
                 driver != null -> LapTable(driver, openPilot)
                 race != null -> Results(model.results, resultScroll, model::reload) { drivers ->

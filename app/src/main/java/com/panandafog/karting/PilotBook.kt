@@ -38,20 +38,32 @@ internal data class PilotRow(
 
 internal val LocalPilots = staticCompositionLocalOf<PilotBook> { error("No active club") }
 
-// Recreated on a club or account change. Only favorites and the manual self-selection persist.
+// One per club, recreated on an account change. Only favorites and the manual self-selection persist.
 internal class PilotBook(context: Context, val club: Club, private val account: BoxAccount) {
     private val prefs = context.getSharedPreferences("pilots-" + club.key, Context.MODE_PRIVATE)
     private var favorites = runCatching {
         JSONArray(prefs.getString("favorites", "[]")).objects().map(PilotRow::decode)
     }.getOrDefault(emptyList())
-    private var selected = prefs.getString("me", null)?.let { runCatching { PilotRow.decode(JSONObject(it)) }.getOrNull() }
+    private var selected by mutableStateOf(prefs.getString("me", null)?.let {
+        runCatching { PilotRow.decode(JSONObject(it)) }.getOrNull()
+    })
     private val seeds = linkedMapOf<Long, PilotRow>()
     private val facts = linkedMapOf<Pair<Long, Long>, JSONObject>()
     private val lock = Mutex()
     private val loadLock = Mutex()
     private val target = account.signedIn(club)
     val signedIn = target != null
-    private var owner: PilotRow? = null
+    private var owner by mutableStateOf<PilotRow?>(null)
+    val myArchiveId get() = if (signedIn) rows.singleOrNull { it.me && it.person == owner?.person && it.person != null }?.id else selected?.id
+    val identified get() = signedIn || selected?.id != null
+
+    suspend fun ownerId(): String? {
+        if (target != null && owner == null) {
+            val info = account.member(target)
+            owner = PilotRow(null, info.personId, info.name, info.alias)
+        }
+        return owner?.person
+    }
     private var records: String? = null
     private val raceRecords = linkedMapOf<Long, List<String>>()
     private var history: String? = null

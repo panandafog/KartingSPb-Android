@@ -38,6 +38,14 @@ class RacesModel(app: Application) : AndroidViewModel(app) {
 
     init { reload() }
 
+    fun openLive(value: Club) {
+        if (value != club) select(value)
+        else if (race != null) {
+            driver = null
+            back()
+        }
+    }
+
     fun select(value: Club) {
         if (club == value) return
         club = value

@@ -9,6 +9,8 @@ Karting SPb is a native Android app for following kart races in Saint Petersburg
 - Select a club from the title above the races. The selection persists across launches.
 - Browse recent races, driver profiles, lap charts, and results. Drive uses Kart Chrono for race history. Premium, Narvskaya, Pulkovo, and Revo use the public timing archive.
 - Follow live timing through Activity Box where available, with public timing as a fallback. Drive uses public timing. A board can still show a finished race.
+- While the app is open, it checks live boards at clubs where you signed in or selected your profile. Tap the banner to switch to your race. If the feed provides enough evidence, Live offers a shortcut to your kart.
+- Tap any driver on the board to open Driver Display in landscape. It shows position, lap times, changes from the previous lap, gaps, and race progress when available. The final screen summarizes the result.
 - Compare the best laps for drivers or karts over 1, 7, or 14 days. For karts, switch to average or driver-adjusted pace to load individual kart histories from the public archive. Negative percentages indicate a faster kart within its comparison group.
 - Open a race to compare median pace. Select a driver to check their three-lap average and how often they came within half a second of their fastest lap.
 - Review progress in My races or a driver profile by day, week, month, year, or all available races. Tap the chart for race details.
@@ -21,10 +23,10 @@ The APK targets Android 9 or later on ARM64 devices (`arm64-v8a`). The project u
 
 ### Shared package
 
-From the Android repository root, clone [KartingCore 0.4.0](https://github.com/panandafog/KartingCore/tree/0.4.0) if the sibling checkout is missing.
+From the Android repository root, clone [KartingCore 0.5.0](https://github.com/panandafog/KartingCore/tree/0.5.0) if the sibling checkout is missing.
 
 ```sh
-git clone --branch 0.4.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
+git clone --branch 0.5.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
 ```
 
 If you already work on iOS, reuse the existing `../KartingCore` checkout. Both apps build against its current files. This repository's [core/](core) directory contains the Android bridge.
@@ -75,7 +77,7 @@ Host tests load a macOS build of the JNI bridge. Use an ARM64 Android device to 
 
 ### GitHub Actions
 
-The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.4.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.5.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
 
 ## How the projects fit together
 

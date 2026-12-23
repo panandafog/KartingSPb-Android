@@ -11,9 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.time.*
@@ -159,39 +156,12 @@ private fun period(days: Int) = stringResource(when (days) {
 })
 
 @Composable
-fun LivePanel(account: BoxAccount, club: Club, refresh: Int, openPilot: (Long) -> Unit) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var board by remember(club) { mutableStateOf<Board?>(null) }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var waiting by remember { mutableStateOf(false) }
-    LaunchedEffect(club, refresh, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            launch {
-                while (isActive) {
-                    now = System.currentTimeMillis()
-                    delay(1000)
-                }
-            }
-            while (isActive) {
-                try {
-                    waiting = false
-                    val timeout = launch { delay(12000); waiting = true }
-                    try {
-                        liveBoards(account, club).collect {
-                            timeout.cancel()
-                            waiting = false
-                            board = it
-                        }
-                    } finally { timeout.cancel() }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    board = (board ?: Board("", emptyList(), null)).copy(disconnected = true)
-                }
-                delay(5000)
-            }
-        }
-    }
+fun LivePanel(club: Club, openPilot: (Long) -> Unit) {
+    val monitor = LocalMonitor.current
+    val feed = monitor.feeds.getValue(club)
+    val data = feed.board
+    val now = timingClock()
+    val mine = feed.participant(now)
     var selected by remember { mutableStateOf<Pair<Board, LiveRow>?>(null) }
     selected?.let { (snapshot, row) ->
         LiveDriverInfo(club, snapshot, row, { selected = null }) { id ->
@@ -199,50 +169,56 @@ fun LivePanel(account: BoxAccount, club: Club, refresh: Int, openPilot: (Long) -
             openPilot(id)
         }
     }
-    val data = board
-    if (data == null && !waiting) {
+    if (data == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            val phase = when (data?.phase) {
+            val phase = when (data.state) {
                 BoxPhase.RUNNING -> R.string.running
                 BoxPhase.PAUSED -> R.string.paused
                 BoxPhase.STOPPED -> R.string.stopped
                 BoxPhase.FINISHED -> R.string.finished
                 else -> null
             }
-            val source = if (data?.phase != null) "Activity Box" else stringResource(R.string.public_archive)
+            val source = if (data.phase != null) "Activity Box" else stringResource(R.string.public_archive)
             Caption(listOfNotNull(source, phase?.let { stringResource(it) }).joinToString(" · "))
-            if (data?.disconnected == true) Text(stringResource(R.string.reconnect), color = MaterialTheme.colorScheme.error)
-            else if (waiting || data == null || data.rows.isEmpty()) Text(stringResource(R.string.waiting))
-            data?.title?.let { if (it.isNotBlank()) Text(it, style = MaterialTheme.typography.titleLarge) }
-            data?.lastPassing?.let { at ->
+            if (data.disconnected) Text(stringResource(R.string.reconnect), color = MaterialTheme.colorScheme.error)
+            else if (data.rows.isEmpty()) Text(stringResource(R.string.waiting))
+            data.title.let { if (it.isNotBlank()) Text(it, style = MaterialTheme.typography.titleLarge) }
+            data.lastPassing?.let { at ->
                 val timestamp = Instant.ofEpochMilli(at).atZone(ZoneId.of("Europe/Moscow"))
                 val time = timestamp.format(DateTimeFormatter.ofPattern("dd.MM HH:mm:ss"))
                 Caption(stringResource(R.string.passing, time))
             }
-            if (data?.expiresAt?.let { now >= it } == true) {
+            if (!data.disconnected && data.rows.isNotEmpty() && data.state != BoxPhase.FINISHED && !data.fresh(now)) {
                 Text(stringResource(R.string.stale), color = MaterialTheme.colorScheme.primary)
             }
         }
-        if (data?.rows?.any { it.last != null } == true) {
+        if (mine != null) item {
+            Button({ monitor.display = DisplayTarget(club, data, mine) }, Modifier.fillMaxWidth()) {
+                Text(listOfNotNull(stringResource(R.string.driver_display),
+                    mine.kart?.let { stringResource(R.string.kart, it) }).joinToString(" · "))
+            }
+        }
+        if (data.rows.any { it.last != null }) {
             item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Caption(stringResource(R.string.last_lap)) } }
         }
-        items(data?.rows.orEmpty(), key = { it.id }) { row ->
+        items(data.rows, key = { it.id }) { row ->
             Entry(row.name, row.last?.let(::lapTime), {
                 Text(row.position?.toString() ?: "–", Modifier.width(32.dp), color = MaterialTheme.colorScheme.primary)
                 PublicAvatar(row.publicId, row.name, row.person)
             }, {
                 val kart = row.kart?.let { stringResource(R.string.kart, it) }
                 val laps = stringResource(R.string.laps, row.laps)
-                Caption(listOfNotNull(kart, laps, row.gap).joinToString(" · "))
+                Caption(listOfNotNull(kart, laps, row.gapLabel()).joinToString(" · "))
                 row.best?.let { Caption(stringResource(R.string.best) + " · " + lapTime(it)) }
             }) {
-                if (row.publicId != null) openPilot(row.publicId) else if (data != null) selected = data to row
+                selected = data to row
             }
+            if (data.fresh(now)) LapProgress(row, now)
         }
     }
 }
@@ -250,10 +226,11 @@ fun LivePanel(account: BoxAccount, club: Club, refresh: Int, openPilot: (Long) -
 @Composable
 private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -> Unit, open: (Long) -> Unit) {
     var loading by remember(row) { mutableStateOf(true) }
-    var id by remember(row) { mutableStateOf<Long?>(null) }
+    val monitor = LocalMonitor.current
+    var id by remember(row) { mutableStateOf(row.publicId) }
     LaunchedEffect(club, row) {
         try {
-            if (row.best != null && row.kart != null) {
+            if (id == null && row.best != null && row.kart != null) {
                 val snapshot = withTimeoutOrNull(4500) { PublicTiming.boards(club).first() }
                 id = PilotLinks.liveId(club, row, primary, snapshot)
             }
@@ -269,13 +246,18 @@ private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -
             Text(listOfNotNull(row.position?.let { "P$it" }, kart, stringResource(R.string.laps, row.laps)).joinToString(" · "))
             row.best?.let { Text(stringResource(R.string.best) + " · " + lapTime(it)) }
             row.last?.let { Text(stringResource(R.string.last_lap) + " · " + lapTime(it)) }
-            when {
-                loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                id == null -> Caption(stringResource(R.string.no_profile))
-                else -> Caption(stringResource(R.string.public_archive))
+            Button({ close(); monitor.display = DisplayTarget(club, primary, row) }, Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.driver_display))
+            }
+            Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
+                when {
+                    loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    id == null -> Caption(stringResource(R.string.no_profile))
+                    else -> Caption(stringResource(R.string.public_archive))
+                }
             }
         }
     }, confirmButton = {
-        id?.let { value -> TextButton({ open(value) }) { Text(stringResource(R.string.pilot_profile)) } }
+        TextButton({ id?.let(open) }, enabled = id != null) { Text(stringResource(R.string.pilot_profile)) }
     }, dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } })
 }

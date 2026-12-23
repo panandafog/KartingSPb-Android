@@ -51,11 +51,26 @@ internal object PilotLinks {
         }
     }
 
-    private fun Board.snapshot(public: Boolean) = JSONObject().put("id", raceID).put("rows", JSONArray(rows.map {
+    private fun Board.snapshot(public: Boolean) = JSONObject().put("id", raceID.orEmpty()).put("rows", JSONArray(rows.map {
         val key = if (public) it.publicId?.toString().orEmpty() else it.id
         JSONObject().put("id", key).put("name", it.name).put("kart", it.kart).put("best", it.best)
-            .put("last", it.last).put("laps", it.laps)
+            .put("last", it.last).put("laps", it.laps).put("person", it.person)
     }))
+
+    fun personal(club: Club, primary: Board, person: String?, archive: Long?,
+                 secondary: Board? = null, records: List<String> = emptyList()): LiveRow? {
+        if (primary.rows.isEmpty() || (person == null && archive == null)) return null
+        val direct = primary.phase != null
+        val request = JSONObject().put("primary", primary.snapshot(!direct)).put("direct", direct)
+            .put("person", person).put("archive", archive).put("started", primary.started)
+            .put("records", JSONArray(records))
+        if (direct && primary.raceID != null && secondary?.raceID != null && secondary.phase == null) {
+            request.put("secondary", secondary.snapshot(true))
+        }
+        val bytes = NativeArchive.personal(request.toString().encodeToByteArray(), club.key) ?: return null
+        val id = JSONObject(bytes.decodeToString()).value("id") ?: return null
+        return primary.rows.singleOrNull { if (direct) it.id == id else it.publicId?.toString() == id }
+    }
 
     fun liveId(club: Club, row: LiveRow, primary: Board, secondary: Board?): Long? {
         if (row.publicId != null) return row.publicId

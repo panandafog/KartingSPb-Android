@@ -1,6 +1,12 @@
 import Foundation
 import KartingCore
 
+private struct Metrics {
+    var heat: LiveHeat?
+    var estimates = LiveLapEstimates()
+    var laps: [String: DriverDisplayLaps] = [:]
+}
+
 private struct Board: Encodable {
     struct Row: Encodable {
         let id: String
@@ -10,7 +16,13 @@ private struct Board: Encodable {
         let laps: Int?
         let best: Int?
         let last: Int?
-        let gap: String?
+        let gap: Int?
+        let gapLaps: Int?
+        let interval: Int?
+        let average: Int?
+        let delta: Int?
+        let lapStart: Double?
+        let duration: Double?
         let publicID: Int?
         let person: String?
     }
@@ -21,21 +33,47 @@ private struct Board: Encodable {
     let lastPassing: Double?
     let expiresAt: Double?
     let rows: [Row]
+    let state: String
+    let started: Double?
+    let fastest: Int?
+    var remaining: Int?
+    var seconds: Int?
 
-    init(race: LiveRace, track: RaceTrack, direct: Bool) {
+    init(race: LiveRace, track: RaceTrack, direct: Bool, metrics: inout Metrics, now: Date) {
+        let heat = LiveHeat(race)
+        if metrics.heat != heat { metrics = Metrics(heat: heat) }
+        metrics.estimates.update(race, at: now)
+        let progressing = race.supportsLapProgress(at: now)
+        let ids = Set(race.drivers.map(\.id))
+        metrics.laps = metrics.laps.filter { ids.contains($0.key) }
+        state = race.phase(at: now).rawValue.uppercased()
+        fastest = race.fastestLap
+        started = (race.startedAt ?? race.rankingSlot)?.timeIntervalSince1970
+        switch race.progress(at: now) {
+        case .remainingLaps(let count, _): remaining = count
+        case .remainingTime(let value): seconds = value
+        default: break
+        }
         raceID = race.id
         title = race.name
         phase = direct ? race.flag?.rawValue.uppercased() : nil
         expiresAt = race.timingExpiresAt.map { $0.timeIntervalSince1970 * 1000 }
         lastPassing = (race.lastPassingAt ?? race.lastNewLap).map { $0.timeIntervalSince1970 * 1000 }
         rows = race.drivers.map { driver in
-            let gap: String? = switch driver.leaderGap {
-            case .milliseconds(let ms): "+" + liveLapTime(ms)
-            case .laps(let laps): "+\(laps) кр."
-            default: nil
-            }
+            metrics.laps[driver.id, default: DriverDisplayLaps()].update(driver, at: now)
+            var gap: Int?
+            var gapLaps: Int?
+            var interval: Int?
+            if case .milliseconds(let value) = driver.leaderGap { gap = value }
+            if case .laps(let count) = driver.leaderGap { gapLaps = count }
+            if case .milliseconds(let value) = driver.interval { interval = value }
+            let start = driver.lapStartedAt ?? metrics.estimates.initialLapStarts[driver.id]
+            let duration = driver.estimatedLapDuration ?? metrics.estimates.typicalLapDuration
             return Row(id: driver.id, position: driver.position, name: driver.name, kart: driver.kart, laps: driver.laps,
-                       best: driver.bestLap, last: driver.lastLap, gap: gap,
+                       best: driver.bestLap, last: driver.lastLap, gap: gap, gapLaps: gapLaps, interval: interval,
+                       average: driver.averageLap, delta: metrics.laps[driver.id]?.delta,
+                       lapStart: progressing ? start.map { $0.timeIntervalSince1970 * 1000 } : nil,
+                       duration: progressing ? duration.map { $0 * 1000 } : nil,
                        publicID: direct ? nil : driver.archiveReference(on: track)?.id,
                        person: direct ? ActivityBoxPilotIdentity.id(driver.activityBoxPersonID) : nil)
         }
@@ -46,30 +84,34 @@ private struct Board: Encodable {
 final class LiveStreams: @unchecked Sendable {
     static let shared = LiveStreams()
     private let lock = NSLock()
+    private var metrics: [Int: Metrics] = [:]
     private var archive: [Int: TimingLiveState] = [:]
     private var directRaces: [Int: LiveRace] = [:]
 
     func apply(_ text: String, stream: Int, track: RaceTrack, direct: Bool) throws -> Data {
         guard stream > 0 else { throw ArchiveError.format }
-        let race: LiveRace = try lock.withLock {
+        let board: Board = try lock.withLock {
+            let now = Date()
+            let race: LiveRace
             if direct {
                 guard track.usesActivityBox, let snapshot = ActivityBoxLiveSnapshot.decode(Data(text.utf8)) else {
                     throw ArchiveError.format
                 }
-                let race = snapshot.race(at: Date(), previous: directRaces[stream])
+                race = snapshot.race(at: now, previous: directRaces[stream])
                 directRaces[stream] = race
-                return race
-            }
-            guard let race = archive[stream, default: TimingLiveState(track: track)].apply(text, now: Date()) else {
+            } else if let frame = archive[stream, default: TimingLiveState(track: track)].apply(text, now: now) {
+                race = frame
+            } else {
                 throw ArchiveError.format
             }
-            return race
+            return Board(race: race, track: track, direct: direct, metrics: &metrics[stream, default: Metrics()], now: now)
         }
-        return try JSONEncoder().encode(Board(race: race, track: track, direct: direct))
+        return try JSONEncoder().encode(board)
     }
 
     func close(_ stream: Int) {
         lock.withLock {
+            metrics[stream] = nil
             archive[stream] = nil
             directRaces[stream] = nil
         }

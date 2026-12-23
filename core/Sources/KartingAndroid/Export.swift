@@ -101,7 +101,7 @@ enum Input: Int32 {
     case archive = 0, kartChrono = 1, profile = 2, drivers = 3, karts = 4
     case boxHistory = 5, boxResults = 6, protocolLinks = 7, liveLinks = 8, liveConfiguration = 9
     case publicFrame = 10, boxFrame = 11, account = 12, license = 13, provider = 14, directory = 15
-    case progress = 16, kartSample = 17, kartScores = 18
+    case progress = 16, kartSample = 17, kartScores = 18, personal = 19
 }
 
 private struct Record: Encodable {
@@ -145,6 +145,8 @@ private func decode(_ html: String, kind: Input, track: RaceTrack, id: Int, curs
         return try JSONEncoder().encode(KartSample(html: html, track: track, id: id))
     case .kartScores:
         return try JSONEncoder().encode(KartSample.scores(Data(html.utf8), track: track, days: id))
+    case .personal:
+        return try JSONDecoder().decode(PersonalInput.self, from: Data(html.utf8)).match(track: track)
     case .directory:
         return try JSONDecoder().decode(DirectoryInput.self, from: Data(html.utf8)).run(track: track)
     case .provider:

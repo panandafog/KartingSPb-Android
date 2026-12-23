@@ -46,7 +46,9 @@ internal class LiveEndpoint private constructor(
     fun boards() = timingSocket(Request.Builder().url(url).build(), subscription, track, direct = true)
 }
 
-enum class BoxPhase { WAITING, RUNNING, PAUSED, STOPPED, FINISHED, OTHER }
+enum class BoxPhase { WAITING, RUNNING, PAUSED, STOPPED, FINISHED, SNAPSHOT, WARMUP, OTHER }
+
+private fun JSONObject.number(field: String) = if (isNull(field)) null else getInt(field)
 
 internal class TimingStream(private val track: String, private val direct: Boolean) : Closeable {
     private companion object { val next = AtomicLong() }
@@ -59,11 +61,16 @@ internal class TimingStream(private val track: String, private val direct: Boole
         val phase = if (direct) BoxPhase.entries.firstOrNull { it.name == frame.value("phase") } ?: BoxPhase.OTHER else null
         val rows = frame.getJSONArray("rows").objects().map {
             LiveRow(it.getString("id"), it.value("name") ?: "–", it.value("kart"), it.positive("position"),
-                it.optInt("laps", 0), it.positive("best"), it.positive("last"), it.value("gap"),
-                it.optLong("publicID").takeIf { id -> id > 0 }, it.value("person"))
+                it.optInt("laps", 0), it.positive("best"), it.positive("last"), it.number("gap"),
+                it.optLong("publicID").takeIf { id -> id > 0 }, it.value("person"),
+                it.positive("gapLaps"), it.number("interval"), it.positive("average"), it.number("delta"),
+                it.optLong("lapStart").takeIf { start -> start > 0 }, it.optLong("duration").takeIf { ms -> ms > 0 })
         }
         return Board(frame.getString("title"), rows, frame.optLong("lastPassing").takeIf { it > 0 },
-            phase = phase, raceID = frame.value("raceID"), expiresAt = frame.optLong("expiresAt").takeIf { it > 0 })
+            phase = phase, raceID = frame.value("raceID"), expiresAt = frame.optLong("expiresAt").takeIf { it > 0 },
+            started = frame.optLong("started").takeIf { it > 0 }, fastest = frame.positive("fastest"),
+            remaining = frame.number("remaining"), seconds = frame.number("seconds"),
+            state = BoxPhase.entries.firstOrNull { it.name == frame.value("state") })
     }
 
     @Synchronized override fun close() {

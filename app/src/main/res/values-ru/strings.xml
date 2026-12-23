@@ -105,4 +105,20 @@
     <string name="fleet">Группа сравнения %1$d</string>
     <string name="comparisons">Сопоставлений · %1$d</string>
     <string name="sample_size">В архиве доступны результаты %1$d из %2$d заездов.</string>
+    <string name="driver_display">Дисплей пилота</string>
+    <string name="your_race">Ваш заезд · %1$s</string>
+    <string name="race_fastest">Рекорд заезда</string>
+    <string name="to_ahead">До пилота впереди</string>
+    <string name="to_leader">До лидера</string>
+    <string name="laps_left">Осталось кругов</string>
+    <string name="time_left">Осталось времени</string>
+    <string name="lap_delta">К прошлому кругу</string>
+    <string name="driver_missing">Пилота больше нет на табло</string>
+    <plurals name="gap_laps">
+        <item quantity="one">+%1$d круг</item>
+        <item quantity="few">+%1$d круга</item>
+        <item quantity="many">+%1$d кругов</item>
+        <item quantity="other">+%1$d кр.</item>
+    </plurals>
+    <string name="dismiss_banner">Скрыть уведомление о заезде</string>
 </resources>

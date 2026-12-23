@@ -85,7 +85,7 @@ private struct ProtocolLinks: Decodable {
     }
 }
 
-private struct LiveLinks: Decodable {
+struct LiveLinks: Decodable {
     struct Board: Decodable {
         struct Row: Decodable {
             let id: String
@@ -94,13 +94,15 @@ private struct LiveLinks: Decodable {
             let best: Int?
             let last: Int?
             let laps: Int?
+            let person: String?
         }
         let id: String
         let rows: [Row]
 
         var race: LiveRace {
             LiveRace(id: id, name: "", drivers: rows.map {
-                LiveDriver(id: $0.id, name: $0.name, kart: $0.kart, laps: $0.laps, lastLap: $0.last, bestLap: $0.best)
+                LiveDriver(id: $0.id, name: $0.name, kart: $0.kart, laps: $0.laps, lastLap: $0.last, bestLap: $0.best,
+                           activityBoxPersonID: $0.person)
             })
         }
     }
