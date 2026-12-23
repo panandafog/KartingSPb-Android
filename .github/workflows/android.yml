@@ -1,0 +1,60 @@
+name: Android
+
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: JNI tests, lint and ARM64 APK
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: KartingSPb-Android
+          persist-credentials: false
+      - name: Check out KartingCore 0.1.0
+        uses: actions/checkout@v7
+        with:
+          repository: panandafog/KartingCore
+          ref: b31294340bebf27c40af3c448cd14c359871d55a
+          path: KartingCore
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
+      - name: Prepare Swift and NDK
+        run: bash KartingSPb-Android/scripts/setup-tools.sh
+      - name: Test JNI, lint and assemble debug APK
+        working-directory: KartingSPb-Android
+        run: JNI_JDK="$JAVA_HOME" ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Upload reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-reports
+          path: KartingSPb-Android/app/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: karting-android-arm64-debug
+          path: KartingSPb-Android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

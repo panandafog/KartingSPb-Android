@@ -7,7 +7,7 @@ This repository contains the Android client and its JNI bridge. [KartingCore](ht
 - Base Android contributions on `main` and target `main` in pull requests. Keep each change focused and describe how you verified it.
 - Search [project issues](https://github.com/panandafog/KartingSPb/issues) first. Write new reports in English and identify the affected platform, club, and reproduction steps. Keep credentials, QR payloads, and personal data out of issues and logs.
 - Check `git status -sb` here and in `../KartingCore` before changing shared code. Follow each repository's own `AGENTS.md`. Both clients may use the same local package checkout.
-- Commit changes in their respective repositories and link dependent pull requests. If Android needs a new package version, update the compatible tag in the README after that revision is available.
+- Commit changes in their respective repositories and link dependent pull requests. Publish the compatible package revision before updating the commit and step label in [Android CI](.github/workflows/android.yml) and the tag in the README together.
 
 ## Placement and boundaries
 
@@ -19,6 +19,7 @@ This repository contains the Android client and its JNI bridge. [KartingCore](ht
 
 ## Verification
 
+- Run `bash scripts/setup-tools.sh` on a fresh macOS checkout. Keep its checksums and paths in sync with `scripts/env.sh` when upgrading tools.
 - Run `./gradlew :app:testDebugUnitTest :app:lintDebug` for local checks. Host tests use SwiftPM and require a JDK with JNI headers.
 - Run `./gradlew :app:assembleDebug` for changes to native code or build configuration. This checks compilation for Android ARM64. Report device testing separately.
 - Run `swift test --package-path ../KartingCore` for shared changes. Check the iOS consumer if a shared API changes.

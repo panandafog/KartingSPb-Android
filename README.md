@@ -27,7 +27,13 @@ If you already work on iOS, reuse the existing `../KartingCore` checkout. Both a
 
 ### Toolchains
 
-Install Android SDK 37 and set `ANDROID_HOME` or configure `sdk.dir` in `local.properties`. The current [build environment](scripts/env.sh) also expects three unpacked toolchains under the ignored `.tools/` directory. Gradle does not download them.
+Install Android SDK Platform 37.0 and Build Tools 37.0.0, then set `ANDROID_HOME` or configure `sdk.dir` in `local.properties`. From the project root, run the [setup script](scripts/setup-tools.sh) once.
+
+```sh
+bash scripts/setup-tools.sh
+```
+
+The script downloads missing toolchains from Swift and Google, checks the SHA-256 of each archive, and unpacks it under the ignored `.tools/` directory. It reuses existing installations. A fresh setup downloads about 2.8 GB. The [build environment](scripts/env.sh) uses these paths.
 
 | Component | Expected path relative to the Android repository |
 | --- | --- |
@@ -62,6 +68,10 @@ The default unit tests use local fixtures. To exercise public races, rankings, a
 ```
 
 Host tests load a macOS build of the JNI bridge. Use an ARM64 Android device to verify the APK and Compose screens. For an offline Kart Chrono check, run `scripts/smoke.sh history.html results.html RUN_ID` with saved pages for a race with timed laps.
+
+### GitHub Actions
+
+The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.1.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
 
 ## How the projects fit together
 
