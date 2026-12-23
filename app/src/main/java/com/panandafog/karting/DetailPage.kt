@@ -17,8 +17,8 @@ internal fun DetailPage(title: String, close: () -> Unit, content: @Composable (
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(close) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
-                    Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2)
+                    FilledTonalIconButton(close) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
+                    Text(title, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleLarge, maxLines = 2)
                 }
                 content()
             }

@@ -115,7 +115,7 @@ internal fun ProfileEditor(account: BoxAccount, club: BoxClub, profile: BoxProfi
             val photo = draft.image
             if (photo != null) CropFrame(draft, photo, enabled)
             else PilotAvatar(PilotRow(null, profile.personId, profile.name), large = true)
-            if (draft.preparing) CircularProgressIndicator()
+            if (draft.preparing) KartingLoader()
             OutlinedButton({ picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, enabled = enabled) {
                 Text(stringResource(R.string.box_pick))
             }

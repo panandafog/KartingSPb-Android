@@ -84,8 +84,7 @@ internal fun PrimoBestTimes(account: PrimoAccount, config: JSONObject, refresh: 
             if (missing) item { Text(stringResource(R.string.primo_missing)) }
             items(rows, key = { it.rank }) { row ->
                 Entry(row.name, row.time, {
-                    Text(row.rank.toString(), Modifier.widthIn(min = 40.dp).padding(end = 8.dp),
-                        color = MaterialTheme.colorScheme.primary)
+                    RankBadge(row.rank)
                     PrimoAvatar(account.directory, row.member, row.name)
                 }, { row.kart?.let { Caption(it) } }, open = if (row.member != null) ({ profile = row }) else null)
             }

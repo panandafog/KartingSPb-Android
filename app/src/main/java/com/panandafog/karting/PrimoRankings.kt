@@ -18,8 +18,7 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
     var days by rememberSaveable { mutableIntStateOf(14) }
     var retry by remember { mutableIntStateOf(0) }
     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(!karts, { karts = false }, { Text(stringResource(R.string.pilots)) })
-        FilterChip(karts, { karts = true }, { Text(stringResource(R.string.karts)) })
+        ChoicePair(R.string.pilots, R.string.karts, karts) { karts = it }
         if (karts) {
             Spacer(Modifier.weight(1f))
             var show by remember { mutableStateOf(false) }
@@ -35,8 +34,7 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
     }
     if (!karts && config != null) {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!showPublic, { showPublic = false }, { Text(stringResource(R.string.primo_times)) })
-            FilterChip(showPublic, { showPublic = true }, { Text(stringResource(R.string.primo_public)) })
+            ChoicePair(R.string.primo_times, R.string.primo_public, showPublic) { showPublic = it }
         }
         if (!showPublic) {
             PrimoBestTimes(account, config, refresh, covered)
@@ -48,8 +46,7 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
         var average by rememberSaveable { mutableStateOf(false) }
         val scores = cachedList(PublicSnapshots.primoKarts, days, refresh to retry) { Primo.karts(days) }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!average, { average = false }, { Text(stringResource(R.string.best)) })
-            FilterChip(average, { average = true }, { Text(stringResource(R.string.average)) })
+            ChoicePair(R.string.best, R.string.average, average) { average = it }
         }
         key(days, average) {
             Results(scores, rememberLazyListState(), { retry++ }) { rows ->
@@ -57,7 +54,7 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
                 val sorted = rows.sortedWith(compareBy<PrimoKart> { if (average) it.average else it.best }.thenBy { it.number })
                 itemsIndexed(sorted) { rank, row ->
                     Entry(stringResource(R.string.kart, row.number.toString()), lapTime(if (average) row.average else row.best),
-                        { Text((rank + 1).toString(), Modifier.width(40.dp), color = MaterialTheme.colorScheme.primary) },
+                        { RankBadge(rank + 1) },
                         { Caption(stringResource(R.string.race_count, row.count)) }) { selected = row.number }
                 }
             }
@@ -126,7 +123,7 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
                     }
                     items(group.rows) { row ->
                         Entry(row.name, lapTime(row.time), {
-                            Text(row.rank.toString(), Modifier.width(40.dp), color = MaterialTheme.colorScheme.primary)
+                            RankBadge(row.rank)
                         }, {})
                     }
                 }

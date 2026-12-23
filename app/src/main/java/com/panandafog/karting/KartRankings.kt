@@ -53,7 +53,7 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
         if (!detailed || records !is Load.Ready || records.items.isEmpty()) {
             Results(records, scroll, reload) { list ->
                 itemsIndexed(list) { index, record ->
-                    Entry(stringResource(R.string.kart, record.name), record.time, { Rank(index) }, {})
+                    Entry(stringResource(R.string.kart, record.name), record.time, { RankBadge(index + 1) }, {})
                 }
             }
         } else {
@@ -80,7 +80,7 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
                     itemsIndexed(fleet, key = { _, row -> row.id }) { index, row ->
                         val value = if (adjusted) row.percent?.let { String.format(LocalConfiguration.current.locales[0], if (it == 0.0) "%.1f%%" else "%+.1f%%", it) }
                             else row.average?.let(::lapTime)
-                        Entry(stringResource(R.string.kart, row.id.toString()), value, { Rank(index) }, {
+                        Entry(stringResource(R.string.kart, row.id.toString()), value, { RankBadge(index + 1) }, {
                             if (adjusted) Caption(stringResource(R.string.comparisons, row.comparisons ?: 0))
                             else Caption(stringResource(R.string.race_count, row.count))
                         })
@@ -89,9 +89,4 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
             }
         }
     }
-}
-
-@Composable
-private fun Rank(index: Int) {
-    Text((index + 1).toString(), Modifier.width(42.dp), color = MaterialTheme.colorScheme.primary)
 }

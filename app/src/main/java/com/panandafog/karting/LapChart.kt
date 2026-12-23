@@ -66,8 +66,7 @@ internal fun LapChart(drivers: List<Driver>) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (places.isNotEmpty()) {
-                    FilterChip(!byPosition, { positions = false }, { Text(stringResource(R.string.lap_times)) })
-                    FilterChip(byPosition, { positions = true }, { Text(stringResource(R.string.positions)) })
+                    ChoicePair(R.string.lap_times, R.string.positions, byPosition) { positions = it }
                 } else Text(metric, style = MaterialTheme.typography.titleMedium)
             }
             Canvas(Modifier.fillMaxWidth().height(204.dp).semantics { contentDescription = metric }

@@ -61,21 +61,23 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                 if (club in account.saved) {
                     LoadingRows(1)
                     LoadingRows(chart = true)
-                } else CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                } else KartingLoader(Modifier.align(Alignment.CenterHorizontally))
             } else if (profile != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PilotAvatar(PilotRow(null, profile.personId, profile.name), large = true)
-                    Column {
-                        Text(profile.name, style = MaterialTheme.typography.headlineSmall)
-                        profile.alias?.let { Text(it) }
+                ProfileHeader {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PilotAvatar(PilotRow(null, profile.personId, profile.name), large = true)
+                        Column {
+                            Text(profile.name, style = MaterialTheme.typography.headlineSmall)
+                            profile.alias?.let { Text(it) }
+                        }
                     }
-                }
-                val license = account.license
-                val code = account.code
-                if (license != null) {
-                    var visible by remember { mutableStateOf(false) }
-                    Button(onClick = { visible = true }) { Text(stringResource(R.string.license)) }
-                    if (visible) LicenseCard(license, code, account.transfer) { visible = false }
+                    val license = account.license
+                    val code = account.code
+                    if (license != null) {
+                        var visible by remember { mutableStateOf(false) }
+                        Button(onClick = { visible = true }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.license)) }
+                        if (visible) LicenseCard(license, code, account.transfer) { visible = false }
+                    }
                 }
                 var retry by remember { mutableIntStateOf(0) }
                 if (account.error != null) CachedNotice { account.connect(club) }
@@ -156,7 +158,7 @@ internal fun LicenseCard(license: String, code: String?, transferPayload: String
                 Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
                     val result = image
                     when {
-                        result == null -> CircularProgressIndicator()
+                        result == null -> KartingLoader()
                         result.isSuccess -> Image(result.getOrThrow().asImageBitmap(), title, Modifier.fillMaxSize())
                         else -> Text(stringResource(R.string.qr_render_failed))
                     }

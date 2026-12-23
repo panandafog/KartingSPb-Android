@@ -9,6 +9,8 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
@@ -51,7 +53,10 @@ internal fun EngineerBar(club: Club) {
         run == null -> R.string.radio_waiting
         else -> RaceAssistant.speech.status
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large)
+        .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.radio_title), style = MaterialTheme.typography.titleSmall)
             Caption(stringResource(status))
@@ -64,7 +69,9 @@ internal fun EngineerBar(club: Club) {
                 RaceAssistant.configure(options.copy(enabled = it))
             })
         }
-        TextButton({ show = true }) { Text(stringResource(R.string.radio_menu)) }
+        FilledTonalIconButton({ show = true }) {
+            Icon(painterResource(R.drawable.settings), stringResource(R.string.radio_menu))
+        }
     }
     if (show) RadioSettings { show = false }
 }

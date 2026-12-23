@@ -47,7 +47,7 @@ internal fun LoadingRows(count: Int = 5, chart: Boolean = false, inset: Boolean 
         } else repeat(count) { index ->
             val y = 82f * index
             drawRoundRect(base.copy(alpha = .04f), Offset(0f, y.dp.toPx()), Size(size.width, 76.dp.toPx()),
-                CornerRadius(16.dp.toPx()))
+                CornerRadius(18.dp.toPx()))
             block(.05f, y + 17, if (index % 2 == 0) .52f else .38f, 16f)
             block(.05f, y + 45, .29f, 11f)
             block(.77f, y + 28, .18f, 17f)

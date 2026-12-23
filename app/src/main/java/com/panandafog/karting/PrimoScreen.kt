@@ -95,23 +95,25 @@ internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Stri
             }
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        avatar?.let { photo ->
-            var preview by remember(photo) { mutableStateOf(false) }
-            val label = stringResource(R.string.primo_photo)
-            Image(photo.asImageBitmap(), label, Modifier.size(86.dp).clip(CircleShape).clickable { preview = true },
-                contentScale = ContentScale.Crop)
-            if (preview) Dialog(onDismissRequest = { preview = false }) {
-                Image(photo.asImageBitmap(), label, Modifier.fillMaxWidth().clickable { preview = false })
+    ProfileHeader {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            avatar?.let { photo ->
+                var preview by remember(photo) { mutableStateOf(false) }
+                val label = stringResource(R.string.primo_photo)
+                Image(photo.asImageBitmap(), label, Modifier.size(86.dp).clip(CircleShape).clickable { preview = true },
+                    contentScale = ContentScale.Crop)
+                if (preview) Dialog(onDismissRequest = { preview = false }) {
+                    Image(photo.asImageBitmap(), label, Modifier.fillMaxWidth().clickable { preview = false })
+                }
             }
-        }
-        Column {
-            Text(profile?.value("nickname") ?: fallback.orEmpty(), style = MaterialTheme.typography.headlineSmall)
-            if (cardFailed) TextButton({ cardAttempt++ }) { Text(stringResource(R.string.primo_retry_card)) }
-            card?.value("qrPayload")?.let { qr ->
-                var open by remember { mutableStateOf(false) }
-                Button({ open = true }) { Text(stringResource(R.string.primo_card)) }
-                if (open) LicenseCard(qr, null, null, R.string.primo_card) { open = false }
+            Column {
+                Text(profile?.value("nickname") ?: fallback.orEmpty(), style = MaterialTheme.typography.headlineSmall)
+                if (cardFailed) TextButton({ cardAttempt++ }) { Text(stringResource(R.string.primo_retry_card)) }
+                card?.value("qrPayload")?.let { qr ->
+                    var open by remember { mutableStateOf(false) }
+                    Button({ open = true }) { Text(stringResource(R.string.primo_card)) }
+                    if (open) LicenseCard(qr, null, null, R.string.primo_card) { open = false }
+                }
             }
         }
     }

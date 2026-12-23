@@ -274,4 +274,6 @@
     <string name="loading">Загрузка</string>
     <string name="cached_results">Не удалось обновить. Показаны сохранённые результаты.</string>
     <string name="qr_render_failed">Не удалось показать QR-код.</string>
+    <string name="club_actions">Клубы и действия</string>
+    <string name="club_picker">Выбор клуба</string>
 </resources>

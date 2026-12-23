@@ -20,6 +20,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -42,11 +45,7 @@ private fun resultGapLabel(raw: String, hasLapCount: Boolean): String? {
     return pluralStringResource(R.plurals.gap_laps, behind, behind).replace(' ', '\u00a0')
 }
 
-private val colors = darkColorScheme(
-    background = Color(0xFF101113), surface = Color(0xFF1E2024),
-    primary = Color(0xFFFF922F), onPrimary = Color.Black,
-    onSurfaceVariant = Color(0xFFA8ABB2), onSurface = Color.White
-)
+private val colors @Composable get() = MaterialTheme.colorScheme
 
 class MainActivity : ComponentActivity() {
     private val account by viewModels<BoxAccount>()
@@ -73,7 +72,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = colors) {
+            KartingTheme {
                 var tab by rememberSaveable { mutableStateOf(MainTab.CLUB) }
                 var history by rememberSaveable(model.club) { mutableStateOf(false) }
                 var settings by rememberSaveable { mutableStateOf(false) }
@@ -113,6 +112,7 @@ class MainActivity : ComponentActivity() {
                     MonitorClubs(books, account, primo.pilot, live)
                     ObserveRace(monitor, books, primo)
                     RacePermission()
+                    var dockHeight by remember { mutableIntStateOf(0) }
                     Box {
                         key(model.club) {
                             val target = account.signedIn(model.club)
@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             ArchiveScreen(model, account, primo, tab, { tab = it }, pilotId != null || history,
-                                { pilotId = it }, ::personalRaces, { settings = true }) {
+                                { pilotId = it }, ::personalRaces, { settings = true }, { dockHeight = it }) {
                                 if (race != null) accountOverRace = true else tab = MainTab.PROFILE
                             }
                             if (accountOverRace && race != null) {
@@ -144,7 +144,9 @@ class MainActivity : ComponentActivity() {
                         }
                         if (settings) RaceSettingsPage(this@MainActivity, raceSettings) { settings = false }
                         if (monitor.display == null && !settings && raceSettings.banner && !account.busy) {
-                            val inset = if (race == null && pilotId == null && !history) 80.dp else 0.dp
+                            val inset = if (race == null && pilotId == null && !history) {
+                                with(LocalDensity.current) { dockHeight.toDp() }
+                            } else 0.dp
                             RaceBanner(monitor, live, Modifier.align(Alignment.BottomCenter).padding(bottom = inset), ::openLive)
                         }
                         monitor.display?.let {
@@ -159,17 +161,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class MainTab(val label: Int, val icon: Int) {
-    CLUB(R.string.club_tab, R.drawable.ic_race),
-    LIVE(R.string.live, R.drawable.live_signal),
-    RANKINGS(R.string.rankings, R.drawable.podium),
-    PROFILE(R.string.profile, R.drawable.profile)
-}
-
 @Composable
 private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAccount, tab: MainTab,
                           select: (MainTab) -> Unit, covered: Boolean, openPilot: (Long) -> Unit,
-                          mine: () -> Unit, settings: () -> Unit, profile: () -> Unit) {
+                          mine: () -> Unit, settings: () -> Unit, onDockHeight: (Int) -> Unit, profile: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var archive by rememberSaveable { mutableStateOf(false) }
     val race = model.race
@@ -196,21 +191,36 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
         }
     }
     BackHandler(enabled = race != null || inArchive || tab != MainTab.CLUB, onBack = back)
-    Surface(color = colors.background, contentColor = Color.White) {
+    Surface(color = colors.background, contentColor = colors.onBackground) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            var actions by remember(tab, race) { mutableStateOf(false) }
+            val openActions = { actions = true }
+            val reload: () -> Unit = {
+                when {
+                    race != null -> model.reload()
+                    tab == MainTab.CLUB -> { model.reload(); refresh++ }
+                    tab == MainTab.LIVE -> LiveHub.retry(model.club)
+                    else -> {
+                        if (model.club == Club.PRIMO) model.reload()
+                        refresh++
+                    }
+                }
+            }
+            if (actions && race == null) {
+                ClubActions(model.club, !account.busy, { actions = false }, {
+                    account.close()
+                    model.select(it)
+                }, reload.takeUnless { tab == MainTab.PROFILE }, settings)
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 if (race != null || inArchive) {
-                    IconButton(onClick = back) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
-                } else {
-                    Icon(painterResource(R.drawable.ic_karting), null, Modifier.size(48.dp), tint = Color.Unspecified)
+                    FilledTonalIconButton(onClick = back) {
+                        Icon(painterResource(R.drawable.back), stringResource(R.string.back))
+                    }
                 }
                 if (race == null) {
-                    ClubMenu(model.club, if (inArchive) R.string.full_archive else tab.label, {
-                        if (model.club != it && !account.busy) {
-                            account.close()
-                            model.select(it)
-                        }
-                    }, Modifier.weight(1f), !account.busy)
+                    ClubHeading(model.club, if (inArchive) R.string.full_archive else tab.label, openActions, Modifier.weight(1f))
                 } else {
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Caption("${stringResource(model.club.title)}  ·  ${race.date}  ·  ${race.time}")
@@ -218,21 +228,8 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (race == null && !inArchive) {
-                    IconButton(onClick = settings) {
-                        Icon(painterResource(R.drawable.settings), stringResource(R.string.radio_menu), tint = colors.primary)
-                    }
-                }
-                if (driver == null && tab != MainTab.PROFILE) {
-                    IconButton(onClick = { when {
-                        race != null -> model.reload()
-                        tab == MainTab.CLUB -> { model.reload(); refresh++ }
-                        tab == MainTab.LIVE -> LiveHub.retry(model.club)
-                        else -> {
-                            if (model.club == Club.PRIMO) model.reload()
-                            refresh++
-                        }
-                    } }) {
+                if (race != null && driver == null) {
+                    IconButton(onClick = reload) {
                         Icon(painterResource(R.drawable.refresh), stringResource(R.string.refresh), tint = colors.primary)
                     }
                 }
@@ -260,7 +257,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                         }
                         if (model.next != null) item {
                             TextButton(onClick = model::older, enabled = !model.loadingMore, modifier = Modifier.fillMaxWidth()) {
-                                if (model.loadingMore) CircularProgressIndicator(Modifier.size(20.dp))
+                                if (model.loadingMore) KartingLoader(Modifier.size(24.dp))
                                 else Text(stringResource(if (model.moreFailed) R.string.retry else R.string.older))
                             }
                         }
@@ -268,44 +265,10 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                 }
             }
             if (race == null) {
-                NavigationBar(containerColor = colors.surface, windowInsets = WindowInsets(0)) {
-                    MainTab.entries.forEach { item ->
-                        NavigationBarItem(selected = tab == item, onClick = {
-                            if (item == MainTab.CLUB) archive = false
-                            select(item)
-                        }, icon = { Icon(painterResource(item.icon), null) },
-                            label = { Text(stringResource(item.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            colors = NavigationBarItemDefaults.colors(selectedIconColor = colors.primary,
-                                selectedTextColor = colors.primary, indicatorColor = colors.primary.copy(alpha = 0.14f)))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun clubName(club: Club) = if (club == Club.PRIMO) stringResource(club.title)
-    else stringResource(R.string.club, stringResource(club.title))
-
-@Composable
-private fun ClubMenu(club: Club, label: Int, select: (Club) -> Unit, modifier: Modifier, enabled: Boolean) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Column(Modifier.fillMaxWidth().clickable(enabled = enabled) { expanded = true }.padding(8.dp)) {
-            Caption(stringResource(label))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(clubName(club),
-                    Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(" ▾", color = colors.primary)
-            }
-        }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            Club.entries.forEach { option ->
-                DropdownMenuItem(text = { Text(clubName(option)) },
-                    trailingIcon = { if (option == club) Text("✓", color = colors.primary) },
-                    onClick = { expanded = false; select(option) })
+                ClubDock(tab, {
+                    if (it == MainTab.CLUB) archive = false
+                    select(it)
+                }, openActions, Modifier.onSizeChanged { onDockHeight(it.height) })
             }
         }
     }
@@ -340,12 +303,12 @@ internal fun <T> Results(
 @Composable
 internal fun Entry(title: String, value: String?, leading: @Composable () -> Unit,
                   detail: @Composable () -> Unit, tint: Color = Color.Unspecified, open: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(16.dp))
+    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surface)
         .then(if (open == null) Modifier else Modifier.clickable(onClick = open))
         .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         leading()
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(title, style = MaterialTheme.typography.titleMedium)
             detail()
         }
         if (value != null) Text(value, Modifier.padding(start = 8.dp), color = tint,

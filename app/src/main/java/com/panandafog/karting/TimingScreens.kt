@@ -117,8 +117,7 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
         return
     }
     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(!karts, { karts = false }, { Text(stringResource(R.string.pilots)) })
-        FilterChip(karts, { karts = true }, { Text(stringResource(R.string.karts)) })
+        ChoicePair(R.string.pilots, R.string.karts, karts) { karts = it }
         Spacer(Modifier.weight(1f))
         var show by remember { mutableStateOf(false) }
         Box {
@@ -140,8 +139,8 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
     key(karts, days) {
         Results(records, rememberLazyListState(), { retry++ }) { list ->
             itemsIndexed(list) { index, record ->
-                Entry(record.name, record.time, { Text("${index + 1}", Modifier.width(42.dp),
-                    color = MaterialTheme.colorScheme.primary)
+                Entry(record.name, record.time, {
+                    RankBadge(index + 1)
                     PublicAvatar(record.id, record.name)
                 }, {}) { openPilot(record.id) }
             }
@@ -196,7 +195,16 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
             }
             Caption(listOfNotNull(source, phase?.let { stringResource(it) }).joinToString(" · "))
             if (data.disconnected) Text(stringResource(R.string.reconnect), color = MaterialTheme.colorScheme.error)
-            else if (data.rows.isEmpty()) Text(stringResource(R.string.waiting))
+            else if (data.rows.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.extraLarge) {
+                        Icon(painterResource(R.drawable.live_signal), null, Modifier.padding(16.dp).size(36.dp),
+                            tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(stringResource(R.string.waiting), style = MaterialTheme.typography.titleMedium)
+                }
+            }
             data.title.let { if (it.isNotBlank()) Text(it, style = MaterialTheme.typography.titleLarge) }
             data.lastPassing?.let { at ->
                 val timestamp = Instant.ofEpochMilli(at).atZone(ZoneId.of("Europe/Moscow"))

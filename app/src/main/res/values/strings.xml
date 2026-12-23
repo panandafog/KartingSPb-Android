@@ -272,4 +272,6 @@
     <string name="loading">Loading</string>
     <string name="cached_results">Could not refresh. Showing saved results.</string>
     <string name="qr_render_failed">Could not display this QR code.</string>
+    <string name="club_actions">Clubs and actions</string>
+    <string name="club_picker">Choose a club</string>
 </resources>

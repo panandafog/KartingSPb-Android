@@ -16,7 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
@@ -54,9 +56,12 @@ private fun ClubCard(club: Club, days: List<ClubDay>) {
     var maps by remember { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     val today = days.firstOrNull { it.today }
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SelectionContainer { Text(stringResource(club.address), style = MaterialTheme.typography.titleMedium) }
+            SelectionContainer {
+                Text(stringResource(club.address), style = MaterialTheme.typography.titleMedium.copy(lineBreak = LineBreak.Heading))
+            }
             Row(Modifier.fillMaxWidth().clickable(enabled = days.isNotEmpty()) { expanded = !expanded }
                 .heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(if (today != null) R.string.today_hours else R.string.regular_hours),
@@ -73,7 +78,8 @@ private fun ClubCard(club: Club, days: List<ClubDay>) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.weight(1f)) {
-                    Button({ maps = true }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(8.dp)) {
+                    Button({ maps = true }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(8.dp)) {
                         Text(stringResource(R.string.directions))
                     }
                     DropdownMenu(maps, { maps = false }) {
@@ -106,9 +112,10 @@ internal fun ClubHome(model: RacesModel, account: BoxAccount, refresh: Int, scro
         item { ClubCard(club, days) }
         if ((schedule as? Load.Ready)?.stale == true) item { CachedNotice { retry++ } }
         item {
-            FilledTonalButton(mine, Modifier.fillMaxWidth(), colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                contentColor = MaterialTheme.colorScheme.primary)) {
+            FilledTonalButton(onClick = mine, shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Icon(painterResource(R.drawable.ic_race), null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.mine))
             }
         }
