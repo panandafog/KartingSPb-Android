@@ -1,7 +1,10 @@
 package com.panandafog.karting
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -18,13 +21,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 // Only the end of scrollable content clears the dock. Its viewport extends behind the bar.
@@ -86,7 +93,6 @@ private fun FlagPattern() {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ClubDock(tab: MainTab, select: (MainTab) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -104,24 +110,57 @@ internal fun ClubDock(tab: MainTab, select: (MainTab) -> Unit, modifier: Modifie
         }
     }.padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center) {
-        ShortNavigationBar(
-            // ShortNavigationBar divides the available width itself. A fixed minimum
-            // would also be applied to every item, pushing the other tabs off screen.
-            modifier = Modifier.widthIn(max = 480.dp).shadow(8.dp, RoundedCornerShape(30.dp)),
-            containerColor = colors.surfaceContainerHigh,
-            windowInsets = WindowInsets(0)
+        DockTabs(tab, select)
+    }
+}
+
+@Composable
+private fun DockTabs(tab: MainTab, select: (MainTab) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val radius = 24.dp
+    val inset = 4.dp
+    val itemShape = RoundedCornerShape(radius - inset)
+    val feedback = ripple(focusRingShape = itemShape, enablePressIndication = false)
+    val position = animateFloatAsState(
+        targetValue = tab.ordinal.toFloat(), animationSpec = tween(320), label = "Club tab"
+    )
+    Surface(
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(radius), shadowElevation = 8.dp,
+        color = colors.surfaceContainerHigh, contentColor = colors.onSurfaceVariant
+    ) {
+        Row(
+            Modifier.padding(inset).selectableGroup()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    val width = size.width / MainTab.entries.size
+                    val left = position.value * width
+                    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - width - left else left
+                    val origin = Offset(x, 0f)
+                    val bounds = Size(width, size.height)
+                    val corner = CornerRadius((radius - inset).toPx())
+                    // Tint only the glyphs inside the moving shape, then paint its fill behind them.
+                    drawRoundRect(colors.onPrimary, origin, bounds, corner, blendMode = BlendMode.SrcAtop)
+                    drawRoundRect(colors.primary, origin, bounds, corner, blendMode = BlendMode.DstOver)
+                },
+            verticalAlignment = Alignment.CenterVertically
         ) {
             MainTab.entries.forEach { item ->
-                ShortNavigationBarItem(
-                    selected = item == tab, onClick = { select(item) },
-                    icon = { Icon(painterResource(item.icon), null) },
-                    label = { Text(stringResource(item.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    colors = ShortNavigationBarItemDefaults.colors(
-                        selectedIconColor = colors.onPrimary, selectedIndicatorColor = colors.primary,
-                        selectedTextColorTopIconPosition = colors.primary,
-                        unselectedIconColor = colors.onSurfaceVariant, unselectedTextColor = colors.onSurfaceVariant
-                    )
-                )
+                Column(
+                    Modifier.weight(1f).clip(itemShape)
+                        .selectable(
+                            selected = tab == item, role = Role.Tab, onClick = { select(item) },
+                            interactionSource = null, indication = feedback
+                        )
+                        .heightIn(min = 56.dp).padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+                ) {
+                    Icon(painterResource(item.icon), null, Modifier.size(24.dp))
+                    Text(stringResource(item.label), style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
