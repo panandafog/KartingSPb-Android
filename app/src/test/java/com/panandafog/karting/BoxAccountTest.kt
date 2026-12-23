@@ -18,6 +18,7 @@ class BoxAccountTest {
          {"name":"login","actions":[{"name":"basicLogin","method":"POST","url":"api/login/{clientKey}"}]},
          {"name":"ranking","actions":[{"name":"settingsV2","method":"GET","url":"api/settings/{clientKey}"},
             {"name":"recordsV2","method":"GET","url":"api/records/{clientKey}"}]},
+         {"name":"dashboard","actions":[{"name":"dataV7","method":"GET","url":"api/dashboard/{clientKey}"}]},
          {"name":"inbox","actions":[{"name":"messages","method":"GET","url":"api/inbox/{clientKey}"}]},
          {"name":"person","actions":[
             {"name":"hasValidMembershipsV2","method":"GET","url":"api/status/{clientKey}"},
@@ -63,6 +64,11 @@ class BoxAccountTest {
             "/api/profile/premium" -> """{"personId":63000000000000001,"name":"Lee Test","firstName":"Lee","alias":"R","finishedRaces":7,
                 "allowEdit":$editAllowed,"memberSince":"2025-01-02","latestRace":"2026-03-01T22:04:00Z",
                 "firstPlaces":3,"secondPlaces":0,"thirdPlaces":1,"memberships":[{"name":"Club","expires":"2027-01-02"}]}"""
+            "/api/dashboard/premium" -> {
+                check(url.query == "deviceLoginState=1")
+                """[{"kind":17,"data":null},{"kind":3,"data":{"closed":"Closed","days":[
+                  {"day":"Mon","isCurrent":true,"value":"10:00–21:00"},{"day":"Tue"}]}}]"""
+            }
             "/api/status/premium" -> """{"hasMembership":true}"""
             "/api/inbox/premium" -> """[{"title":"Test","date":"2026-03-01T22:04:00Z","isRead":false},{"text":"Info"}]"""
             "/api/edit/premium", "/api/upload/premium" -> {
@@ -75,6 +81,13 @@ class BoxAccountTest {
     }
     private val club = api.clubs.first { it.key == "premium" }
     private val qr = checkNotNull(License.parse("KartingSPb:login:1:premium:SAMPLE11", club.key))
+
+    @Test fun dashboardUsesClubAndRecognizesClosedDays() {
+        val session = api.login(club, qr)
+        session.data.getJSONObject("routes").remove("dashboard.dataV7")
+        val days = api.hours(session)
+        check(days == listOf(ClubDay("Mon", "10:00–21:00", true), ClubDay("Tue", "Closed", false)))
+    }
 
     @Test fun profileDetailsAndLegacyRoutes() {
         val session = api.login(club, qr)

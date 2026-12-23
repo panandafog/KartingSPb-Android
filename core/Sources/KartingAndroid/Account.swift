@@ -4,7 +4,7 @@ import KartingCore
 // The bridge has no account state. Only the platform keeps sessions and performs HTTP calls.
 private struct AccountInput: Decodable {
     enum Step: String, Decodable {
-        case membership, messages, update, saved
+        case schedule, membership, messages, update, saved
         case connect, catalogue, routes, device, register, email, sent, login, confirm, restore, read, profile, portrait, ranking
     }
     let step: Step
@@ -110,8 +110,14 @@ private struct AccountInput: Decodable {
             guard ActivityBoxConnection.accountRoutes.contains(key), key != "device.token", key != "login.basicLogin" else {
                 throw ArchiveError.format
             }
+            if key == "dashboard.dataV7" {
+                return try call(current.call(key, method: "GET", query: [.init(name: "deviceLoginState", value: "1")]))
+            }
             let query = race.map { [URLQueryItem(name: "sessionId", value: $0)] } ?? []
             return try call(current.call(key, method: "GET", query: query))
+        case .schedule:
+            let items = try JSONDecoder().decode([ClubDashboardItem].self, from: Data(required(response).utf8))
+            return try encoder.encode(items.compactMap(\.schedule).first ?? .init(closed: nil, days: []))
         case .membership:
             return try encoder.encode(JSONDecoder().decode(ClubMembershipStatus.self, from: Data(required(response).utf8)))
         case .messages:

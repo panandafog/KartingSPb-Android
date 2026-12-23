@@ -61,6 +61,7 @@ class BoxProfileTest {
                     }
                 }
                 verify("profile") { account.member(club) }
+                verify("hours") { account.hours(club) }
                 verify("membership") { account.membership(club) }
                 verify("inbox") { account.messages(club) }
             }

@@ -166,6 +166,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    internal suspend fun hours(target: BoxClub) = read(target, api::hours)
     internal suspend fun membership(target: BoxClub) = read(target, api::membership)
     internal suspend fun messages(target: BoxClub) = read(target, api::messages)
 

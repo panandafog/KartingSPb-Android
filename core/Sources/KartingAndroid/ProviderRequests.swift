@@ -4,7 +4,7 @@ import KartingCore
 /// Only transport metadata crosses this boundary. Do not send session data here.
 struct ProviderRequest: Decodable {
     enum Operation: String, Decodable {
-        case configuration, history, heat, profile, ranking, failure
+        case location, configuration, history, heat, profile, ranking, failure
     }
 
     let operation: Operation
@@ -21,6 +21,11 @@ struct ProviderRequest: Decodable {
     func response(for track: RaceTrack) throws -> Data {
         let encoder = JSONEncoder()
         switch operation {
+        case .location:
+            return try encoder.encode(["website": track.clubWebsite.absoluteString, "hours": track.regularHours,
+                                       "google": track.googleDirections.absoluteString,
+                                       "yandex": track.yandexDirections.absoluteString,
+                                       "twoGIS": track.twoGISDirections.absoluteString])
         case .configuration:
             let plan = LiveFeedPlan(track: track, preferActivityBox: true, supportsKartChronoLive: false)
             return try encoder.encode(Configuration(

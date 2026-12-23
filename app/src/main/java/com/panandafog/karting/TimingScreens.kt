@@ -33,6 +33,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
     var driver by remember { mutableStateOf<Driver?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
+    var winner by remember { mutableStateOf<String?>(null) }
     val historyScroll = rememberLazyListState()
     val rosterScroll = rememberLazyListState()
     LaunchedEffect(refresh) {
@@ -76,8 +77,13 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
                     driverRows(items, personal, openPilot) { driver = it }
                 }
                 else -> Results(history, historyScroll, { refresh++ }) { list ->
-                    item { ProgressCard(track, remember(list) { list.map(::ProgressRun) }) }
-                    items(list, key = { it.id }) { row ->
+                    val winners = listOfWinners(list)
+                    val selected = winner?.takeIf { id -> winners.any { it.person == id } }
+                    if (winners.isNotEmpty()) item {
+                        PersonalWinners(winners, selected) { winner = it }
+                    }
+                    val races = if (selected == null) list else list.filter { it.winnerPersonId == selected }
+                    items(races, key = { it.id }) { row ->
                         Entry(row.name ?: stringResource(R.string.race), row.best, {}, {
                             Caption(listOfNotNull(row.date, row.position?.let { "P$it" }).joinToString(" · "))
                         }) {
@@ -271,4 +277,33 @@ private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -
     }, confirmButton = {
         TextButton({ id?.let(open) }, enabled = id != null) { Text(stringResource(R.string.pilot_profile)) }
     }, dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } })
+}
+
+internal fun listOfWinners(races: List<PersonalRace>): List<PilotRow> =
+    races.filter { it.winner != null && it.winnerPersonId != null }.groupBy { it.winnerPersonId }
+        .map { (id, wins) -> PilotRow(null, id, requireNotNull(wins.first().winner), wins = wins.size) }
+        .sortedByDescending { it.wins }
+
+@Composable
+private fun PersonalWinners(winners: List<PilotRow>, selected: String?, select: (String?) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        val active = winners.firstOrNull { it.person == selected }
+        TextButton({ expanded = !expanded }, Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.club_winners) + if (expanded) "  ▴" else "  ▾")
+        }
+        if (active != null) {
+            FilterChip(true, { select(null) }, label = { Text(active.name + "  ×") })
+        }
+        if (expanded) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(winners, key = { it.key }) { row ->
+                    FilterChip(selected == row.person, onClick = {
+                        select(if (selected == row.person) null else row.person)
+                    }, leadingIcon = { PilotAvatar(row) }, label = { Text(row.name + " · " + row.wins) })
+                }
+            }
+        }
+        HorizontalDivider()
+    }
 }

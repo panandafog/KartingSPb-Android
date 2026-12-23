@@ -74,7 +74,7 @@ internal fun PilotSummary(row: PilotRow) {
 }
 
 @Composable
-internal fun PilotDirectory(openPilot: (Long) -> Unit, back: () -> Unit) {
+internal fun PilotDirectory(openPilot: (Long) -> Unit, backLabel: Int = R.string.rankings, back: () -> Unit) {
     val book = LocalPilots.current
     var query by rememberSaveable { mutableStateOf("") }
     var favorites by rememberSaveable { mutableStateOf(false) }
@@ -89,7 +89,7 @@ internal fun PilotDirectory(openPilot: (Long) -> Unit, back: () -> Unit) {
     LaunchedEffect(query, favorites) { list.scrollToItem(0) }
     BackHandler(onBack = back)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
-        TextButton(onClick = back) { Text("‹ " + stringResource(R.string.rankings)) }
+        TextButton(onClick = back) { Text("‹ " + stringResource(backLabel)) }
         Spacer(Modifier.weight(1f))
         FilterChip(favorites, { favorites = !favorites }, { Text(stringResource(R.string.favorites)) })
     }

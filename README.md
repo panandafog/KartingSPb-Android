@@ -6,7 +6,9 @@ Karting SPb is a native Android app for following kart races in Saint Petersburg
 
 ## Features
 
-- Select a club from the title above the races. The selection persists across launches.
+- Switch clubs from the title on any of the four tabs. The selection persists across launches.
+- Open Club for the address, website, opening hours, My races and the five most recent races. All races opens the full archive. Choose Yandex Maps, 2GIS or Google Maps for directions.
+- Profile shows your progress, statistics and account controls. Use the driver directory to select your public profile at Drive or when signed out of Activity Box.
 - Browse recent races, driver profiles, lap charts, and results. Drive uses Kart Chrono for race history. Premium, Narvskaya, Pulkovo, and Revo use the public timing archive.
 - At Primo Karting, browse Kart-Center results, replay laps and sectors, and compare the best or average of each kart’s best laps per race. The public leaderboards combine Apex Timing categories and Kart-Center records.
 - Follow live timing through Activity Box where available, with public timing as a fallback. Drive uses public timing. Primo uses the Apex Timing socket with HTTP polling as a fallback. A board can still show a finished race.
@@ -26,10 +28,10 @@ The APK targets Android 9 or later on ARM64 devices (`arm64-v8a`). The project u
 
 ### Shared package
 
-From the Android repository root, clone [KartingCore 0.13.0](https://github.com/panandafog/KartingCore/tree/0.13.0) if the sibling checkout is missing.
+From the Android repository root, clone [KartingCore 0.14.0](https://github.com/panandafog/KartingCore/tree/0.14.0) if the sibling checkout is missing.
 
 ```sh
-git clone --branch 0.13.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
+git clone --branch 0.14.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
 ```
 
 If you already work on iOS, reuse the existing `../KartingCore` checkout. Both apps build against its current files. This repository's [core/](core) directory contains the Android bridge.
@@ -80,11 +82,11 @@ Host tests load a macOS build of the JNI bridge. Use an ARM64 Android device to 
 
 ### GitHub Actions
 
-The `BoxProfileTest` device checks use a synthetic portrait. Passing `-e boxReads true` to the instrumentation runner also checks profile, membership and inbox reads for the signed-in clubs on that device. The test never submits profile edits.
+The `BoxProfileTest` device checks use a synthetic portrait. Passing `-e boxReads true` to the instrumentation runner also checks profile, opening hours, membership and inbox reads for the signed-in clubs on that device. The test never submits profile edits.
 
 The `PrimoStorageTest` device checks cover encrypted storage, club isolation, live driver details across heat changes, published profile matching, mobile lap splits and progress dates using synthetic fixtures. The optional `RaceServiceTest` device tests simulate a personal race and check system speech without playing audio. The service test requires notifications, background tracking on, and voice off. The speech tests require a working engine and a voice for the device language.
 
-The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.13.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.14.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
 
 ## How the projects fit together
 
@@ -100,6 +102,8 @@ Gradle builds the ARM64 library through [build-core.sh](scripts/build-core.sh) a
 ## Activity Box
 
 Select a supported club, open the profile screen, and scan your own race license from another phone. The license must match the selected club. If the license tag differs from the sign-in code, open the sign-in QR on the source phone. Keep both codes private.
+
+Club uses the Activity Box schedule when available. Regular hours come from the [PitStop contacts page](https://kartingpitstop.ru/about/contacts/) and [Primo Karting](https://primokarting.ru/) and may differ on holidays. My races groups winners by the published person ID. Select a winner to filter the list.
 
 The profile shows your results, podium finishes and membership dates when available. Open **Membership** to check current status or **Inbox** to read club messages. These views fetch data on demand.
 

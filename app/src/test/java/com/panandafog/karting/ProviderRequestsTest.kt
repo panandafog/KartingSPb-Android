@@ -4,6 +4,22 @@ import java.io.IOException
 import org.junit.Test
 
 class ProviderRequestsTest {
+    @Test fun allClubsHaveDistinctSitesAndDirections() {
+        val locations = Club.entries.map { it.requests.location }
+        for (links in listOf(locations.map { it.website }, locations.map { it.google },
+            locations.map { it.yandex }, locations.map { it.twoGIS })) {
+            check(links.distinct().size == 6 && links.all { it.startsWith("https://") })
+        }
+        check(Club.PRIMO.requests.location.hours.startsWith("11:00"))
+        check(Club.DRIVE.requests.location.hours.startsWith("12:00"))
+    }
+
+    @Test fun differentWinnersCanShareANickname() {
+        fun win(id: String, person: String?) = PersonalRace(id, null, "", null, null, winner = "Blue", winnerPersonId = person)
+        val rows = listOfWinners(listOf(win("1", "12"), win("2", "13"), win("3", "12"), win("4", null)))
+        check(rows.map { it.person to it.wins } == listOf("12" to 2, "13" to 1))
+    }
+
     @Test fun driveSeparatesClubAndProfileResults() {
         val plan = Club.DRIVE.requests
         check(!plan.usesBox && !plan.directLive)

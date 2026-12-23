@@ -24,11 +24,11 @@ jobs:
         with:
           path: KartingSPb-Android
           persist-credentials: false
-      - name: Check out KartingCore 0.13.0
+      - name: Check out KartingCore 0.14.0
         uses: actions/checkout@v7
         with:
           repository: panandafog/KartingCore
-          ref: ad7196d5ffba7ca8294a8e226058cbcc1664aeee
+          ref: a2e2275772c8f5ad9f2ceee069fb78311bbbee62
           path: KartingCore
           persist-credentials: false
       - uses: actions/setup-java@v5

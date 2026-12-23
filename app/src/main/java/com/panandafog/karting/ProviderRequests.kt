@@ -21,6 +21,7 @@ internal class ProviderRequests(private val track: String) {
         return JSONObject(data.decodeToString())
     }
 
+    val location by lazy { ClubLocation(plan("location")) }
     private val config by lazy { plan("configuration") }
     val usesBox get() = config.getBoolean("usesBox")
     val directLive get() = config.getBoolean("directLive")

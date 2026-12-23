@@ -3,7 +3,6 @@ package com.panandafog.karting
 import android.Manifest
 import android.graphics.Bitmap
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -30,7 +28,7 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
 @Composable
-fun BoxScreen(account: BoxAccount, selected: Club, exit: () -> Unit) {
+internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Composable () -> Unit) {
     val club = account.clubs.first { it.key == selected.key }
     LaunchedEffect(club) { if (account.club != club) account.select(club) }
     val title = stringResource(R.string.club, stringResource(club.title))
@@ -47,23 +45,9 @@ fun BoxScreen(account: BoxAccount, selected: Club, exit: () -> Unit) {
     }
     val profile = account.profile
     val pending = account.pending
-    var history by remember(club) { mutableStateOf(false) }
-    if (history && profile != null && account.club == club) {
-        PersonalPanel(account, club) { history = false }
-        return
-    }
-    val back = { if (!account.busy) { account.close(); exit() } }
-    BackHandler { back() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = back, enabled = !account.busy) {
-                    Icon(painterResource(R.drawable.back), stringResource(R.string.back))
-                }
-                Text("Activity Box", style = MaterialTheme.typography.headlineMedium)
-            }
-            Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if ((account.busy && account.editor == null) || account.club != club) {
                 CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             } else if (profile != null) {
@@ -76,18 +60,25 @@ fun BoxScreen(account: BoxAccount, selected: Club, exit: () -> Unit) {
                 }
                 val license = account.license
                 val code = account.code
-                if (license != null && code != null) {
+                if (license != null) {
                     var visible by remember { mutableStateOf(false) }
                     Button(onClick = { visible = true }) { Text(stringResource(R.string.license)) }
                     if (visible) LicenseCard(license, code, account.transfer) { visible = false }
                 }
-                BoxStats(profile)
-                OutlinedButton(onClick = { history = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.mine))
+                var retry by remember { mutableIntStateOf(0) }
+                val history by produceState<Load<PersonalRace>>(Load.Loading, club, profile.personId, retry) {
+                    value = read { account.history(club) }
                 }
+                when (val state = history) {
+                    Load.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Load.Error -> TextButton({ retry++ }) { Text(stringResource(R.string.retry_progress)) }
+                    is Load.Ready -> ProgressCard(selected, remember(state) { state.items.map(::ProgressRun) }, profile.races)
+                }
+                BoxStats(profile)
                 AccountLinks(account, club, profile)
-                TextButton(onClick = { account.forget(club); exit() }) { Text(stringResource(R.string.logout)) }
+                TextButton(onClick = { account.forget(club); account.select(club) }) { Text(stringResource(R.string.logout)) }
             } else {
+                Text(stringResource(R.string.box_sign_in), style = MaterialTheme.typography.titleLarge)
                 OutlinedTextField(account.email, { account.email = it }, label = { Text(stringResource(R.string.email)) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true, readOnly = account.awaitingCode,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
@@ -116,9 +107,10 @@ fun BoxScreen(account: BoxAccount, selected: Club, exit: () -> Unit) {
                     camera.launch(Manifest.permission.CAMERA)
                 }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan, title)) }
                 account.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                if (club !in account.saved && !account.awaitingCode) publicProfile()
                 if (club in account.saved) {
                     TextButton(onClick = { account.connect(club) }) { Text(stringResource(R.string.retry)) }
-                    TextButton(onClick = { account.forget(club); exit() }) { Text(stringResource(R.string.logout)) }
+                    TextButton(onClick = { account.forget(club); account.select(club) }) { Text(stringResource(R.string.logout)) }
                 }
             }
         }

@@ -1,7 +1,6 @@
 package com.panandafog.karting
 
 import android.graphics.Bitmap
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -13,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -23,17 +21,10 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 @Composable
-internal fun PrimoScreen(account: PrimoAccount, exit: () -> Unit) {
-    BackHandler(onBack = exit)
+internal fun PrimoScreen(account: PrimoAccount) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = exit) {
-                    Icon(painterResource(R.drawable.back), stringResource(R.string.back))
-                }
-                Text(stringResource(R.string.primo), style = MaterialTheme.typography.headlineSmall)
-            }
             val config = account.ranking
             if (account.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             account.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
@@ -125,7 +116,7 @@ internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Stri
     var selected by remember(data) { mutableStateOf<PrimoHeat?>(null) }
     if (linked == null) key(data) {
         if (data.positive("historyPageSize") != null) {
-            PrimoHistoryLinks(account, data, { latest = it }, { selected = it })
+            LaunchedEffect(data) { latest = optionalPrimo { account.history(data, 1).latest } }
         }
         PrimoProgress(account)
     }

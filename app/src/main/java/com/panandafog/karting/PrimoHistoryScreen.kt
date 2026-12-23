@@ -53,9 +53,9 @@ internal fun PrimoRetry(retry: () -> Unit) {
 }
 
 @Composable
-internal fun PrimoHistoryLinks(account: PrimoAccount, profile: JSONObject, setLatest: (PrimoHeat?) -> Unit,
-                               open: (PrimoHeat) -> Unit) {
-    var show by remember { mutableStateOf(false) }
+internal fun PrimoMyRaces(account: PrimoAccount, close: () -> Unit) {
+    var selected by remember { mutableStateOf<PrimoHeat?>(null) }
+    var profile by remember { mutableStateOf<JSONObject?>(null) }
     var races by remember { mutableStateOf(emptyList<PrimoHeat>()) }
     var next by remember { mutableStateOf<Int?>(1) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -66,16 +66,20 @@ internal fun PrimoHistoryLinks(account: PrimoAccount, profile: JSONObject, setLa
         failed = false
         loading = true
         try {
-            val page = account.history(profile, start)
-            if (start == 1) setLatest(page.latest)
+            val data = profile ?: account.profile(null).also { profile = it }
+            if (data.positive("historyPageSize") == null) {
+                failed = true
+                profile = null
+                return@LaunchedEffect
+            }
+            val page = account.history(data, start)
             val added = page.races.filterNot { race -> races.any { it.id == race.id } }
             races = races + added
             next = page.next.takeIf { added.isNotEmpty() }
         } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
         finally { loading = false }
     }
-    OutlinedButton({ show = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.mine)) }
-    if (show) DetailPage(stringResource(R.string.mine), { show = false }) {
+    DetailPage(stringResource(R.string.mine), close) {
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(races, key = { it.id }) { race ->
                 Entry(race.name, race.best, {
@@ -83,7 +87,7 @@ internal fun PrimoHistoryLinks(account: PrimoAccount, profile: JSONObject, setLa
                 }, {
                     val kart = race.kart?.let { stringResource(R.string.kart, it) }
                     Caption(listOfNotNull(race.date, race.track, kart).joinToString(" · "))
-                }) { open(race) }
+                }) { selected = race }
             }
             item {
                 when {
@@ -95,4 +99,5 @@ internal fun PrimoHistoryLinks(account: PrimoAccount, profile: JSONObject, setLa
             }
         }
     }
+    selected?.let { heat -> PrimoRaceScreen(account, heat) { selected = null } }
 }

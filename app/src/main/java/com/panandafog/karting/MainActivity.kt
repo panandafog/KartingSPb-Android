@@ -58,23 +58,26 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = colors) {
-                var tab by rememberSaveable { mutableIntStateOf(0) }
-                var inAccount by rememberSaveable { mutableStateOf(false) }
+                var tab by rememberSaveable { mutableStateOf(MainTab.CLUB) }
+                var history by rememberSaveable(model.club) { mutableStateOf(false) }
+                var accountOverRace by remember(model.club) { mutableStateOf(false) }
                 val books = remember(account.sessionRevision) {
                     Club.entries.associateWith { PilotBook(applicationContext, it, account) }
                 }
                 val book = books.getValue(model.club)
                 val monitor = remember(books) { RaceMonitor() }
                 var pilotId by rememberSaveable(model.club) { mutableStateOf<Long?>(null) }
+                fun openLive(club: Club) {
+                    monitor.display = null
+                    accountOverRace = false
+                    history = false
+                    pilotId = null
+                    model.openLive(club)
+                    tab = MainTab.LIVE
+                }
                 LaunchedEffect(requestedClub) {
-                    requestedClub?.let {
-                        monitor.display = null
-                        inAccount = false
-                        pilotId = null
-                        model.openLive(it)
-                        tab = 1
-                        requestedClub = null
-                    }
+                    requestedClub?.let(::openLive)
+                    requestedClub = null
                 }
                 LaunchedEffect(primo) { primo.restore() }
                 val results = model.results
@@ -86,30 +89,42 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 CompositionLocalProvider(LocalPilots provides book, LocalMonitor provides monitor) {
-                    val live = model.club.takeIf { tab == 1 && !inAccount && pilotId == null }
+                    val live = model.club.takeIf { tab == MainTab.LIVE && pilotId == null }
                     MonitorClubs(books, account, primo.pilot, live)
                     ObserveRace(monitor, books, primo)
                     RacePermission()
                     Box {
                         key(model.club) {
-                            ArchiveScreen(model, primo, tab, { tab = it }, inAccount || pilotId != null,
-                                { pilotId = it }) { inAccount = true }
+                            val target = account.signedIn(model.club)
+                            fun personalRaces() {
+                                when {
+                                    target != null || (model.club == Club.PRIMO && primo.ranking != null) -> history = true
+                                    book.myArchiveId != null -> pilotId = book.myArchiveId
+                                    else -> tab = MainTab.PROFILE
+                                }
+                            }
+                            ArchiveScreen(model, account, primo, tab, { tab = it }, pilotId != null || history,
+                                { pilotId = it }, ::personalRaces) {
+                                if (race != null) accountOverRace = true else tab = MainTab.PROFILE
+                            }
+                            if (accountOverRace && race != null) {
+                                DetailPage(stringResource(R.string.profile), { accountOverRace = false }) { PrimoScreen(primo) }
+                            }
+                            if (history) {
+                                val close = { history = false }
+                                when {
+                                    target != null -> PersonalPanel(account, target, close)
+                                    model.club == Club.PRIMO && primo.ranking != null -> PrimoMyRaces(primo, close)
+                                    else -> LaunchedEffect(Unit) { close(); tab = MainTab.PROFILE }
+                                }
+                            }
                             pilotId?.let { id ->
                                 PilotPanel(model.club, id) { pilotId = null }
                             }
                         }
-                        if (inAccount && model.club == Club.PRIMO) {
-                            PrimoScreen(primo) { inAccount = false }
-                        } else if (inAccount && model.club.usesBox) {
-                            BoxScreen(account, model.club) { inAccount = false }
-                        }
                         if (monitor.display == null && !account.busy) {
-                            RaceBanner(monitor, live, Modifier.align(Alignment.BottomCenter)) { club ->
-                                inAccount = false
-                                pilotId = null
-                                model.openLive(club)
-                                tab = 1
-                            }
+                            val inset = if (race == null && pilotId == null && !history) 80.dp else 0.dp
+                            RaceBanner(monitor, live, Modifier.align(Alignment.BottomCenter).padding(bottom = inset), ::openLive)
                         }
                         monitor.display?.let {
                             DriverDisplay(this@MainActivity, it, monitor.feeds.getValue(it.club)) { monitor.display = null }
@@ -121,28 +136,55 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private enum class MainTab(val label: Int, val icon: Int) {
+    CLUB(R.string.club_tab, R.drawable.ic_race),
+    LIVE(R.string.live, R.drawable.live_signal),
+    RANKINGS(R.string.rankings, R.drawable.podium),
+    PROFILE(R.string.profile, R.drawable.profile)
+}
+
 @Composable
-private fun ArchiveScreen(model: RacesModel, primo: PrimoAccount, tab: Int, select: (Int) -> Unit, covered: Boolean, openPilot: (Long) -> Unit, account: () -> Unit) {
+private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAccount, tab: MainTab,
+                          select: (MainTab) -> Unit, covered: Boolean, openPilot: (Long) -> Unit,
+                          mine: () -> Unit, profile: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
+    var archive by rememberSaveable { mutableStateOf(false) }
     val race = model.race
     val driver = model.driver
     val rankingState = rememberSaveableStateHolder()
-    val links = if (model.club == Club.PRIMO && (tab == 0 || race != null)) primoArchiveLinks(model, primo, account) else null
+    val links = if (model.club == Club.PRIMO && (tab == MainTab.CLUB || race != null))
+        primoArchiveLinks(model, primo, profile) else null
+    val homeScroll = rememberLazyListState()
     val historyScroll = rememberLazyListState()
     val resultScroll = rememberLazyListState()
-    BackHandler(enabled = race != null) { model.back() }
+    val openRace: (Race) -> Unit = {
+        resultScroll.requestScrollToItem(0)
+        model.open(it)
+    }
+    val inArchive = tab == MainTab.CLUB && archive
+    val back: () -> Unit = {
+        when {
+            race != null -> model.back()
+            inArchive -> archive = false
+            else -> select(MainTab.CLUB)
+        }
+    }
+    BackHandler(enabled = race != null || inArchive || tab != MainTab.CLUB, onBack = back)
     Surface(color = colors.background, contentColor = Color.White) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (race != null) {
-                    IconButton(onClick = model::back) {
-                        Icon(painterResource(R.drawable.back), stringResource(R.string.back))
-                    }
+                if (race != null || inArchive) {
+                    IconButton(onClick = back) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
                 } else {
                     Icon(painterResource(R.drawable.ic_karting), null, Modifier.size(48.dp), tint = Color.Unspecified)
                 }
                 if (race == null) {
-                    ClubMenu(model.club, tab, model::select, Modifier.weight(1f))
+                    ClubMenu(model.club, if (inArchive) R.string.full_archive else tab.label, {
+                        if (model.club != it && !account.busy) {
+                            account.close()
+                            model.select(it)
+                        }
+                    }, Modifier.weight(1f), !account.busy)
                 } else {
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Caption("${stringResource(model.club.title)}  ·  ${race.date}  ·  ${race.time}")
@@ -150,15 +192,11 @@ private fun ArchiveScreen(model: RacesModel, primo: PrimoAccount, tab: Int, sele
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (race == null && (model.club.usesBox || model.club == Club.PRIMO)) {
-                    IconButton(onClick = account) {
-                        Icon(painterResource(R.drawable.profile), stringResource(R.string.profile), tint = colors.primary)
-                    }
-                }
-                if (driver == null) {
+                if (driver == null && tab != MainTab.PROFILE) {
                     IconButton(onClick = { when {
-                        race != null || tab == 0 -> model.reload()
-                        tab == 1 -> LiveHub.retry(model.club)
+                        race != null -> model.reload()
+                        tab == MainTab.CLUB -> { model.reload(); refresh++ }
+                        tab == MainTab.LIVE -> LiveHub.retry(model.club)
                         else -> {
                             if (model.club == Club.PRIMO) model.reload()
                             refresh++
@@ -168,50 +206,46 @@ private fun ArchiveScreen(model: RacesModel, primo: PrimoAccount, tab: Int, sele
                     }
                 }
             }
-            if (race == null) {
-                PrimaryTabRow(selectedTabIndex = tab, containerColor = colors.background) {
-                    listOf(R.string.archive, R.string.live, R.string.rankings).forEachIndexed { index, label ->
-                        Tab(selected = index == tab, onClick = { select(index) }, text = { Text(stringResource(label)) })
+            Column(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    driver != null -> LapTable(driver, openPilot, links)
+                    race != null -> Results(model.results, resultScroll, model::reload) { drivers ->
+                        if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() }) {
+                            item { Caption(stringResource(R.string.no_replay)) }
+                        }
+                        driverRows(drivers, profile = openPilot, primo = links, open = model::laps)
                     }
-                }
-            }
-            when {
-                tab == 1 -> if (!covered) LivePanel(model.club, primo, account, openPilot)
-                tab == 2 && race == null && model.club == Club.PRIMO -> rankingState.SaveableStateProvider("primo") {
-                    PrimoRankings(refresh, primo, account, covered, model.history) { heat ->
-                        resultScroll.requestScrollToItem(0)
-                        model.open(heat)
+                    tab == MainTab.LIVE -> if (!covered) LivePanel(model.club, primo, profile, openPilot)
+                    tab == MainTab.PROFILE -> ClubProfile(model.club, account, primo, openPilot)
+                    tab == MainTab.RANKINGS -> rankingState.SaveableStateProvider("rankings") {
+                        if (model.club == Club.PRIMO) PrimoRankings(refresh, primo, profile, covered, model.history, openRace)
+                        else RankingPanel(model.club, refresh, openPilot)
                     }
-                }
-                tab == 2 && race == null -> RankingPanel(model.club, refresh, openPilot)
-                driver != null -> LapTable(driver, openPilot, links)
-                race != null -> Results(model.results, resultScroll, model::reload) { drivers ->
-                    if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() }) {
-                        item { Caption(stringResource(R.string.no_replay)) }
-                    }
-                    driverRows(drivers, profile = openPilot, primo = links, open = model::laps)
-                }
-                else -> Results(model.history, historyScroll, model::reload) { races ->
-                    item { Text(stringResource(R.string.races), style = MaterialTheme.typography.headlineMedium) }
-                    races.groupBy { it.date }.forEach { (day, rows) ->
-                        item { Text(day, Modifier.padding(top = 12.dp, bottom = 4.dp), color = colors.primary) }
-                        items(rows, key = { it.id }) { row ->
-                            val title = if (links?.races?.containsKey(row.id) == true)
-                                row.name + " · " + stringResource(R.string.you) else row.name
-                            Entry(title, row.time, {}, {
-                                row.configuration?.let { Caption(it) }
-                                row.count?.let { Caption(stringResource(R.string.drivers, it)) }
-                            }) {
-                                resultScroll.requestScrollToItem(0)
-                                model.open(row)
+                    !archive -> ClubHome(model, account, refresh, homeScroll, links, mine, { archive = true }, openRace)
+                    else -> Results(model.history, historyScroll, model::reload) { races ->
+                        races.groupBy { it.date }.forEach { (day, rows) ->
+                            item { Text(day, Modifier.padding(top = 12.dp, bottom = 4.dp), color = colors.primary) }
+                            items(rows, key = { it.id }) { row -> RaceEntry(row, links, false, openRace) }
+                        }
+                        if (model.next != null) item {
+                            TextButton(onClick = model::older, enabled = !model.loadingMore, modifier = Modifier.fillMaxWidth()) {
+                                if (model.loadingMore) CircularProgressIndicator(Modifier.size(20.dp))
+                                else Text(stringResource(if (model.moreFailed) R.string.retry else R.string.older))
                             }
                         }
                     }
-                    if (model.next != null) item {
-                        TextButton(onClick = model::older, enabled = !model.loadingMore, modifier = Modifier.fillMaxWidth()) {
-                            if (model.loadingMore) CircularProgressIndicator(Modifier.size(20.dp))
-                            else Text(stringResource(if (model.moreFailed) R.string.retry else R.string.older))
-                        }
+                }
+            }
+            if (race == null) {
+                NavigationBar(containerColor = colors.surface, windowInsets = WindowInsets(0)) {
+                    MainTab.entries.forEach { item ->
+                        NavigationBarItem(selected = tab == item, onClick = {
+                            if (item == MainTab.CLUB) archive = false
+                            select(item)
+                        }, icon = { Icon(painterResource(item.icon), null) },
+                            label = { Text(stringResource(item.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = colors.primary,
+                                selectedTextColor = colors.primary, indicatorColor = colors.primary.copy(alpha = 0.14f)))
                     }
                 }
             }
@@ -224,20 +258,11 @@ private fun clubName(club: Club) = if (club == Club.PRIMO) stringResource(club.t
     else stringResource(R.string.club, stringResource(club.title))
 
 @Composable
-private fun ClubMenu(club: Club, tab: Int, select: (Club) -> Unit, modifier: Modifier) {
+private fun ClubMenu(club: Club, label: Int, select: (Club) -> Unit, modifier: Modifier, enabled: Boolean) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
-        Column(Modifier.fillMaxWidth().clickable { expanded = true }.padding(8.dp)) {
-            Caption(when {
-                club == Club.PRIMO -> when (tab) {
-                    0 -> "Kart-Center"
-                    1 -> "Apex Timing"
-                    else -> "Apex Timing · Kart-Center"
-                }
-                tab == 1 -> stringResource(R.string.live)
-                club == Club.DRIVE && tab == 0 -> "Kart Chrono"
-                else -> stringResource(R.string.public_archive)
-            })
+        Column(Modifier.fillMaxWidth().clickable(enabled = enabled) { expanded = true }.padding(8.dp)) {
+            Caption(stringResource(label))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(clubName(club),
                     Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge,

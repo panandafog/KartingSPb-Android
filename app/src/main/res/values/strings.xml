@@ -216,4 +216,27 @@
     <string name="box_unread">Unread</string>
     <string name="box_no_mail">No messages</string>
     <string name="box_unavailable">Could not load data from Activity Box.</string>
+    <string name="address_premium">65 Zanevsky Prospekt, Bldg. 1, Saint Petersburg</string>
+    <string name="address_drive">1 Kultury Prospekt, Saint Petersburg</string>
+    <string name="address_narvskaya">6 Perekopskaya St, Saint Petersburg</string>
+    <string name="address_pulkovo">15 Sheremetyevskaya St, Saint Petersburg</string>
+    <string name="address_revo">5 Mebelnaya St, Saint Petersburg</string>
+    <string name="address_primo">51M Magnitogorskaya St, Saint Petersburg</string>
+    <string name="today_hours">Today</string>
+    <string name="regular_hours">Regular hours</string>
+    <string name="directions">Directions</string>
+    <string name="website">Club website</string>
+    <string name="yandex_maps">Yandex Maps</string>
+    <string name="two_gis">2GIS</string>
+    <string name="google_maps">Google Maps</string>
+    <string name="no_browser">No app available to open this link</string>
+    <string name="full_archive">All races</string>
+    <string name="club_tab">Club</string>
+    <string name="find_self">Find my profile</string>
+    <string name="choose_driver">Find your name in the driver directory and tap “This is me” on your profile.</string>
+    <string name="archive_profile">Public profile</string>
+    <string name="open_mine">View my races</string>
+    <string name="box_sign_in">Sign in to Activity Box</string>
+    <string name="club_winners">Winners in my races</string>
+    <string name="retry_progress">Reload progress</string>
 </resources>

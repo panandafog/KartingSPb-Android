@@ -118,6 +118,15 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         return BoxProfile(data)
     }
 
+    fun hours(session: BoxSession): List<ClubDay> {
+        val route = "dashboard.dataV7"
+        val response = session.withRoute(route).read(route)
+        val schedule = session.club.step("schedule", response = response)
+        return schedule.getJSONArray("days").objects().map {
+            ClubDay(it.getString("day"), it.value("value") ?: schedule.value("closed"), it.optBoolean("isCurrent"))
+        }
+    }
+
     fun membership(session: BoxSession): Boolean {
         val route = "person.hasValidMembershipsV2"
         val raw = session.withRoute(route).read(route)
