@@ -48,6 +48,7 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
             FilterChip(sort == option, { sort = option }, { Text(stringResource(option.label)) })
         }
     }
+    RankingDivider()
     key(sort, days) {
         val scroll = rememberLazyListState()
         if (!detailed || records !is Load.Ready || records.items.isEmpty()) {

@@ -80,7 +80,8 @@
     <string name="find_pilot">Name, nickname or ID</string>
     <string name="partial_directory">Unavailable — %1$s. Retry</string>
     <string name="older_pilots">Load drivers from older races</string>
-    <string name="directory">Driver directory and favorites</string>
+    <string name="directory">Driver directory</string>
+    <string name="empty_favorites">No favorites yet. Open a driver profile and tap “Add to favorites”.</string>
     <string name="box_ranking">Activity Box rankings</string>
     <string name="progress">Best laps by race</string>
     <string name="by_day">Day</string>

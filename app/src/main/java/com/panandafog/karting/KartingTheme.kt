@@ -2,6 +2,7 @@ package com.panandafog.karting
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -83,7 +84,6 @@ internal fun KartingLoader(modifier: Modifier = Modifier) {
     LoadingIndicator(modifier)
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun RankBadge(place: Int) {
     val medal = when (place) {
@@ -96,7 +96,7 @@ internal fun RankBadge(place: Int) {
         if (medal == null) {
             Text(place.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            Surface(shape = MaterialShapes.Cookie9Sided.toShape(), color = medal, contentColor = Color.Black) {
+            Surface(shape = CircleShape, color = medal, contentColor = Color.Black) {
                 Box(Modifier.sizeIn(minWidth = 32.dp, minHeight = 32.dp), contentAlignment = Alignment.Center) {
                     Text(place.toString(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 }

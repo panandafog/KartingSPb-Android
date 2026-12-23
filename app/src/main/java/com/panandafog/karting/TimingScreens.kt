@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -100,7 +101,8 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
 @Composable
 fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
     val book = LocalPilots.current
-    var directory by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf<PilotList?>(null) }
+    val rankingState = rememberSaveableStateHolder()
     var karts by rememberSaveable { mutableStateOf(false) }
     var days by rememberSaveable { mutableIntStateOf(14) }
     var retry by remember { mutableIntStateOf(0) }
@@ -113,32 +115,26 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
             book.load(refresh = refresh > 0, ranking = seed)
         }
     }
-    if (directory) {
-        PilotDirectory(openPilot) { directory = false }
+    val current = page
+    if (current != null) {
+        PilotDirectory(openPilot, current) { page = null }
         return
     }
-    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ChoicePair(R.string.pilots, R.string.karts, karts) { karts = it }
-        Spacer(Modifier.weight(1f))
-        var show by remember { mutableStateOf(false) }
-        Box {
-            TextButton(onClick = { show = true }) { Text(period(days) + " ▾") }
-            DropdownMenu(show, { show = false }) {
-                for (value in listOf(1, 7, 14)) {
-                    DropdownMenuItem(text = { Text(period(value)) }, onClick = { days = value; show = false })
-                }
-            }
-        }
+    PilotShortcuts { page = it }
+    RankingControls(karts, { karts = it }) {
+        RankingPeriod(days) { days = it }
     }
-    if (karts) {
-        KartRankings(club, days, refresh, records) { retry++ }
-        return
+    rankingState.SaveableStateProvider(if (karts) "karts" else "pilots") {
+        if (karts) KartRankings(club, days, refresh, records) { retry++ }
+        else PilotRankings(days, records, { retry++ }, openPilot)
     }
-    TextButton(onClick = { directory = true }, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.directory) + "  ›")
-    }
-    key(karts, days) {
-        Results(records, rememberLazyListState(), { retry++ }) { list ->
+}
+
+@Composable
+private fun PilotRankings(days: Int, records: Load<Record>, reload: () -> Unit, openPilot: (Long) -> Unit) {
+    RankingDivider()
+    key(days) {
+        Results(records, rememberLazyListState(), reload) { list ->
             itemsIndexed(list) { index, record ->
                 Entry(record.name, record.time, {
                     RankBadge(index + 1)

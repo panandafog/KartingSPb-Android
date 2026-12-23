@@ -1,15 +1,7 @@
 package com.panandafog.karting
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -17,28 +9,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 // Only the end of scrollable content clears the dock. Its viewport extends behind the bar.
@@ -117,79 +101,11 @@ internal fun ClubDock(tab: MainTab, select: (MainTab) -> Unit, modifier: Modifie
         }
     }.padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center) {
-        DockTabs(tab, select)
-    }
-}
-
-@Composable
-private fun DockTabs(tab: MainTab, select: (MainTab) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val radius = 24.dp
-    val inset = 4.dp
-    val itemShape = RoundedCornerShape(radius - inset)
-    val position = animateFloatAsState(
-        targetValue = tab.ordinal.toFloat(), animationSpec = tween(320), label = "Club tab"
-    )
-    Surface(
-        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(radius), shadowElevation = 8.dp,
-        color = colors.surfaceContainerHigh, contentColor = colors.onSurfaceVariant
-    ) {
-        Row(
-            Modifier.padding(inset).selectableGroup()
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithContent {
-                    drawContent()
-                    val width = size.width / MainTab.entries.size
-                    val left = position.value * width
-                    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - width - left else left
-                    val origin = Offset(x, 0f)
-                    val bounds = Size(width, size.height)
-                    val corner = CornerRadius((radius - inset).toPx())
-                    // Tint only the glyphs inside the moving shape, then paint its fill behind them.
-                    drawRoundRect(colors.onPrimary, origin, bounds, corner, blendMode = BlendMode.SrcAtop)
-                    drawRoundRect(colors.primary, origin, bounds, corner, blendMode = BlendMode.DstOver)
-                },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MainTab.entries.forEach { item ->
-                DockItem(item, tab == item, itemShape, Modifier.weight(1f)) { select(item) }
-            }
+        SlidingTabs(MainTab.entries, tab, select, Modifier.widthIn(max = 480.dp).fillMaxWidth()) { item ->
+            Icon(painterResource(item.icon), null, Modifier.size(24.dp))
+            Text(stringResource(item.label), style = MaterialTheme.typography.labelMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-    }
-}
-
-@Composable
-private fun DockItem(item: MainTab, selected: Boolean, shape: RoundedCornerShape, modifier: Modifier, onClick: () -> Unit) {
-    val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    val focused by interactions.collectIsFocusedAsState()
-    val hovered by interactions.collectIsHoveredAsState()
-    val scale = animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = tween(if (pressed) 75 else 150),
-        label = "Tab press"
-    )
-    val outline = when {
-        focused -> Modifier.border(2.dp, LocalContentColor.current, shape)
-        hovered -> Modifier.border(1.dp, LocalContentColor.current.copy(alpha = 0.5f), shape)
-        else -> Modifier
-    }
-    Column(
-        modifier.then(outline)
-            .selectable(
-                selected = selected, role = Role.Tab, onClick = onClick,
-                interactionSource = interactions, indication = null
-            )
-            // Only the artwork scales. The tap target and sliding indicator stay full-size.
-            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-            .heightIn(min = 56.dp).padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
-    ) {
-        Icon(painterResource(item.icon), null, Modifier.size(24.dp))
-        Text(stringResource(item.label), style = MaterialTheme.typography.labelMedium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -17,37 +17,28 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
     var karts by rememberSaveable { mutableStateOf(false) }
     var days by rememberSaveable { mutableIntStateOf(14) }
     var retry by remember { mutableIntStateOf(0) }
-    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ChoicePair(R.string.pilots, R.string.karts, karts) { karts = it }
-        if (karts) {
-            Spacer(Modifier.weight(1f))
-            var show by remember { mutableStateOf(false) }
-            Box {
-                TextButton({ show = true }) { Text(period(days) + " ▾") }
-                DropdownMenu(show, { show = false }) {
-                    for (value in listOf(1, 7, 14)) {
-                        DropdownMenuItem(text = { Text(period(value)) }, onClick = { days = value; show = false })
-                    }
-                }
-            }
+    RankingControls(karts, { karts = it }) {
+        if (karts) RankingPeriod(days) { days = it }
+        else if (config != null) {
+            RankingMenu(listOf(false, true), showPublic, {
+                stringResource(if (it) R.string.primo_public else R.string.primo_times)
+            }) { showPublic = it }
         }
     }
-    if (!karts && config != null) {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChoicePair(R.string.primo_times, R.string.primo_public, showPublic) { showPublic = it }
-        }
-        if (!showPublic) {
-            PrimoBestTimes(account, config, refresh, covered)
-            return
-        }
+    if (!karts && config != null && !showPublic) {
+        RankingDivider()
+        PrimoBestTimes(account, config, refresh, covered)
+        return
     }
     if (karts) {
         var selected by rememberSaveable(days) { mutableStateOf<Int?>(null) }
         var average by rememberSaveable { mutableStateOf(false) }
         val scores = cachedList(PublicSnapshots.primoKarts, days, refresh to retry) { Primo.karts(days) }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChoicePair(R.string.best, R.string.average, average) { average = it }
+            FilterChip(!average, { average = false }, { Text(stringResource(R.string.best)) })
+            FilterChip(average, { average = true }, { Text(stringResource(R.string.average)) })
         }
+        RankingDivider()
         key(days, average) {
             Results(scores, rememberLazyListState(), { retry++ }) { rows ->
                 if (average) item { Caption("Kart-Center · " + stringResource(R.string.average_hint)) }
@@ -89,6 +80,8 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
         var search by rememberSaveable { mutableStateOf("") }
         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             singleLine = true, label = { Text(stringResource(R.string.primo_search)) })
+        Spacer(Modifier.height(6.dp))
+        RankingDivider()
         val query = search.trim()
         val rows = (records as? Load.Ready)?.items.orEmpty()
         val groups = remember(query, rows) {

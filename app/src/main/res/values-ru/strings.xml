@@ -80,7 +80,8 @@
     <string name="find_pilot">Имя, ник или ID</string>
     <string name="partial_directory">Недоступно — %1$s. Повторить</string>
     <string name="older_pilots">Загрузить пилотов из более ранних заездов</string>
-    <string name="directory">Каталог пилотов и избранное</string>
+    <string name="directory">Каталог пилотов</string>
+    <string name="empty_favorites">Здесь появятся избранные пилоты. Откройте профиль пилота и нажмите «Добавить в избранное».</string>
     <string name="box_ranking">Рейтинг Activity Box</string>
     <string name="progress">Лучшие круги по заездам</string>
     <string name="by_day">День</string>

@@ -17,8 +17,7 @@ internal fun ClubProfile(club: Club, account: BoxAccount, primo: PrimoAccount, o
     when {
         club == Club.PRIMO -> PrimoScreen(primo)
         searching && !book.signedIn -> {
-            LaunchedEffect(book) { book.load() }
-            PilotDirectory(openPilot, R.string.profile) { searching = false }
+            PilotDirectory(openPilot) { searching = false }
         }
         club.usesBox -> BoxScreen(account, club) {
             HorizontalDivider()
