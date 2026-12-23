@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
@@ -70,7 +71,9 @@ class MainActivity : ComponentActivity() {
         LiveHub.init(applicationContext, raceSettings.preferBox)
         RaceAssistant.init(application)
         if (savedInstanceState == null) handle(intent)
-        enableEdgeToEdge()
+        // The graphite app theme is dark even when Android uses light mode.
+        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         setContent {
             KartingTheme {
                 var tab by rememberSaveable { mutableStateOf(MainTab.CLUB) }
