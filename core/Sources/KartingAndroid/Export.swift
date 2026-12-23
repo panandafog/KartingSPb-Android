@@ -24,7 +24,7 @@ struct Driver: Encodable {
     let count: Int?
     let gap: String?
     let average: String?
-    let laps: [Lap]
+    var laps: [Lap]
 }
 
 struct Lap: Encodable {
@@ -148,7 +148,7 @@ private struct Profile: Encodable {
 private func decode(_ html: String, kind: Input, track: RaceTrack, id: Int, cursor: Int?) throws -> Data {
     switch kind {
     case .progress:
-        return try JSONEncoder().encode(JSONDecoder().decode(ProgressRequest.self, from: Data(html.utf8)).result())
+        return try JSONEncoder().encode(JSONDecoder().decode(ProgressRequest.self, from: Data(html.utf8)).result(preserveOrder: track == .primo))
     case .kartSample:
         return try JSONEncoder().encode(KartSample(html: html, track: track, id: id))
     case .kartScores:

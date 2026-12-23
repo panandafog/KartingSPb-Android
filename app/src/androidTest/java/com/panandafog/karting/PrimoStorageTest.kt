@@ -9,6 +9,20 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PrimoStorageTest {
+    @Test fun primoHistoryOnDevice() {
+        val markup = """<div class="row" data-member="8" data-result="42"><div class="name">Racer</div></div>"""
+        val response = personal("roster", JSONObject().put("session", "4").put("responseText", markup))
+        val driver = response.getJSONArray("rows").getJSONObject(0)
+        check(driver.getString("resultID") == "42")
+        val payload = """[{"lap":2,"time_millisecond":29987,"sector_1_millisecond":9800}]"""
+        val lap = personal("laps", JSONObject().put("driver", driver).put("responseText", payload))
+        check(Archive.decodeDrivers(lap.getJSONArray("rows").toString()).single().laps.single().sectors.first() == 9800)
+        val chart = """var graphic_data = {"1":{"7":[{"date":"Dec. 7, 2026 20:15","time_millisecond":30012}]}};"""
+        val series = personal("progress", JSONObject().put("responseText", chart)).getJSONArray("series")
+        val trend = PrimoTrend(series.getJSONObject(0))
+        check(Club.PRIMO.progress(trend.runs, "month", null).points.single().ms == 30012)
+    }
+
     @Test fun encryptedAccountRoundTripAndClubIsolation() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
         fun file(scope: String) = EncryptedSessionFile(app, "primo-fixture", "karting.fixture", scope)

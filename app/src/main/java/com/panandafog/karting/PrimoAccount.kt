@@ -64,6 +64,11 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
     suspend fun profile(member: String?) = access { this.profile(member) }
     suspend fun card() = access { this.card() }
     suspend fun page(filters: JSONObject, start: Int) = access { this.page(filters, start) }
+    suspend fun history(profile: JSONObject, start: Int) = access { this.history(profile, start) }
+    suspend fun standings(id: String) = access { this.standings(id) }
+    suspend fun progress() = access { this.progress() }
+    suspend fun roster(id: String) = access { this.roster(id) }
+    suspend fun laps(id: String, pilot: PrimoParticipant) = access { this.laps(id, pilot) }
     suspend fun portrait(url: String) = access {
         val data = photo(url)
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }

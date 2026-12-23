@@ -5,7 +5,7 @@ import KartingCore
 // builds website routes/filters and decodes the resulting pages.
 struct PrimoCabinetInput: Decodable {
     enum Operation: String, Decodable {
-        case routes, checkLogin, ranking, fields, page, member, profile, card
+        case routes, checkLogin, ranking, fields, page, member, profile, card, personal
     }
     let operation: Operation
     let html: String?
@@ -16,6 +16,7 @@ struct PrimoCabinetInput: Decodable {
     let memberID: String?
     let own: Bool?
     let searched: Bool?
+    let personal: PrimoPersonalInput?
 
     private struct Routes: Encodable {
         let login = PrimoCabinet.loginURL
@@ -30,6 +31,9 @@ struct PrimoCabinetInput: Decodable {
         let encoder = JSONEncoder()
         do {
             switch operation {
+            case .personal:
+                guard let personal else { throw ArchiveError.format }
+                return try personal.response()
             case .routes:
                 return try encoder.encode(Routes(fields: PrimoCabinet.loginFields(login: login ?? "")))
             case .checkLogin:

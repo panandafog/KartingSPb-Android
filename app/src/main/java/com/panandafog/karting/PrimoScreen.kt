@@ -111,6 +111,15 @@ internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Stri
         TextButton({ refresh++ }) { Text(stringResource(R.string.retry)) }
     } else if (profile == null) LinearProgressIndicator(Modifier.fillMaxWidth())
     val data = profile ?: return
+    var latest by remember(data) { mutableStateOf<PrimoHeat?>(null) }
+    var selected by remember(data) { mutableStateOf<PrimoHeat?>(null) }
+    if (linked == null) key(data) {
+        if (data.positive("historyPageSize") != null) {
+            PrimoHistoryLinks(account, data, { latest = it }, { selected = it })
+        }
+        PrimoProgress(account)
+    }
+    selected?.let { heat -> PrimoRaceScreen(account, heat) { selected = null } }
     val skill = listOfNotNull(data.value("skill"), data.value("skillPoints")).joinToString(" · ")
     if (skill.isNotBlank()) PrimoStat(R.string.primo_skill, skill)
     PrimoStat(R.string.primo_distance, data.value("distance"))
@@ -127,11 +136,18 @@ internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Stri
     if (laps.isNotEmpty() || best != null || data.value("lastRank") != null) {
         HorizontalDivider()
         Text(stringResource(R.string.primo_latest), style = MaterialTheme.typography.titleLarge)
+        latest?.let { race ->
+            Entry(race.name, null, {}, { Caption(listOfNotNull(race.date, race.track).joinToString(" · ")) }) { selected = race }
+        }
         PrimoStat(R.string.primo_position, data.value("lastRank"))
         PrimoStat(R.string.best, best)
         if (laps.isNotEmpty()) {
             LapChart(listOf(Driver("", data.value("nickname") ?: fallback.orEmpty(), null, best, laps.size, null, null, laps)))
-            for (lap in laps) PrimoStat(R.string.lap, lap.time, lap.number)
+            var expanded by remember { mutableStateOf(false) }
+            TextButton({ expanded = !expanded }) {
+                Text(stringResource(R.string.laps, laps.size) + if (expanded) " ▴" else " ▾")
+            }
+            if (expanded) for (lap in laps) PrimoStat(R.string.lap, lap.time, lap.number)
         }
     }
 }

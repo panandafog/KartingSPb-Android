@@ -179,4 +179,7 @@
     <string name="primo_position">Position</string>
     <string name="primo_public">Public records</string>
     <string name="primo_card">Membership card</string>
+    <string name="primo_all_laps">Compare all drivers</string>
+    <string name="primo_unavailable">Lap times are unavailable for this driver.</string>
+    <string name="primo_laps_loaded">Lap data · %1$d of %2$d</string>
 </resources>

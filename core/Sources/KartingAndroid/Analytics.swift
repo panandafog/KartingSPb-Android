@@ -25,7 +25,7 @@ struct ProgressRequest: Decodable {
     let start: Double?
     let runs: [Run]
 
-    func result() throws -> Output {
+    func result(preserveOrder: Bool = false) throws -> Output {
         let selected: ProgressPeriod = switch period {
         case "day": .day
         case "week": .week
@@ -45,6 +45,16 @@ struct ProgressRequest: Decodable {
             guard let date = run.start, let ms = run.lap, ms > 0 else { return nil }
             return LapTrendPoint(id: run.id, title: "", date: date, milliseconds: ms)
         })
+        let points: [Output.Point]
+        if preserveOrder {
+            // The Primo series already has a display order. Keep undated points for the all-time chart.
+            points = entries.compactMap { run in
+                guard let ms = run.lap, ms > 0 else { return nil }
+                return Output.Point(id: run.id, ms: ms)
+            }
+        } else {
+            points = trend.points.map { .init(id: $0.id, ms: $0.milliseconds) }
+        }
         func adjacent(_ delta: Int) -> Double? {
             guard let index, intervals.indices.contains(index + delta) else { return nil }
             return intervals[index + delta].start.timeIntervalSince1970
@@ -52,7 +62,7 @@ struct ProgressRequest: Decodable {
         return Output(start: interval?.start.timeIntervalSince1970, end: interval?.end.timeIntervalSince1970,
                       previous: adjacent(-1), next: adjacent(1), races: entries.count, days: stats.dates.count,
                       best: stats.best, mean: stats.laps?.mean, wins: stats.wins, podiums: stats.podiums, position: stats.average,
-                      points: trend.points.map { .init(id: $0.id, ms: $0.milliseconds) })
+                      points: points)
     }
 }
 

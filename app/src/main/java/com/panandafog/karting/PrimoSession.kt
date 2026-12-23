@@ -21,8 +21,9 @@ internal fun cabinet(operation: String, input: JSONObject = JSONObject()): JSONO
     return output
 }
 
-private fun String.cabinetUrl(): HttpUrl = toHttpUrl().also {
-    if (!it.isHttps || it.host != "www.apex-timing.com" || it.port != 443 ||
+private fun String.cabinetUrl(mobile: Boolean = false): HttpUrl = toHttpUrl().also {
+    val host = if (mobile) "app.primokarting.ru" else "www.apex-timing.com"
+    if (!it.isHttps || it.host != host || it.port != 443 ||
         !it.encodedPath.startsWith("/gokarts/") || it.username.isNotEmpty() || it.password.isNotEmpty()
     ) throw IOException("Unexpected Primo URL")
 }
@@ -61,6 +62,11 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
     private val jar = CabinetJar()
     private val client = builder.cookieJar(jar).followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).callTimeout(25, TimeUnit.SECONDS).build()
+    private val mobileJar = CabinetJar()
+    private val mobileClient = client.newBuilder().cookieJar(mobileJar).build()
+    private val mobileRoutes by lazy { personal("routes") }
+    private val mobileLogin get() = mobileRoutes.getString("login").cabinetUrl(true)
+    private var mobileReady = false
     private val routes by lazy { cabinet("routes") }
     private val loginUrl get() = routes.getString("login").cabinetUrl()
     private var credentials: JSONObject? = null
@@ -68,9 +74,13 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
     var ranking: JSONObject? = null
         private set
 
-    private fun request(url: String, form: JSONObject? = null, referer: String? = null, password: String? = null): String {
-        val target = url.cabinetUrl()
+    private fun request(url: String, form: JSONObject? = null, referer: String? = null, password: String? = null,
+                        mobile: Boolean = false): String {
+        val target = url.cabinetUrl(mobile)
+        val login = if (mobile) mobileLogin else loginUrl
+        val transport = if (mobile) mobileClient else client
         val request = Request.Builder().url(target).header("Accept-Language", "en")
+        if (mobile && target.encodedPath.startsWith("/gokarts/functions/")) request.header("X-Requested-With", "XMLHttpRequest")
         if (form != null) {
             val body = FormBody.Builder()
             for (key in form.keys()) body.add(key, form.getString(key))
@@ -78,12 +88,12 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
             request.post(body.build()).header("X-Requested-With", "XMLHttpRequest")
                 .header("Referer", requireNotNull(referer)).header("Origin", "https://" + target.host)
         }
-        client.newCall(request.build()).execute().use { response ->
+        transport.newCall(request.build()).execute().use { response ->
             val redirect = response.header("Location")?.let { target.resolve(it) }
-            if (response.code == 401 || response.isRedirect && redirect?.encodedPath == loginUrl.encodedPath) throw PrimoExpired()
+            if (response.code == 401 || response.isRedirect && redirect?.encodedPath == login.encodedPath) throw PrimoExpired()
             if (!response.isSuccessful) throw IOException("Primo HTTP ${response.code}")
             val body = response.body?.string() ?: throw IOException()
-            if (target != loginUrl && (body.contains("class=\"login_form ax-form\"") || body.trim() == "not_log")) throw PrimoExpired()
+            if (target != login && (body.contains("class=\"login_form ax-form\"") || body.trim() == "not_log")) throw PrimoExpired()
             return body
         }
     }
@@ -108,6 +118,7 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
         val result = authenticate(login, password)
         val data = JSONObject().put("login", login).put("password", password).put("memberID", result.getString("memberID"))
         storage.write(if (save) data.put("cookies", jar.snapshot()) else null)
+        resetMobile()
         credentials = data
         remember = save
         ranking = result
@@ -115,6 +126,7 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
     }
 
     fun signOut() {
+        resetMobile()
         credentials = null
         ranking = null
         remember = false
@@ -134,6 +146,7 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
 
     fun restore(): JSONObject? {
         val saved = storage.read() ?: return null
+        resetMobile()
         credentials = saved
         remember = true
         jar.restore(loginUrl, saved.optJSONArray("cookies"))
@@ -177,6 +190,76 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
     }
 
     fun card() = authorized { cabinet("card", JSONObject().put("html", request(routes.getString("dashboard")))) }
+
+    fun history(profile: JSONObject, start: Int): PrimoHistory = authorized { config ->
+        val id = config.getString("memberID")
+        val params = JSONObject().put("memberID", id).put("start", start).put("count", profile.getInt("historyPageSize"))
+        val response = webResults(id, personal("history", params))
+        if (start == 1) params.put("profile", profile)
+        PrimoHistory(personal("history", params.put("responseText", response)), start)
+    }
+
+    private fun webResults(member: String, fields: JSONObject): String {
+        val referer = cabinet("member", JSONObject().put("memberID", member).put("own", true)).getString("url")
+        return request(mobileRoutes.getString("history"), fields, referer)
+    }
+
+    fun standings(session: String): List<PrimoStanding> = authorized { config ->
+        val id = config.getString("memberID")
+        val params = JSONObject().put("memberID", id).put("session", session)
+        val response = webResults(id, personal("standings", params))
+        personal("standings", params.put("responseText", response)).getJSONArray("rows").objects().map(::PrimoStanding)
+    }
+
+    private fun resetMobile() {
+        mobileReady = false
+        mobileJar.restore(mobileLogin, null)
+    }
+
+    private fun connectMobile() {
+        val saved = credentials ?: throw PrimoExpired()
+        resetMobile()
+        val login = mobileRoutes.getString("login")
+        request(login, mobile = true)
+        val form = personal("routes", JSONObject().put("login", saved.getString("login"))).getJSONObject("fields")
+        val reply = request(mobileRoutes.getString("post"), form, login, saved.getString("password"), mobile = true)
+        // Mobile rejection must not discard a working web session.
+        try {
+            cabinet("checkLogin", JSONObject().put("html", reply))
+        } catch (_: PrimoDenied) { throw IOException("Primo mobile sign-in unavailable") }
+        mobileReady = true
+    }
+
+    private fun mobileRead(form: JSONObject? = null): String {
+        if (ranking == null) throw PrimoExpired()
+        fun read() = if (form == null) request(mobileRoutes.getString("progress"), mobile = true)
+            else request(mobileRoutes.getString("results"), form, mobileRoutes.getString("referer"), mobile = true)
+        if (!mobileReady) connectMobile()
+        return try { read() } catch (_: PrimoExpired) {
+            connectMobile()
+            read()
+        }.trim()
+    }
+
+    fun progress(): List<PrimoTrend> = personal("progress", JSONObject().put("responseText", mobileRead()))
+        .getJSONArray("series").objects().map(::PrimoTrend)
+
+    fun roster(session: String): List<PrimoParticipant> {
+        val params = JSONObject().put("session", session)
+        val html = mobileRead(personal("roster", params))
+        return personal("roster", params.put("responseText", html)).getJSONArray("rows").objects().map(::PrimoParticipant)
+    }
+
+    fun laps(session: String, pilot: PrimoParticipant): Driver? {
+        val params = JSONObject().put("session", session).put("driver", pilot.data)
+        val requests = personal("requests", params).getJSONArray("forms").objects()
+        for (fields in requests) {
+            val result = personal("laps", params.put("responseText", mobileRead(fields)))
+            val driver = Archive.decodeDrivers(result.getJSONArray("rows").toString()).single()
+            if (driver.laps.isNotEmpty()) return driver
+        }
+        return null
+    }
 
     fun photo(url: String) = authorized {
         client.newCall(Request.Builder().url(url.cabinetUrl()).header("Accept", "image/*").build()).execute().use { response ->
