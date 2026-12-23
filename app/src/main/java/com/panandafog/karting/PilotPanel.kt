@@ -12,10 +12,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun PilotPanel(club: Club, id: Long, exit: () -> Unit) {
+internal fun PilotPanel(club: Club, id: Long, initialRace: PilotHeat? = null, exit: () -> Unit) {
     val book = LocalPilots.current
     var protocol by remember { mutableStateOf<Load<Driver>>(Load.Loading) }
-    var race by remember { mutableStateOf<PilotHeat?>(null) }
+    var race by remember(initialRace) { mutableStateOf(initialRace) }
     var driver by remember { mutableStateOf<Driver?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
@@ -39,7 +39,7 @@ internal fun PilotPanel(club: Club, id: Long, exit: () -> Unit) {
     val back = {
         when {
             driver != null -> driver = null
-            race != null -> race = null
+            race != null && initialRace == null -> race = null
             else -> exit()
         }
     }
@@ -77,9 +77,7 @@ internal fun PilotPanel(club: Club, id: Long, exit: () -> Unit) {
                     }
                     val colors = PaceColors(pilot.heats.mapNotNull { displayedLap(it.best) })
                     items(pilot.heats, key = { it.id }) { row ->
-                        Entry(row.name.ifBlank { stringResource(R.string.race) }, row.best, {}, {
-                            Caption(listOfNotNull(row.date, row.kart?.let { stringResource(R.string.kart, it) }).joinToString(" · "))
-                        }, colors[row.best]) {
+                        ArchiveRaceRow(row, colors) {
                             rosterScroll.requestScrollToItem(0)
                             protocol = Load.Loading
                             race = row

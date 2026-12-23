@@ -1,10 +1,8 @@
 package com.panandafog.karting
 
 import android.Manifest
-import android.graphics.Bitmap
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -15,18 +13,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
@@ -63,22 +53,10 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                     LoadingRows(chart = true)
                 } else KartingLoader(Modifier.align(Alignment.CenterHorizontally))
             } else if (profile != null) {
-                ProfileHeader {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PilotAvatar(PilotRow(null, profile.personId, profile.name), large = true)
-                        Column {
-                            Text(profile.name, style = MaterialTheme.typography.headlineSmall)
-                            profile.alias?.let { Text(it) }
-                        }
-                    }
-                    val license = account.license
-                    val code = account.code
-                    if (license != null) {
-                        var visible by remember { mutableStateOf(false) }
-                        Button(onClick = { visible = true }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.license)) }
-                        if (visible) LicenseCard(license, code, account.transfer) { visible = false }
-                    }
-                }
+                ProfileHeader(
+                    name = profile.name, nickname = profile.alias, photo = pilotPhoto(profile.personId),
+                    payload = account.license, code = account.code, transferPayload = account.transfer
+                )
                 var retry by remember { mutableIntStateOf(0) }
                 if (account.error != null) CachedNotice { account.connect(club) }
                 val history = cachedList(account.historyPages, club, retry) { account.history(club) }
@@ -91,6 +69,8 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                     }
                 }
                 BoxStats(profile)
+                val races = (history as? Load.Ready)?.items
+                BoxRaceHistory(account, club, races)
                 AccountLinks(account, club, profile)
                 TextButton(onClick = { account.forget(club); account.select(club) }) { Text(stringResource(R.string.logout)) }
             } else {
@@ -137,48 +117,4 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
             confirmButton = { TextButton(onClick = { account.connect(club, pending) }) { Text(stringResource(R.string.login)) } },
             dismissButton = { TextButton(onClick = account::cancelScan) { Text(stringResource(android.R.string.cancel)) } })
     }
-}
-
-@Composable
-internal fun LicenseCard(license: String, code: String?, transferPayload: String?, titleId: Int = R.string.license,
-                         dismiss: () -> Unit) {
-    var transfer by remember { mutableStateOf(false) }
-    val content = if (transfer && transferPayload != null) transferPayload else license
-    val image by key(content) {
-        produceState<Result<Bitmap>?>(null) {
-            value = withContext(Dispatchers.Default) { runCatching { licenseBitmap(content) } }
-        }
-    }
-    Dialog(onDismissRequest = dismiss, properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)) {
-        Card {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val title = stringResource(if (transfer) R.string.transfer else titleId)
-                Text(title)
-                Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                    val result = image
-                    when {
-                        result == null -> KartingLoader()
-                        result.isSuccess -> Image(result.getOrThrow().asImageBitmap(), title, Modifier.fillMaxSize())
-                        else -> Text(stringResource(R.string.qr_render_failed))
-                    }
-                }
-                if (code != null) Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleLarge)
-                if (transferPayload != null) {
-                    TextButton(onClick = { transfer = !transfer }) {
-                        Text(stringResource(if (transfer) R.string.license else R.string.transfer))
-                    }
-                }
-                TextButton(onClick = dismiss) { Text(stringResource(android.R.string.ok)) }
-            }
-        }
-    }
-}
-
-internal fun licenseBitmap(content: String): Bitmap {
-    require(content.isNotBlank() && content.length <= 4096)
-    val size = 600
-    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size)
-    val pixels = IntArray(size * size) { if (matrix[it % size, it / size]) 0xff000000.toInt() else -1 }
-    return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
 }

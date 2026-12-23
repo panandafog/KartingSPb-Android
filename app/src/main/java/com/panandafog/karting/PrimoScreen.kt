@@ -3,20 +3,15 @@ package com.panandafog.karting
 import android.graphics.Bitmap
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
@@ -95,40 +90,27 @@ internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Stri
             }
         }
     }
-    ProfileHeader {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            avatar?.let { photo ->
-                var preview by remember(photo) { mutableStateOf(false) }
-                val label = stringResource(R.string.primo_photo)
-                Image(photo.asImageBitmap(), label, Modifier.size(86.dp).clip(CircleShape).clickable { preview = true },
-                    contentScale = ContentScale.Crop)
-                if (preview) Dialog(onDismissRequest = { preview = false }) {
-                    Image(photo.asImageBitmap(), label, Modifier.fillMaxWidth().clickable { preview = false })
-                }
-            }
-            Column {
-                Text(profile?.value("nickname") ?: fallback.orEmpty(), style = MaterialTheme.typography.headlineSmall)
-                if (cardFailed) TextButton({ cardAttempt++ }) { Text(stringResource(R.string.primo_retry_card)) }
-                card?.value("qrPayload")?.let { qr ->
-                    var open by remember { mutableStateOf(false) }
-                    Button({ open = true }) { Text(stringResource(R.string.primo_card)) }
-                    if (open) LicenseCard(qr, null, null, R.string.primo_card) { open = false }
-                }
-            }
-        }
-    }
+    ProfileHeader(
+        name = profile?.value("nickname") ?: fallback.orEmpty(), photo = avatar,
+        payload = card?.value("qrPayload"), titleId = R.string.primo_card,
+        waiting = linked == null && card == null && !cardFailed
+    )
+    if (cardFailed) TextButton({ cardAttempt++ }) { Text(stringResource(R.string.primo_retry_card)) }
+    var allRaces by remember(scope, linked) { mutableStateOf(false) }
+    if (allRaces) PrimoMyRaces(account) { allRaces = false }
     if (failed) {
+        if (linked == null && profile == null) MyRacesLink { allRaces = true }
         if (profile != null) CachedNotice { refresh++ } else PrimoRetry { refresh++ }
     } else if (profile == null) LoadingRows(chart = true)
     val data = profile ?: return
-    var latest by remember(scope, linked) {
-        mutableStateOf(if (linked == null) scope?.historyPage?.get(Unit)?.latest else null)
+    var history by remember(scope, linked) {
+        mutableStateOf(if (linked == null) scope?.historyPage?.get(Unit) else null)
     }
     var selected by remember(scope, linked) { mutableStateOf<PrimoHeat?>(null) }
     if (linked == null) key(scope) {
         if (!refreshing && !failed && data.positive("historyPageSize") != null) {
             LaunchedEffect(data) {
-                optionalPrimo { account.history(data, 1) }?.let { latest = it.latest }
+                optionalPrimo { account.history(data, 1) }?.let { history = it }
             }
         }
         PrimoProgress(account)
@@ -140,6 +122,11 @@ internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Stri
     PrimoStat(R.string.primo_laps, data.value("lapCount"))
     PrimoStat(R.string.primo_sessions, data.value("sessions"))
     PrimoStat(R.string.primo_races, data.value("races"))
+    if (linked == null) {
+        MyRacesSection(history?.races, PrimoHeat::best, { allRaces = true }) { race, colors ->
+            PrimoRaceRow(race, colors) { selected = race }
+        }
+    }
     val laps = remember(data) {
         data.getJSONArray("lastLaps").objects().map {
             val ms = it.getInt("milliseconds")
@@ -150,7 +137,7 @@ internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Stri
     if (laps.isNotEmpty() || best != null || data.value("lastRank") != null) {
         HorizontalDivider()
         Text(stringResource(R.string.primo_latest), style = MaterialTheme.typography.titleLarge)
-        latest?.let { race ->
+        history?.latest?.let { race ->
             Entry(race.name, null, {}, { Caption(listOfNotNull(race.date, race.track).joinToString(" · ")) }) { selected = race }
         }
         PrimoStat(R.string.primo_position, data.value("lastRank"))

@@ -29,6 +29,7 @@
     <string name="login">Войти</string>
     <string name="logout">Выйти</string>
     <string name="race_count">Заезды · %1$d</string>
+    <string name="done">Готово</string>
     <string name="license">Гоночная лицензия</string>
     <string name="transfer">QR-код входа</string>
     <string name="bad_scan">Нужен QR-код входа или лицензии поддерживаемого клуба Activity Box.</string>

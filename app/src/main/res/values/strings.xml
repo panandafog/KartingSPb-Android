@@ -29,6 +29,7 @@
     <string name="login">Sign in</string>
     <string name="logout">Sign out</string>
     <string name="race_count">Races · %1$d</string>
+    <string name="done">Done</string>
     <string name="license">Race license</string>
     <string name="transfer">Sign-in QR code</string>
     <string name="bad_scan">Scan a supported Activity Box license or sign-in QR code.</string>

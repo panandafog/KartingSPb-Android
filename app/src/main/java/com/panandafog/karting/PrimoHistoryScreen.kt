@@ -88,12 +88,7 @@ internal fun PrimoMyRaces(account: PrimoAccount, close: () -> Unit) {
     DetailPage(stringResource(R.string.mine), close) {
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(races, key = { it.id }) { race ->
-                Entry(race.name, race.best, {
-                    race.rank?.let { Text(it, Modifier.widthIn(min = 34.dp), color = MaterialTheme.colorScheme.primary) }
-                }, {
-                    val kart = race.kart?.let { stringResource(R.string.kart, it) }
-                    Caption(listOfNotNull(race.date, race.track, kart).joinToString(" · "))
-                }, colors[race.best]) { selected = race }
+                PrimoRaceRow(race, colors) { selected = race }
             }
             item {
                 when {

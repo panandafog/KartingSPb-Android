@@ -25,17 +25,21 @@ internal fun PilotAvatar(row: PilotRow, large: Boolean = false) {
 }
 
 @Composable
-private fun PilotPortrait(row: PilotRow, modifier: Modifier, large: Boolean = false) {
+internal fun pilotPhoto(person: String?): android.graphics.Bitmap? {
     val book = LocalPilots.current
-    val person = row.person
     val bitmap by key(book, person, book.portraitRevision) {
         val cached = remember { person?.let(book::cachedPortrait) }
         produceState(cached) {
             if (cached == null && person != null) value = book.portrait(person)
         }
     }
+    return bitmap
+}
+
+@Composable
+private fun PilotPortrait(row: PilotRow, modifier: Modifier, large: Boolean = false) {
     val shape = modifier.clip(CircleShape)
-    val image = bitmap
+    val image = pilotPhoto(row.person)
     if (image != null) {
         Image(image.asImageBitmap(), null, shape, contentScale = ContentScale.Crop)
     } else {

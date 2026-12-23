@@ -24,19 +24,20 @@ internal suspend fun <T> read(block: suspend () -> List<T>): Load<T> = try {
 } catch (_: Exception) { Load.Error }
 
 @Composable
-fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
+fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialRace: PersonalRace? = null) {
     val track = Club.entries.first { it.key == club.key }
     var pilotId by remember { mutableStateOf<Long?>(null) }
     val openPilot: (Long) -> Unit = { pilotId = it }
     var protocol by remember { mutableStateOf<Load<Driver>>(Load.Loading) }
-    var race by remember { mutableStateOf<PersonalRace?>(null) }
+    var race by remember(initialRace) { mutableStateOf(initialRace) }
     var driver by remember { mutableStateOf<Driver?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
     var winner by remember { mutableStateOf<String?>(null) }
     val historyScroll = rememberLazyListState()
     val rosterScroll = rememberLazyListState()
-    val history = cachedList(account.historyPages, club, refresh) { account.history(club) }
+    val history = if (initialRace == null) cachedList(account.historyPages, club, refresh) { account.history(club) }
+        else Load.Ready(listOf(initialRace))
     val book = LocalPilots.current
     LaunchedEffect(book, race) {
         if (race != null && book.signedIn) book.load()
@@ -56,7 +57,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
     val back = {
         when {
             driver != null -> driver = null
-            race != null -> race = null
+            race != null && initialRace == null -> race = null
             else -> exit()
         }
     }
@@ -88,9 +89,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
                     val races = if (selected == null) list else list.filter { it.winnerPersonId == selected }
                     val colors = PaceColors(races.mapNotNull { displayedLap(it.best) })
                     items(races, key = { it.id }) { row ->
-                        Entry(row.name ?: stringResource(R.string.race), row.best, {}, {
-                            Caption(listOfNotNull(row.date, row.position?.let { "P$it" }).joinToString(" · "))
-                        }, colors[row.best]) {
+                        PersonalRaceRow(row, colors) {
                             rosterScroll.requestScrollToItem(0)
                             protocol = Load.Loading
                             race = row
