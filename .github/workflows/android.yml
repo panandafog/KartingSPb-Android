@@ -34,10 +34,13 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: gradle
       - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+          log-accepted-android-sdk-licenses: false
       - name: Prepare Swift and NDK
         run: bash KartingSPb-Android/scripts/setup-tools.sh
       - name: Test JNI, lint and assemble debug APK
