@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun PilotPanel(club: Club, id: Long, exit: () -> Unit) {
     val book = LocalPilots.current
-    var profile by remember { mutableStateOf<Load<PilotProfile>>(Load.Loading) }
     var protocol by remember { mutableStateOf<Load<Driver>>(Load.Loading) }
     var race by remember { mutableStateOf<PilotHeat?>(null) }
     var driver by remember { mutableStateOf<Driver?>(null) }
@@ -22,9 +21,8 @@ internal fun PilotPanel(club: Club, id: Long, exit: () -> Unit) {
     var retry by remember { mutableIntStateOf(0) }
     val historyScroll = rememberLazyListState()
     val rosterScroll = rememberLazyListState()
-    LaunchedEffect(club, id, refresh) {
-        profile = Load.Loading
-        profile = read { listOf(PublicTiming.profile(club, id)) }
+    val profile = cachedList(PublicSnapshots.profiles, club to id, refresh) {
+        listOf(PublicTiming.profile(club, id))
     }
     LaunchedEffect(profile, book) {
         val value = (profile as? Load.Ready)?.items?.firstOrNull() ?: return@LaunchedEffect
@@ -74,10 +72,11 @@ internal fun PilotPanel(club: Club, id: Long, exit: () -> Unit) {
                         Text(stringResource(R.string.races), style = MaterialTheme.typography.titleMedium)
                         if (pilot.heats.isEmpty()) Caption(stringResource(R.string.empty))
                     }
+                    val colors = PaceColors(pilot.heats.mapNotNull { displayedLap(it.best) })
                     items(pilot.heats, key = { it.id }) { row ->
                         Entry(row.name.ifBlank { stringResource(R.string.race) }, row.best, {}, {
                             Caption(listOfNotNull(row.date, row.kart?.let { stringResource(R.string.kart, it) }).joinToString(" · "))
-                        }) {
+                        }, colors[row.best]) {
                             rosterScroll.requestScrollToItem(0)
                             protocol = Load.Loading
                             race = row

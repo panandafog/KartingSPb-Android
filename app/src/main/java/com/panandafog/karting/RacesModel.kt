@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 sealed interface Load<out T> {
     data object Loading : Load<Nothing>
     data object Error : Load<Nothing>
-    data class Ready<T>(val items: List<T>) : Load<T>
+    data class Ready<T>(val items: List<T>, val stale: Boolean = false) : Load<T>
 }
 
 class RacesModel(app: Application) : AndroidViewModel(app) {
@@ -34,7 +34,18 @@ class RacesModel(app: Application) : AndroidViewModel(app) {
         private set
     var driver by mutableStateOf<Driver?>(null)
         private set
-    private var request: Job? = null
+    private var historyRequest: Job? = null
+    private var raceRequest: Job? = null
+    private val pages = Snapshots<Club, Page>(Club.entries.size, budget = 2000, weight = { it.races.size })
+    private val heats = Snapshots<Pair<Club, Long>, List<Driver>>(16, budget = 8000,
+        weight = { drivers -> drivers.sumOf { 1 + it.laps.size } })
+    private var historyAt = 0L
+    private var paginated = false
+
+    fun refreshIfNeeded() {
+        if (race == null && historyRequest?.isActive != true &&
+            (history == Load.Error || android.os.SystemClock.elapsedRealtime() - historyAt >= 30_000)) reload()
+    }
 
     init { reload() }
 
@@ -48,6 +59,10 @@ class RacesModel(app: Application) : AndroidViewModel(app) {
 
     fun select(value: Club) {
         if (club == value) return
+        raceRequest?.cancel()
+        history = Load.Loading
+        historyAt = 0L
+        paginated = false
         club = value
         preferences.edit().putString("club", value.key).apply()
         race = null
@@ -59,14 +74,15 @@ class RacesModel(app: Application) : AndroidViewModel(app) {
     fun older() {
         val cursor = next ?: return
         val current = (history as? Load.Ready)?.items ?: return
-        if (loadingMore) return
+        if (loadingMore || historyRequest?.isActive == true) return
         val target = club
         loadingMore = true
         moreFailed = false
-        request = viewModelScope.launch {
+        historyRequest = viewModelScope.launch {
             try {
                 val page = Archive.races(target, cursor)
-                history = Load.Ready((current + page.races).distinctBy { it.id })
+                paginated = true
+                history = Load.Ready((current + page.races).distinctBy { it.id }, (history as? Load.Ready)?.stale == true)
                 next = page.next
             } catch (e: CancellationException) {
                 throw e
@@ -79,6 +95,7 @@ class RacesModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(value: Race) {
+        results = Load.Loading
         race = value
         reload()
     }
@@ -89,39 +106,51 @@ class RacesModel(app: Application) : AndroidViewModel(app) {
         if (driver != null) {
             driver = null
         } else {
-            request?.cancel()
+            raceRequest?.cancel()
             race = null
             results = Load.Loading
         }
     }
 
     fun reload() {
-        request?.cancel()
-        loadingMore = false
         val selected = race
         val target = club
-        request = viewModelScope.launch {
-            if (selected == null) {
-                history = Load.Loading
-                next = null
-                moreFailed = false
-                history = fetch {
-                    val page = Archive.races(target)
-                    next = page.next
-                    page.races
+        if (selected == null) {
+            historyRequest?.cancel()
+            loadingMore = false
+            moreFailed = false
+            val previous = history as? Load.Ready
+            val cached = pages[target]
+            history = previous ?: cached?.let { Load.Ready(it.races) } ?: Load.Loading
+            if (previous == null) next = cached?.next
+            historyRequest = viewModelScope.launch {
+                val fresh = read {
+                    val page = pages.refresh(target) { Archive.races(target) }
+                    historyAt = android.os.SystemClock.elapsedRealtime()
+                    val merged = if (paginated && previous != null) page.withOlder(previous.items) else null
+                    if (merged == null) {
+                        paginated = false
+                        next = page.next
+                    }
+                    merged ?: page.races
                 }
-            } else {
-                results = Load.Loading
-                results = fetch { Archive.results(target, selected.id) }
+                history = if (fresh == Load.Error) history.afterFailure() else fresh
+            }
+        } else {
+            raceRequest?.cancel()
+            val key = target to selected.id
+            results = heats[key]?.let { Load.Ready(it) } ?: results
+            raceRequest = viewModelScope.launch {
+                val fresh = read { heats.refresh(key) { Archive.results(target, selected.id) } }
+                results = if (fresh == Load.Error) results.afterFailure() else fresh
             }
         }
     }
-
-    private suspend fun <T> fetch(load: suspend () -> List<T>): Load<T> = try {
-        Load.Ready(load())
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        Load.Error
-    }
+}
+// Preserve previously paged rows only if the new first page still overlaps them.
+internal fun Page.withOlder(previous: List<Race>): List<Race>? {
+    if (next == null || races.isEmpty()) return null
+    val anchor = previous.indexOfFirst { it.id == races.last().id }
+    if (anchor < 0 || anchor == previous.lastIndex) return null
+    return (races + previous.drop(anchor + 1)).distinctBy { it.id }
 }

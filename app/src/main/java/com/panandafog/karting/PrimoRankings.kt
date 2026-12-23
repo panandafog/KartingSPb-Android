@@ -46,10 +46,7 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
     if (karts) {
         var selected by rememberSaveable(days) { mutableStateOf<Int?>(null) }
         var average by rememberSaveable { mutableStateOf(false) }
-        val scores by produceState<Load<PrimoKart>>(Load.Loading, days, refresh, retry) {
-            value = Load.Loading
-            value = read { Primo.karts(days) }
-        }
+        val scores = cachedList(PublicSnapshots.primoKarts, days, refresh to retry) { Primo.karts(days) }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!average, { average = false }, { Text(stringResource(R.string.best)) })
             FilterChip(average, { average = true }, { Text(stringResource(R.string.average)) })
@@ -91,10 +88,7 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
             if (account.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             else TextButton(signIn, Modifier.fillMaxWidth()) { Text(stringResource(R.string.primo_prompt)) }
         }
-        val records by produceState<Load<PrimoGroup>>(Load.Loading, refresh, retry) {
-            value = Load.Loading
-            value = read { Primo.records() }
-        }
+        val records = cachedList(PublicSnapshots.primoGroups, Unit, refresh to retry) { Primo.records() }
         var search by rememberSaveable { mutableStateOf("") }
         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             singleLine = true, label = { Text(stringResource(R.string.primo_search)) })
@@ -109,8 +103,9 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
             LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (records == Load.Loading || (query.isNotEmpty() && history == Load.Loading)) {
-                    item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    item { LoadingRows() }
                 }
+                if ((records as? Load.Ready)?.stale == true) item { CachedNotice { retry++ } }
                 if (records == Load.Error) item { PrimoRetry { retry++ } }
                 if (races.isNotEmpty()) {
                     item { Caption(stringResource(R.string.primo_recent)) }
@@ -132,7 +127,7 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
                     items(group.rows) { row ->
                         Entry(row.name, lapTime(row.time), {
                             Text(row.rank.toString(), Modifier.width(40.dp), color = MaterialTheme.colorScheme.primary)
-                        }, {}, null)
+                        }, {})
                     }
                 }
             }

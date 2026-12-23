@@ -63,7 +63,7 @@
     <string name="positions">Positions</string>
     <string name="lap_times">Lap times</string>
     <string name="all">All</string>
-    <string name="chart_hint">Tap the chart to see lap details</string>
+    <string name="chart_hint">Tap or drag across the chart to compare laps</string>
     <string name="no_profile">No confirmed match in the public archive</string>
     <string name="email">Email</string>
     <string name="request_code">Send code</string>
@@ -269,4 +269,6 @@
     <string name="race_direct">Activity Box with public fallback</string>
     <string name="race_public">Public timing only</string>
     <string name="race_source_help">Applies to clubs with Activity Box. Public timing may not identify you. Switching restarts race detection.</string>
+    <string name="loading">Loading</string>
+    <string name="cached_results">Could not refresh. Showing saved results.</string>
 </resources>

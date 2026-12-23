@@ -23,8 +23,9 @@ internal fun PilotAvatar(row: PilotRow, large: Boolean = false) {
     val book = LocalPilots.current
     val person = row.person
     val bitmap by key(book, person, book.portraitRevision) {
-        produceState<android.graphics.Bitmap?>(null) {
-            if (person != null) value = book.portrait(person)
+        val cached = remember { person?.let(book::cachedPortrait) }
+        produceState(cached) {
+            if (cached == null && person != null) value = book.portrait(person)
         }
     }
     val shape = Modifier.padding(end = 12.dp).size(if (large) 76.dp else 36.dp).clip(CircleShape)
@@ -109,7 +110,7 @@ internal fun PilotDirectory(openPilot: (Long) -> Unit, backLabel: Int = R.string
                     row.id?.let { "#$it" }, row.person?.let { "Activity Box · $it" }).joinToString(" · "))
             }) { row.id?.let(openPilot) ?: run { selected = row } }
         }
-        if (book.loading) item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+        if (book.loading) item { LoadingRows(if (book.rows.isEmpty()) 5 else 1) }
         else if (!favorites && book.next != null) item {
             TextButton(onClick = { scope.launch { book.load(older = true) } }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.older_pilots))

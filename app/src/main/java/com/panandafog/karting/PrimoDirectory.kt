@@ -18,8 +18,17 @@ internal suspend fun <T> optionalPrimo(load: suspend () -> T): T? = try {
     null
 }
 
+internal data class PrimoProfileKey(val linkedID: String?)
+
 /** One instance per signed-in account. Only small thumbnails and recent lookups stay in RAM. */
 internal class PrimoDirectory(private val account: PrimoAccount, val owner: String) {
+    val bestTimes = Snapshots<Map<String, String>, List<BestPage>>(6, lifetime = 120_000)
+    val profilePages = Snapshots<PrimoProfileKey, JSONObject>(12)
+    val historyPage = Snapshots<Unit, PrimoHistory>(1)
+    val progressSeries = Snapshots<Unit, List<PrimoTrend>>(1, budget = 4000,
+        weight = { series -> series.sumOf { it.runs.size } })
+    val portraits = Snapshots<String, Bitmap>(8, lifetime = 180_000, budget = 4 * 1024 * 1024,
+        weight = { it.allocationByteCount })
     private val photos = Recent<Bitmap?>(32)
     private val profiles = Recent<JSONObject>(32)
     private val names = Recent<String?>(48)

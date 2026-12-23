@@ -65,7 +65,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
             item {
                 Caption(listOfNotNull(heat.date, heat.track, heat.kart).joinToString(" · "))
                 if (failed) PrimoRetry(::reload)
-                else if (roster == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else if (roster == null && standings.isNullOrEmpty()) LoadingRows()
             }
             if (available.size > 1) item {
                 OutlinedButton({ compare = !compare }, Modifier.fillMaxWidth()) {
@@ -81,6 +81,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
             }
             val rows = standings.orEmpty()
             val mobile = roster.orEmpty()
+            val colors = PaceColors((mobile.map { it.best } + rows.map { it.best }).mapNotNull(::displayedLap))
             if (mobile.isEmpty() && rows.isEmpty() && roster != null) item { Caption(stringResource(R.string.empty)) }
             items(mobile, key = { it.id }) { pilot ->
                 val web = rows.singleOrNull { pilot.member != null && it.link == pilot.member }
@@ -96,7 +97,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
                     Caption(listOfNotNull(kart, laps).joinToString(" · "))
                     if (!pilot.available || (pilot.id in results && loaded == null)) Caption(stringResource(R.string.primo_unavailable))
                     if (web != null) TextButton({ linked = web }) { Text(stringResource(R.string.pilot_profile)) }
-                }, if (pilot.available) ({ selected = pilot }) else null)
+                }, colors[pilot.best ?: web?.best], if (pilot.available) ({ selected = pilot }) else null)
             }
             // Keep the full web classification when the mobile roster cannot be linked reliably.
             if (rows.any { row -> row.link == null || mobile.none { it.member == row.link } }) {
@@ -108,7 +109,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
                         PrimoAvatar(account.directory, row.link, row.name)
                     },
                         { row.kart?.let { Caption(stringResource(R.string.kart, it)) } },
-                        if (row.link != null) ({ linked = row }) else null)
+                        colors[row.best], if (row.link != null) ({ linked = row }) else null)
                 }
             }
         }
@@ -122,7 +123,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
                 }?.kart))
                 pilot.id in errors -> PrimoRetry(::reload)
                 pilot.id in results -> Text(stringResource(R.string.primo_unavailable), Modifier.padding(16.dp))
-                else -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                else -> LoadingRows()
             }
         }
     }

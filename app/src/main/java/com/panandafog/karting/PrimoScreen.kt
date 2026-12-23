@@ -66,26 +66,34 @@ private fun PrimoLogin(account: PrimoAccount) {
 @Composable
 internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: String?) {
     var refresh by remember { mutableIntStateOf(0) }
-    var profile by remember(linked) { mutableStateOf<JSONObject?>(null) }
-    var card by remember(linked) { mutableStateOf<JSONObject?>(null) }
-    var avatar by remember(linked) { mutableStateOf<Bitmap?>(null) }
-    var failed by remember(linked) { mutableStateOf(false) }
-    var cardFailed by remember(linked) { mutableStateOf(false) }
-    var cardAttempt by remember(linked) { mutableIntStateOf(0) }
-    LaunchedEffect(linked, refresh) {
+    val scope = account.directory
+    var profile by remember(scope, linked) { mutableStateOf(scope?.profilePages?.get(PrimoProfileKey(linked))) }
+    var refreshing by remember(scope, linked) { mutableStateOf(true) }
+    var card by remember(scope, linked) { mutableStateOf<JSONObject?>(null) }
+    var avatar by remember(scope, linked) { mutableStateOf<Bitmap?>(null) }
+    var failed by remember(scope, linked) { mutableStateOf(false) }
+    var cardFailed by remember(scope, linked) { mutableStateOf(false) }
+    var cardAttempt by remember(scope, linked) { mutableIntStateOf(0) }
+    LaunchedEffect(scope, linked, refresh) {
         failed = false
+        refreshing = true
         try {
             profile = account.profile(linked)
         } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
+        finally { refreshing = false }
     }
-    if (linked == null) LaunchedEffect(cardAttempt) {
+    if (linked == null) LaunchedEffect(scope, cardAttempt) {
         cardFailed = false
         card = optionalPrimo { account.card() }
         cardFailed = card == null
     }
     val url = profile?.value("portrait") ?: card?.value("portrait")
-    LaunchedEffect(linked, url) {
-        avatar = url?.let { optionalPrimo { account.portrait(it) } }
+    LaunchedEffect(scope, url) {
+        avatar = url?.let { address ->
+            scope?.portraits?.get(address) ?: optionalPrimo { account.portrait(address) }?.also { image ->
+                if (scope != null && scope === account.directory) scope.portraits[address] = image
+            }
+        }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         avatar?.let { photo ->
@@ -108,15 +116,18 @@ internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Stri
         }
     }
     if (failed) {
-        Text(stringResource(R.string.primo_error))
-        TextButton({ refresh++ }) { Text(stringResource(R.string.retry)) }
-    } else if (profile == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (profile != null) CachedNotice { refresh++ } else PrimoRetry { refresh++ }
+    } else if (profile == null) LoadingRows(chart = true)
     val data = profile ?: return
-    var latest by remember(data) { mutableStateOf<PrimoHeat?>(null) }
-    var selected by remember(data) { mutableStateOf<PrimoHeat?>(null) }
-    if (linked == null) key(data) {
-        if (data.positive("historyPageSize") != null) {
-            LaunchedEffect(data) { latest = optionalPrimo { account.history(data, 1).latest } }
+    var latest by remember(scope, linked) {
+        mutableStateOf(if (linked == null) scope?.historyPage?.get(Unit)?.latest else null)
+    }
+    var selected by remember(scope, linked) { mutableStateOf<PrimoHeat?>(null) }
+    if (linked == null) key(scope) {
+        if (!refreshing && !failed && data.positive("historyPageSize") != null) {
+            LaunchedEffect(data) {
+                optionalPrimo { account.history(data, 1) }?.let { latest = it.latest }
+            }
         }
         PrimoProgress(account)
     }

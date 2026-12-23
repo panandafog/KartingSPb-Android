@@ -75,12 +75,27 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
 
     fun login(email: String, password: String, remember: Boolean) = update { signIn(email.trim(), password, remember) }
     fun logout() = update { signOut() }
-    suspend fun profile(member: String?) = access { this.profile(member) }
+    suspend fun profile(member: String?): JSONObject {
+        val scope = directory
+        val result = access { this.profile(member) }
+        if (scope != null && directory === scope) scope.profilePages[PrimoProfileKey(member)] = result
+        return result
+    }
     suspend fun card() = access { this.card() }
     suspend fun page(filters: JSONObject, start: Int) = access { this.page(filters, start) }
-    suspend fun history(profile: JSONObject, start: Int) = access { this.history(profile, start) }
+    suspend fun history(profile: JSONObject, start: Int): PrimoHistory {
+        val scope = directory
+        val result = access { this.history(profile, start) }
+        if (start == 1 && scope != null && directory === scope) scope.historyPage[Unit] = result
+        return result
+    }
     suspend fun standings(id: String) = access { this.standings(id) }
-    suspend fun progress() = access { this.progress() }
+    suspend fun progress(): List<PrimoTrend> {
+        val scope = directory
+        val result = access { this.progress() }
+        if (scope != null && directory === scope) scope.progressSeries[Unit] = result
+        return result
+    }
     suspend fun roster(id: String) = access { this.roster(id) }
     suspend fun laps(id: String, pilot: PrimoParticipant) = access { this.laps(id, pilot) }
     suspend fun portrait(url: String) = access {

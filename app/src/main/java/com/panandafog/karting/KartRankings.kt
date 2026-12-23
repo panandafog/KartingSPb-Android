@@ -21,12 +21,26 @@ private enum class Sort(val label: Int) {
 internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Record>, reload: () -> Unit) {
     var sort by rememberSaveable { mutableStateOf(Sort.BEST) }
     var retry by remember { mutableIntStateOf(0) }
-    var metrics by remember(club, days, records, refresh, retry) { mutableStateOf<Load<KartMetrics>>(Load.Loading) }
     val detailed = sort != Sort.BEST
-    LaunchedEffect(club, days, detailed, records, refresh, retry) {
-        if (detailed && records is Load.Ready && metrics is Load.Loading) {
-            metrics = read { KartAnalysis.load(club, days, records.items) }
+    val cache = PublicSnapshots.kartAnalysis
+    val key = club to days
+    var metrics by remember(key) {
+        mutableStateOf<Load<KartMetrics>>(cache[key]?.let { Load.Ready(it) } ?: Load.Loading)
+    }
+    var lastRequest by remember(key) { mutableStateOf(refresh to retry) }
+    LaunchedEffect(key, detailed, records, refresh, retry) {
+        if (!detailed || records !is Load.Ready || records.items.isEmpty()) return@LaunchedEffect
+        val attempt = refresh to retry
+        val saved = cache[key]
+        if (saved != null && lastRequest == attempt && saved.size == records.items.size &&
+            saved.map { it.id }.toSet() == records.items.map { it.id }.toSet()) {
+            metrics = Load.Ready(saved, records.stale)
+            return@LaunchedEffect
         }
+        if (metrics !is Load.Ready) metrics = Load.Loading
+        val fresh = read { cache.refresh(key) { KartAnalysis.load(club, days, records.items) } }
+        lastRequest = attempt
+        metrics = if (fresh == Load.Error) metrics.afterFailure() else fresh
     }
     Row(Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -39,11 +53,11 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
         if (!detailed || records !is Load.Ready || records.items.isEmpty()) {
             Results(records, scroll, reload) { list ->
                 itemsIndexed(list) { index, record ->
-                    Entry(stringResource(R.string.kart, record.name), record.time, { Rank(index) }, {}, null)
+                    Entry(stringResource(R.string.kart, record.name), record.time, { Rank(index) }, {})
                 }
             }
         } else {
-            Results(metrics, scroll, { retry++ }) { list ->
+            Results(metrics, scroll, { if (records.stale) reload() else retry++ }) { list ->
                 val adjusted = sort == Sort.ADJUSTED
                 val ranked = if (adjusted) list.filter { it.percent != null && it.group != null }
                     .sortedWith(compareBy({ it.group }, { it.percent }, { it.id }))
@@ -69,7 +83,7 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
                         Entry(stringResource(R.string.kart, row.id.toString()), value, { Rank(index) }, {
                             if (adjusted) Caption(stringResource(R.string.comparisons, row.comparisons ?: 0))
                             else Caption(stringResource(R.string.race_count, row.count))
-                        }, null)
+                        })
                     }
                 }
             }

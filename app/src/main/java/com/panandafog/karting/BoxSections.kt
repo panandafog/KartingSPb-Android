@@ -55,15 +55,16 @@ internal fun AccountLinks(account: BoxAccount, club: BoxClub, profile: BoxProfil
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 when (val status = state) {
-                    Load.Loading -> LoadingRow()
+                    Load.Loading -> LoadingRows(1)
                     Load.Error -> RetryRow { attempt++ }
                     is Load.Ready -> Text(stringResource(if (status.items.single()) R.string.box_active else R.string.box_inactive),
                         style = MaterialTheme.typography.titleMedium)
                 }
             }
             items(profile.memberships) { entry ->
-                ListItem(headlineContent = { Text(entry.name ?: stringResource(R.string.box_membership)) },
-                    supportingContent = entry.expires?.let { date -> { Text(stringResource(R.string.box_until, date)) } })
+                ListItem(supportingContent = entry.expires?.let { date -> { Text(stringResource(R.string.box_until, date)) } }) {
+                    Text(entry.name ?: stringResource(R.string.box_membership))
+                }
             }
         }
     }
@@ -75,7 +76,7 @@ internal fun AccountLinks(account: BoxAccount, club: BoxClub, profile: BoxProfil
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (val messages = state) {
-                Load.Loading -> item { LoadingRow() }
+                Load.Loading -> item { LoadingRows(3) }
                 Load.Error -> item { RetryRow { attempt++ } }
                 is Load.Ready -> {
                     if (messages.items.isEmpty()) item { Caption(stringResource(R.string.box_no_mail)) }
@@ -95,11 +96,6 @@ internal fun AccountLinks(account: BoxAccount, club: BoxClub, profile: BoxProfil
             }
         }
     }
-}
-
-@Composable
-private fun LoadingRow() {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
 @Composable

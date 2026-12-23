@@ -1,0 +1,79 @@
+package com.panandafog.karting
+
+import android.os.SystemClock
+import androidx.compose.runtime.*
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+// UI-thread snapshots. Capacity limits retained keys and weight limits large pages.
+internal class Snapshots<K : Any, V : Any>(
+    private val capacity: Int,
+    private val lifetime: Long = 10 * 60_000L,
+    private val budget: Int = Int.MAX_VALUE,
+    private val weight: (V) -> Int = { 1 },
+    private val now: () -> Long = SystemClock::elapsedRealtime
+) {
+    init { require(capacity > 0 && lifetime > 0 && budget > 0) }
+
+    private data class Item<V>(val at: Long, val value: V, val cost: Int)
+    private val items = LinkedHashMap<K, Item<V>>(capacity, .75f, true)
+    private var size = 0L
+
+    operator fun get(key: K): V? {
+        val item = items[key] ?: return null
+        if (now() - item.at in 0 until lifetime) return item.value
+        remove(key)
+        return null
+    }
+
+    operator fun set(key: K, value: V) {
+        remove(key)
+        val cost = weight(value).coerceAtLeast(1)
+        if (cost > budget) return
+        items[key] = Item(now(), value, cost)
+        size += cost
+        while (items.size > capacity || size > budget) remove(items.keys.first())
+    }
+
+    fun remove(key: K) {
+        size -= items.remove(key)?.cost ?: 0
+    }
+
+    suspend fun refresh(key: K, load: suspend () -> V): V {
+        val value = load()
+        currentCoroutineContext().ensureActive()
+        this[key] = value
+        return value
+    }
+}
+
+internal data class RankingKey(val club: Club, val karts: Boolean, val days: Int)
+internal object PublicSnapshots {
+    val rankings = Snapshots<RankingKey, List<Record>>(12, budget = 6000, weight = { it.size })
+    val kartAnalysis = Snapshots<Pair<Club, Int>, List<KartMetrics>>(8, lifetime = 90_000)
+    val profiles = Snapshots<Pair<Club, Long>, List<PilotProfile>>(16, budget = 4000,
+        weight = { rows -> rows.sumOf { it.heats.size } })
+    val primoKarts = Snapshots<Int, List<PrimoKart>>(4, budget = 5000,
+        weight = { rows -> rows.sumOf { it.runs.size } })
+    val primoGroups = Snapshots<Unit, List<PrimoGroup>>(1, budget = 2000,
+        weight = { groups -> groups.sumOf { it.rows.size } })
+}
+
+internal fun <T> Load<T>.afterFailure(): Load<T> =
+    if (this is Load.Ready) copy(stale = true) else Load.Error
+
+// A snapshot can fill the screen immediately, but never suppresses a refresh.
+@Composable
+internal fun <K : Any, T> cachedList(
+    cache: Snapshots<K, List<T>>, key: K, attempt: Any, load: suspend () -> List<T>
+): Load<T> {
+    var state by remember(cache, key) {
+        mutableStateOf<Load<T>>(cache[key]?.let { Load.Ready(it) } ?: Load.Loading)
+    }
+    LaunchedEffect(cache, key, attempt) {
+        if (state !is Load.Ready) state = Load.Loading
+        val result = read { cache.refresh(key, load) }
+        state = if (result == Load.Error) state.afterFailure() else result
+    }
+    return state
+}

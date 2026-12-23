@@ -30,7 +30,10 @@ import com.journeyapps.barcodescanner.ScanOptions
 @Composable
 internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Composable () -> Unit) {
     val club = account.clubs.first { it.key == selected.key }
-    LaunchedEffect(club) { if (account.club != club) account.select(club) }
+    LaunchedEffect(club) {
+        if (account.club != club) account.select(club)
+        else if (account.profile != null && account.editor == null) account.connect(club)
+    }
     val title = stringResource(R.string.club, stringResource(club.title))
     val prompt = stringResource(R.string.prompt, title)
     val scanner = rememberLauncherForActivityResult(ScanContract()) {
@@ -48,8 +51,11 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if ((account.busy && account.editor == null) || account.club != club) {
-                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+            if (account.club != club || (account.busy && profile == null)) {
+                if (club in account.saved) {
+                    LoadingRows(1)
+                    LoadingRows(chart = true)
+                } else CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             } else if (profile != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PilotAvatar(PilotRow(null, profile.personId, profile.name), large = true)
@@ -66,13 +72,15 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                     if (visible) LicenseCard(license, code, account.transfer) { visible = false }
                 }
                 var retry by remember { mutableIntStateOf(0) }
-                val history by produceState<Load<PersonalRace>>(Load.Loading, club, profile.personId, retry) {
-                    value = read { account.history(club) }
-                }
+                if (account.error != null) CachedNotice { account.connect(club) }
+                val history = cachedList(account.historyPages, club, retry) { account.history(club) }
                 when (val state = history) {
-                    Load.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Load.Loading -> LoadingRows(chart = true)
                     Load.Error -> TextButton({ retry++ }) { Text(stringResource(R.string.retry_progress)) }
-                    is Load.Ready -> ProgressCard(selected, remember(state) { state.items.map(::ProgressRun) }, profile.races)
+                    is Load.Ready -> {
+                        if (state.stale) CachedNotice { retry++ }
+                        ProgressCard(selected, remember(state.items) { state.items.map(::ProgressRun) }, profile.races)
+                    }
                 }
                 BoxStats(profile)
                 AccountLinks(account, club, profile)

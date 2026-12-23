@@ -1,6 +1,7 @@
 package com.panandafog.karting
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -64,7 +65,7 @@ internal fun ProgressCard(club: Club, runs: List<ProgressRun>, total: Int? = nul
             val result = data
             when {
                 failed -> Caption(stringResource(R.string.failed))
-                result == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                result == null -> LoadingRows(chart = true)
                 else -> {
                     if (result.start != null && result.end != null) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -108,13 +109,25 @@ internal fun Metric(label: Int, value: String) {
 
 @Composable
 private fun ProgressPlot(points: List<TrendPoint>) {
-    val fastest = points.minOf { it.ms }
-    val range = points.maxOf { it.ms } - fastest
+    val fastest = remember(points) { points.minOf { it.ms } }
+    val range = remember(points) { points.maxOf { it.ms } - fastest }
     var selected by remember(points) { mutableIntStateOf(points.lastIndex) }
     val primary = MaterialTheme.colorScheme.primary
     val current = points[selected]
     val text = current.run.label + " · " + lapTime(current.ms)
-    Canvas(Modifier.fillMaxWidth().height(126.dp).padding(6.dp).semantics { contentDescription = text }
+    val delta = current.ms - fastest
+    val change = if (delta == 0) stringResource(R.string.best) else "+" + lapTime(delta)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(lapTime(current.ms), color = primary, style = MaterialTheme.typography.titleMedium)
+        Caption(change)
+    }
+    Canvas(Modifier.fillMaxWidth().height(150.dp).padding(6.dp).semantics { contentDescription = text }
+        .pointerInput(points) {
+            detectHorizontalDragGestures { event, _ ->
+                selected = (event.position.x / size.width.coerceAtLeast(1) * points.lastIndex)
+                    .roundToInt().coerceIn(0, points.lastIndex)
+            }
+        }
         .pointerInput(points) {
             detectTapGestures { selected = (it.x / size.width.coerceAtLeast(1) * points.lastIndex)
                 .roundToInt().coerceIn(0, points.lastIndex) }
@@ -136,5 +149,6 @@ private fun ProgressPlot(points: List<TrendPoint>) {
         drawLine(primary.copy(alpha = .45f), cursor.copy(y = 0f), cursor.copy(y = size.height), 1.dp.toPx())
         drawCircle(primary, 5.dp.toPx(), cursor)
     }
-    Caption(text)
+    Text(current.run.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        minLines = 2, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }

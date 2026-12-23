@@ -3,6 +3,7 @@ package com.panandafog.karting
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -43,18 +44,24 @@ internal fun LapChart(drivers: List<Driver>) {
     if (lines.isEmpty()) return
     var selected by rememberSaveable { mutableStateOf(intArrayOf()) }
     var cursor by rememberSaveable { mutableStateOf<Int?>(null) }
-    val filtered = lines.filter { it.index in selected }.ifEmpty { lines }
+    val filtered = remember(lines, selected) { lines.filter { it.index in selected }.ifEmpty { lines } }
     val first = lines.minOf { it.values.keys.first() }
     val last = lines.maxOf { it.values.keys.last() }
-    val min = if (byPosition) 1 else filtered.minOf { it.values.values.min() }
-    val max = filtered.maxOf { it.values.values.max() }
+    val min = remember(filtered, byPosition) { if (byPosition) 1 else filtered.minOf { it.values.values.min() } }
+    val max = remember(filtered) { filtered.maxOf { it.values.values.max() } }
     val range = (last - first).coerceAtLeast(1)
     val delta = (max - min).coerceAtLeast(1)
     val axis = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val metric = stringResource(if (byPosition) R.string.positions else R.string.lap_times)
     fun format(value: Int) = if (byPosition) "P$value" else lapTime(value)
-    val axisWidth = axis.measure(format(max), style).size.width
+    val axisWidth = maxOf(axis.measure(format(max), style).size.width, axis.measure(format(min), style).size.width)
+    val laps = remember(filtered) { filtered.flatMap { it.values.keys }.distinct().sorted() }
+    val chosen = cursor?.takeIf { it in laps }
+    val ticks = remember(min, max) { (0..4).map { min + ((max - min) * it / 4.0).roundToInt() }.distinct() }
+    val marks = remember(first, last) { (0..5).map { first + ((last - first) * it / 5.0).roundToInt() }.distinct() }
+    val yLabels = ticks.associateWith { axis.measure(format(it), style) }
+    val xLabels = marks.associateWith { axis.measure(it.toString(), style) }
     Surface(shape = MaterialTheme.shapes.large) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -64,13 +71,8 @@ internal fun LapChart(drivers: List<Driver>) {
                 } else Text(metric, style = MaterialTheme.typography.titleMedium)
             }
             Canvas(Modifier.fillMaxWidth().height(204.dp).semantics { contentDescription = metric }
-                .pointerInput(first, last, axisWidth) {
-                    detectTapGestures { point ->
-                        val left = axisWidth + 10.dp.toPx()
-                        val fraction = (point.x - left) / (size.width - left - 12.dp.toPx()).coerceAtLeast(1f)
-                        val lap = first + ((last - first) * fraction.coerceIn(0f, 1f)).roundToInt()
-                        cursor = lap.takeUnless { cursor == it }
-                    }
+                .chartCursor(laps, axisWidth, first, last) { lap, tap ->
+                    cursor = if (tap && cursor == lap) null else lap
                 }) {
                 val left = axisWidth + 10.dp.toPx()
                 val right = size.width - 12.dp.toPx()
@@ -78,16 +80,14 @@ internal fun LapChart(drivers: List<Driver>) {
                 val bottom = size.height - 30.dp.toPx()
                 fun x(lap: Int) = if (first == last) (left + right) / 2 else left + (right - left) * (lap - first) / range
                 fun y(value: Int) = if (max == min) (top + bottom) / 2 else top + (bottom - top) * (value - min) / delta
-                for (value in (0..4).map { min + ((max - min) * it / 4.0).roundToInt() }.distinct()) {
-                    val label = axis.measure(format(value), style)
+                for ((value, label) in yLabels) {
                     drawText(label, topLeft = Offset(0f, y(value) - label.size.height / 2f))
                     drawLine(Color.White.copy(alpha = .14f), Offset(left, y(value)), Offset(right, y(value)))
                 }
-                for (lap in (0..5).map { first + ((last - first) * it / 5.0).roundToInt() }.distinct()) {
-                    val label = axis.measure(lap.toString(), style)
+                for ((lap, label) in xLabels) {
                     drawText(label, topLeft = Offset(x(lap) - label.size.width / 2f, bottom + 6.dp.toPx()))
                 }
-                cursor?.let { drawLine(Color.LightGray, Offset(x(it), top), Offset(x(it), bottom), 1.dp.toPx()) }
+                chosen?.let { drawLine(Color.LightGray, Offset(x(it), top), Offset(x(it), bottom), 1.dp.toPx()) }
                 for (line in filtered) {
                     val color = lineColor(line.index)
                     for ((lap, value) in line.values) {
@@ -95,18 +95,24 @@ internal fun LapChart(drivers: List<Driver>) {
                         line.values[lap - 1]?.let {
                             drawLine(color, Offset(x(lap - 1), y(it)), point, 2.dp.toPx(), StrokeCap.Round)
                         }
-                        if (range < 55 || cursor == lap || (lap - 1 !in line.values && lap + 1 !in line.values))
-                            drawCircle(color, if (cursor == lap) 5.dp.toPx() else 2.6.dp.toPx(), point)
+                        if (range < 55 || chosen == lap || (lap - 1 !in line.values && lap + 1 !in line.values))
+                            drawCircle(color, if (chosen == lap) 5.dp.toPx() else 2.6.dp.toPx(), point)
                     }
                 }
             }
-            val lap = cursor
+            val lap = chosen
             if (lap != null) {
                 Text(stringResource(R.string.lap) + " " + lap, style = MaterialTheme.typography.titleMedium)
+                val fastest = filtered.mapNotNull { it.values[lap] }.minOrNull()
                 filtered.sortedBy { it.values[lap] ?: Int.MAX_VALUE }.forEach { line ->
                     Row {
                         Text(line.label, Modifier.weight(1f), color = lineColor(line.index))
-                        Text(line.values[lap]?.let(::format) ?: "–")
+                        val time = line.values[lap]
+                        if (!byPosition && fastest != null && time != null && time > fastest) {
+                            Caption("+" + lapTime(time - fastest))
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(time?.let(::format) ?: "–")
                     }
                 }
             } else Caption(stringResource(R.string.chart_hint))
@@ -122,5 +128,30 @@ internal fun LapChart(drivers: List<Driver>) {
                 }
             }
         }
+    }
+}
+internal fun nearestLap(laps: List<Int>, target: Int): Int {
+    val index = laps.binarySearch(target)
+    if (index >= 0) return laps[index]
+    val next = -index - 1
+    return when {
+        next == 0 -> laps.first()
+        next == laps.size -> laps.last()
+        target - laps[next - 1] <= laps[next] - target -> laps[next - 1]
+        else -> laps[next]
+    }
+}
+
+private fun Modifier.chartCursor(laps: List<Int>, axis: Int, first: Int, last: Int,
+                                 select: (Int, Boolean) -> Unit): Modifier {
+    fun androidx.compose.ui.input.pointer.PointerInputScope.lapAt(x: Float): Int {
+        val left = axis + 10.dp.toPx()
+        val fraction = (x - left) / (size.width - left - 12.dp.toPx()).coerceAtLeast(1f)
+        return nearestLap(laps, first + ((last - first) * fraction.coerceIn(0f, 1f)).roundToInt())
+    }
+    return pointerInput(laps, axis, first, last) {
+        detectTapGestures { select(lapAt(it.x), true) }
+    }.pointerInput(laps, axis, first, last) {
+        detectHorizontalDragGestures { event, _ -> select(lapAt(event.position.x), false) }
     }
 }

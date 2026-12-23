@@ -27,7 +27,6 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
     val track = Club.entries.first { it.key == club.key }
     var pilotId by remember { mutableStateOf<Long?>(null) }
     val openPilot: (Long) -> Unit = { pilotId = it }
-    var history by remember { mutableStateOf<Load<PersonalRace>>(Load.Loading) }
     var protocol by remember { mutableStateOf<Load<Driver>>(Load.Loading) }
     var race by remember { mutableStateOf<PersonalRace?>(null) }
     var driver by remember { mutableStateOf<Driver?>(null) }
@@ -36,10 +35,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
     var winner by remember { mutableStateOf<String?>(null) }
     val historyScroll = rememberLazyListState()
     val rosterScroll = rememberLazyListState()
-    LaunchedEffect(refresh) {
-        history = Load.Loading
-        history = read { account.history(club) }
-    }
+    val history = cachedList(account.historyPages, club, refresh) { account.history(club) }
     LaunchedEffect(race, retry) {
         val selected = race ?: return@LaunchedEffect
         val loaded = read { account.results(club, selected) }
@@ -83,10 +79,11 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
                         PersonalWinners(winners, selected) { winner = it }
                     }
                     val races = if (selected == null) list else list.filter { it.winnerPersonId == selected }
+                    val colors = PaceColors(races.mapNotNull { displayedLap(it.best) })
                     items(races, key = { it.id }) { row ->
                         Entry(row.name ?: stringResource(R.string.race), row.best, {}, {
                             Caption(listOfNotNull(row.date, row.position?.let { "P$it" }).joinToString(" · "))
-                        }) {
+                        }, colors[row.best]) {
                             rosterScroll.requestScrollToItem(0)
                             protocol = Load.Loading
                             race = row
@@ -106,13 +103,11 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
     var karts by rememberSaveable { mutableStateOf(false) }
     var days by rememberSaveable { mutableIntStateOf(14) }
     var retry by remember { mutableIntStateOf(0) }
-    var records by remember(karts, days) { mutableStateOf<Load<Record>>(Load.Loading) }
-    LaunchedEffect(club, karts, days, refresh, retry) {
-        records = Load.Loading
-        records = read { PublicTiming.ranking(club, karts, days) }
+    val records = cachedList(PublicSnapshots.rankings, RankingKey(club, karts, days), refresh to retry) {
+        PublicTiming.ranking(club, karts, days)
     }
     LaunchedEffect(book, refresh, records) {
-        if (!karts && records !is Load.Loading) {
+        if (!karts && records !is Load.Loading && (records as? Load.Ready)?.stale != true) {
             val seed = if (!karts && days == 14) (records as? Load.Ready)?.items else null
             book.load(refresh = refresh > 0, ranking = seed)
         }
@@ -168,6 +163,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
     val data = feed.board
     val now = timingClock()
     val mine = feed.participant(now)
+    val colors = remember(data) { PaceColors(data?.rows.orEmpty().mapNotNull { it.last }) }
     EngineerBar(club)
     var selected by remember { mutableStateOf<Pair<Board, LiveRow>?>(null) }
     selected?.let { (snapshot, row) ->
@@ -180,7 +176,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
         }
     }
     if (data == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        LoadingRows(6, inset = true)
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
@@ -232,7 +228,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
                 val laps = if (row.hasLapCount) stringResource(R.string.laps, row.laps) else null
                 Caption(listOfNotNull(kart, laps, row.gapLabel()).joinToString(" · "))
                 row.best?.let { Caption(stringResource(R.string.best) + " · " + lapTime(it)) }
-            }) {
+            }, colors[row.last]) {
                 selected = data to row
             }
             if (data.fresh(now)) LapProgress(row, now)

@@ -20,6 +20,17 @@ private class SessionStore(private val app: Application) {
 class BoxAccount(app: Application) : AndroidViewModel(app) {
     private val api = ActivityBox(app)
     private val store = SessionStore(app)
+    private val profiles = Snapshots<BoxClub, BoxProfile>(4)
+    internal val historyPages = Snapshots<BoxClub, List<PersonalRace>>(4, budget = 4000, weight = { it.size })
+    internal val schedules = Snapshots<BoxClub, List<ClubDay>>(4)
+
+    private fun invalidate(target: BoxClub) {
+        profiles.remove(target)
+        historyPages.remove(target)
+        schedules.remove(target)
+        if (club == target) profile = null
+    }
+
     private val sessions = mutableMapOf<BoxClub, BoxSession>()
     private val sessionLocks = api.clubs.associateWith { Mutex() }
     internal var editor by mutableStateOf<BoxEditor?>(null)
@@ -53,7 +64,10 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         if (busy) return
         close()
         club = target
-        if (target in saved) connect(target)
+        if (target in saved) {
+            profile = profiles[target]
+            connect(target)
+        }
     }
 
     fun requestCode(target: BoxClub) {
@@ -132,6 +146,8 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
                         if (persist) store.save(target, active.data) else store.remove(target)
                         active to result
                     }
+                    invalidate(target)
+                    profiles[target] = info
                     sessions[target] = session
                     changeEmail()
                     sessionRevision++
@@ -141,6 +157,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Rejected) {
+                if (qr == null && sent == null) invalidate(target)
                 error = R.string.rejected
             } catch (_: Exception) {
                 error = R.string.box_error
@@ -221,6 +238,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
                     change(fields)
                     fieldsSaved = true
                     draft.saved = fields
+                    profiles[target] = updated
                     profile = updated
                     book.updateOwner(updated)
                 }
@@ -240,7 +258,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     }
 
     internal fun signedIn(track: Club) = saved.firstOrNull { it.key == track.key }
-    internal suspend fun member(target: BoxClub) = read(target, api::profile)
+    internal suspend fun member(target: BoxClub) = profiles.refresh(target) { read(target, api::profile) }
     internal suspend fun rankings(target: BoxClub) = read(target) { api.pilotRecords(it).single() }
     internal suspend fun raceRankings(target: BoxClub, started: Long) = read(target) { api.pilotRecords(it, started) }
     internal suspend fun personalHistory(target: BoxClub) = read(target, api::rawHistory)
@@ -254,6 +272,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         if (busy) return
         store.remove(target)
         sessions.remove(target)
+        invalidate(target)
         saved = saved - target
         sessionRevision++
         close()

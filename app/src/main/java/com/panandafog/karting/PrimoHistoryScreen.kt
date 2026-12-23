@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Composable
 internal fun PrimoProgress(account: PrimoAccount) {
     var retry by remember { mutableIntStateOf(0) }
-    var trends by remember { mutableStateOf<List<PrimoTrend>?>(null) }
+    var trends by remember(account.directory) { mutableStateOf(account.directory?.progressSeries?.get(Unit)) }
     var error by remember { mutableStateOf(false) }
     LaunchedEffect(retry) {
         error = false
@@ -22,25 +22,26 @@ internal fun PrimoProgress(account: PrimoAccount) {
         } catch (e: CancellationException) { throw e } catch (_: Exception) { error = true }
     }
     val series = trends
-    if (error) {
-        PrimoRetry { retry++ }
-    } else if (series == null) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-    } else if (series.isNotEmpty()) {
-        var index by remember(series) { mutableIntStateOf(0) }
-        val selected = series[index]
+    if (series == null) {
+        if (error) PrimoRetry { retry++ } else LoadingRows(chart = true)
+        return
+    }
+    if (error) CachedNotice { retry++ }
+    if (series.isNotEmpty()) {
+        var selection by remember(account.directory) { mutableStateOf<String?>(null) }
+        val selected = series.firstOrNull { it.title == selection } ?: series.first()
         if (series.size > 1) {
             var expanded by remember { mutableStateOf(false) }
             Box {
                 OutlinedButton({ expanded = true }) { Text(selected.title + " ▾") }
                 DropdownMenu(expanded, { expanded = false }) {
-                    series.forEachIndexed { i, item ->
-                        DropdownMenuItem(text = { Text(item.title) }, onClick = { index = i; expanded = false })
+                    series.forEach { item ->
+                        DropdownMenuItem(text = { Text(item.title) }, onClick = { selection = item.title; expanded = false })
                     }
                 }
             }
         } else Caption(selected.title)
-        key(index) { ProgressCard(Club.PRIMO, selected.runs) }
+        key(selected.title) { ProgressCard(Club.PRIMO, selected.runs) }
     }
 }
 
@@ -56,7 +57,9 @@ internal fun PrimoRetry(retry: () -> Unit) {
 internal fun PrimoMyRaces(account: PrimoAccount, close: () -> Unit) {
     var selected by remember { mutableStateOf<PrimoHeat?>(null) }
     var profile by remember { mutableStateOf<JSONObject?>(null) }
-    var races by remember { mutableStateOf(emptyList<PrimoHeat>()) }
+    var races by remember(account.directory) {
+        mutableStateOf(account.directory?.historyPage?.get(Unit)?.races.orEmpty())
+    }
     var next by remember { mutableStateOf<Int?>(1) }
     var attempt by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
@@ -73,12 +76,15 @@ internal fun PrimoMyRaces(account: PrimoAccount, close: () -> Unit) {
                 return@LaunchedEffect
             }
             val page = account.history(data, start)
-            val added = page.races.filterNot { race -> races.any { it.id == race.id } }
-            races = races + added
+            val previous = if (start == 1) emptyList() else races
+            val known = previous.mapTo(mutableSetOf()) { it.id }
+            val added = page.races.filterNot { it.id in known }
+            races = previous + added
             next = page.next.takeIf { added.isNotEmpty() }
         } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
         finally { loading = false }
     }
+    val colors = remember(races) { PaceColors(races.mapNotNull { displayedLap(it.best) }) }
     DetailPage(stringResource(R.string.mine), close) {
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(races, key = { it.id }) { race ->
@@ -87,11 +93,14 @@ internal fun PrimoMyRaces(account: PrimoAccount, close: () -> Unit) {
                 }, {
                     val kart = race.kart?.let { stringResource(R.string.kart, it) }
                     Caption(listOfNotNull(race.date, race.track, kart).joinToString(" · "))
-                }) { selected = race }
+                }, colors[race.best]) { selected = race }
             }
             item {
                 when {
-                    loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    loading && races.isEmpty() -> LoadingRows()
+                    loading && next == 1 -> Unit
+                    loading -> LoadingRows(1)
+                    failed && next == 1 && races.isNotEmpty() -> CachedNotice { attempt++ }
                     failed -> PrimoRetry { attempt++ }
                     races.isEmpty() -> Text(stringResource(R.string.empty))
                     next != null -> TextButton({ attempt++ }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.older)) }

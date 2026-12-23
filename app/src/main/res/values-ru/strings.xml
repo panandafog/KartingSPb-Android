@@ -63,7 +63,7 @@
     <string name="positions">Позиции</string>
     <string name="lap_times">Время круга</string>
     <string name="all">Все</string>
-    <string name="chart_hint">Коснитесь графика, чтобы посмотреть данные круга</string>
+    <string name="chart_hint">Коснитесь графика или проведите по нему, чтобы сравнить круги</string>
     <string name="no_profile">Не удалось подтвердить профиль в публичном архиве</string>
     <string name="email">Электронная почта</string>
     <string name="request_code">Получить код</string>
@@ -271,4 +271,6 @@
     <string name="race_direct">Activity Box с резервным табло</string>
     <string name="race_public">Только публичное табло</string>
     <string name="race_source_help">Для клубов с Activity Box. На публичном табло сложнее определить ваше участие. При смене источника поиск вашего заезда начнётся заново.</string>
+    <string name="loading">Загрузка</string>
+    <string name="cached_results">Не удалось обновить. Показаны сохранённые результаты.</string>
 </resources>

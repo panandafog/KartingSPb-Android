@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -25,7 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 
 private val colors = darkColorScheme(
     background = Color(0xFF101113), surface = Color(0xFF1E2024),
@@ -168,6 +169,9 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
         model.open(it)
     }
     val inArchive = tab == MainTab.CLUB && archive
+    if (tab == MainTab.CLUB) {
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refreshIfNeeded() }
+    }
     val back: () -> Unit = {
         when {
             race != null -> model.back()
@@ -298,21 +302,19 @@ internal fun <T> Results(
 ) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when (data) {
-            Load.Loading -> {
-                var show by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) { delay(180); show = true }
-                if (show) CircularProgressIndicator()
-            }
+            Load.Loading -> LoadingRows(7, inset = true)
             Load.Error -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.failed), Modifier.padding(16.dp))
                 Button(onClick = retry) { Text(stringResource(R.string.retry)) }
             }
-            is Load.Ready -> if (data.items.isEmpty()) {
+            is Load.Ready -> if (data.items.isEmpty() && !data.stale) {
                 Text(stringResource(R.string.empty))
             } else {
                 LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    content(data.items)
+                    if (data.stale) item { CachedNotice(retry) }
+                    if (data.items.isEmpty()) item { Caption(stringResource(R.string.empty)) }
+                    else content(data.items)
                 }
             }
         }
@@ -321,7 +323,7 @@ internal fun <T> Results(
 
 @Composable
 internal fun Entry(title: String, value: String?, leading: @Composable () -> Unit,
-                  detail: @Composable () -> Unit, open: (() -> Unit)?) {
+                  detail: @Composable () -> Unit, tint: Color = Color.Unspecified, open: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(16.dp))
         .then(if (open == null) Modifier else Modifier.clickable(onClick = open))
         .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -330,7 +332,8 @@ internal fun Entry(title: String, value: String?, leading: @Composable () -> Uni
             Text(title, fontWeight = FontWeight.SemiBold)
             detail()
         }
-        if (value != null) Text(value, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+        if (value != null) Text(value, Modifier.padding(start = 8.dp), color = tint,
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
         if (open != null) Text("›", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleLarge, color = colors.primary)
     }
 }
@@ -343,6 +346,9 @@ internal fun Caption(value: String) {
 @Composable
 internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: PrimoLinks? = null) {
     primo?.Resolve(driver)
+    val paceColors = remember(driver.laps) {
+        PaceColors(driver.laps.filter { it.pace && it.milliseconds > 0 }.map { it.milliseconds })
+    }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -362,7 +368,7 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: 
             }
         }
         primo?.open(driver)?.let { show ->
-            item { Entry(stringResource(R.string.pilot_profile), null, { primo.Avatar(driver) }, { Caption(driver.name) }, show) }
+            item { Entry(stringResource(R.string.pilot_profile), null, { primo.Avatar(driver) }, { Caption(driver.name) }, open = show) }
         }
         if (driver.publicId != null && profile != null) item {
             Entry(stringResource(R.string.pilot_profile), null, {}, { Caption(driver.name) }) {
@@ -377,8 +383,7 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: 
         items(driver.laps) { lap ->
             val color = when {
                 !lap.pace -> colors.onSurfaceVariant
-                lap.time == driver.best -> Color(0xFF7EDCAA)
-                else -> Color.White
+                else -> paceColors[lap.milliseconds]
             }
             LapRow(lap.number.toString(), lap.position ?: "–", lap.time + if (lap.pace) "" else "*",
                 lap.average ?: "–", color)
@@ -414,7 +419,9 @@ internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? =
         }
         if (expanded) LapChart(drivers)
     }
+    val bestColors = PaceColors(drivers.mapNotNull { displayedLap(it.best) })
     val comparison = drivers.filter { it.pace != null }.sortedBy { it.pace?.order }
+    val medianColors = PaceColors(comparison.mapNotNull { it.pace?.median })
     if (comparison.size > 1) item {
         var expanded by rememberSaveable { mutableStateOf(false) }
         TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
@@ -429,7 +436,7 @@ internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? =
                 Entry(label, lapTime(pace.median), { avatar(driver) }, {
                     val gap = if (pace.gap > 0) "+" + lapTime(pace.gap) else null
                     Caption(listOfNotNull(gap, stringResource(R.string.laps, pace.count)).joinToString(" · "))
-                }) { open(driver) }
+                }, medianColors[pace.median]) { open(driver) }
             }
         }
     }
@@ -449,6 +456,6 @@ internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? =
             if (primo != null && openProfile != null && driver.laps.isNotEmpty()) {
                 TextButton(openProfile) { Text(stringResource(R.string.pilot_profile)) }
             }
-        }, if (driver.laps.isEmpty()) openProfile else ({ open(driver) }))
+        }, bestColors[driver.best], if (driver.laps.isEmpty()) openProfile else ({ open(driver) }))
     }
 }

@@ -38,13 +38,14 @@ private fun ArchiveProfile(openPilot: (Long) -> Unit, find: () -> Unit) {
         Caption(stringResource(R.string.choose_driver))
     } else {
         var attempt by remember { mutableIntStateOf(0) }
-        val state by produceState<Load<PilotProfile>>(Load.Loading, book, id, attempt) {
-            value = read { listOf(PublicTiming.profile(book.club, id)) }
+        val state = cachedList(PublicSnapshots.profiles, book.club to id, attempt) {
+            listOf(PublicTiming.profile(book.club, id))
         }
         when (val result = state) {
-            Load.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            Load.Loading -> LoadingRows(chart = true)
             Load.Error -> TextButton({ attempt++ }) { Text(stringResource(R.string.retry_progress)) }
             is Load.Ready -> {
+                if (result.stale) CachedNotice { attempt++ }
                 val pilot = result.items.single()
                 Text(pilot.name, style = MaterialTheme.typography.headlineSmall)
                 ProgressCard(book.club, remember(pilot) { pilot.heats.map(::ProgressRun) }, pilot.races)

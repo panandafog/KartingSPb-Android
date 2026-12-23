@@ -202,29 +202,33 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
 
     fun replacePortrait(person: String, image: Bitmap) {
         missingPhotos.remove(person)
-        photos.put(person, image)
+        photos[person] = image
         portraitRevision++
     }
 
     private val missingPhotos = LruCache<String, Long>(128)
-    private val photos = object : LruCache<String, Bitmap>(4 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
-    }
+    private val photos = Snapshots<String, Bitmap>(64, lifetime = 300_000,
+        budget = 4 * 1024 * 1024, weight = { it.allocationByteCount })
+
+    fun cachedPortrait(person: String): Bitmap? = photos[person]
 
     suspend fun portrait(person: String): Bitmap? {
         val session = target ?: return null
-        photos.get(person)?.let { return it }
+        photos[person]?.let { return it }
         if ((missingPhotos.get(person) ?: 0L) > android.os.SystemClock.elapsedRealtime()) return null
         val result = try {
             val bytes = account.portrait(session, person)
             val photo = withContext(Dispatchers.Default) {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                if (bounds.outWidth in 1..2048 && bounds.outHeight in 1..2048)
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
+                if (bounds.outWidth !in 1..2048 || bounds.outHeight !in 1..2048) return@withContext null
+                bounds.inJustDecodeBounds = false
+                bounds.inSampleSize = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / bounds.inSampleSize > 768) bounds.inSampleSize *= 2
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             }
-            photos.get(person)?.let { return it }
-            if (photo != null) photos.put(person, photo)
+            photos[person]?.let { return it }
+            if (photo != null) photos[person] = photo
             photo
         } catch (e: CancellationException) {
             throw e

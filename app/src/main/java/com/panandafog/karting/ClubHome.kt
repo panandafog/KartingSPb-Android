@@ -98,13 +98,13 @@ internal fun ClubHome(model: RacesModel, account: BoxAccount, refresh: Int, scro
                       links: PrimoLinks?, mine: () -> Unit, archive: () -> Unit, open: (Race) -> Unit) {
     val club = model.club
     val target = account.signedIn(club)
-    val days by produceState<List<ClubDay>>(emptyList(), target, refresh) {
-        if (target == null) value = emptyList()
-        else value = (read { account.hours(target) } as? Load.Ready)?.items.orEmpty()
-    }
+    var retry by remember(target) { mutableIntStateOf(0) }
+    val schedule = target?.let { cachedList(account.schedules, it, refresh to retry) { account.hours(it) } }
+    val days = (schedule as? Load.Ready)?.items.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { ClubCard(club, days) }
+        if ((schedule as? Load.Ready)?.stale == true) item { CachedNotice { retry++ } }
         item {
             FilledTonalButton(mine, Modifier.fillMaxWidth(), colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
@@ -119,12 +119,13 @@ internal fun ClubHome(model: RacesModel, account: BoxAccount, refresh: Int, scro
             }
         }
         when (val history = model.history) {
-            Load.Loading -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            Load.Loading -> item { LoadingRows() }
             Load.Error -> item {
                 Caption(stringResource(R.string.failed))
                 TextButton(model::reload) { Text(stringResource(R.string.retry)) }
             }
             is Load.Ready -> {
+                if (history.stale) item { CachedNotice(model::reload) }
                 if (history.items.isEmpty()) item { Caption(stringResource(R.string.empty)) }
                 items(history.items.take(5), key = { it.id }) { row -> RaceEntry(row, links, true, open) }
             }

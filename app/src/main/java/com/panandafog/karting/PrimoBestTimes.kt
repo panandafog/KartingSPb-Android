@@ -22,7 +22,17 @@ import org.json.JSONObject
 private val filters = mapOf("track" to R.string.primo_track, "kart" to R.string.primo_category,
     "gender" to R.string.primo_gender, "period" to R.string.primo_period)
 
-private data class BestTime(val rank: Int, val name: String, val time: String, val kart: String?, val member: String?)
+internal data class BestTime(val rank: Int, val name: String, val time: String, val kart: String?, val member: String?)
+
+internal class BestPage(data: JSONObject) {
+    val rows = data.getJSONArray("rows").objects().map {
+        BestTime(it.getInt("rank"), it.getString("name"), it.getString("time"),
+            it.value("kart"), it.value("linkedMemberID"))
+    }.distinctBy { it.rank }
+    val next = data.positive("nextStart")
+    val total = data.getInt("total")
+    val missing = !data.optBoolean("memberFound", true)
+}
 
 @Composable
 internal fun PrimoBestTimes(account: PrimoAccount, config: JSONObject, refresh: Int, covered: Boolean) {
@@ -34,12 +44,19 @@ internal fun PrimoBestTimes(account: PrimoAccount, config: JSONObject, refresh: 
     val focus = LocalFocusManager.current
     val submit = { search = name.trim(); focus.clearFocus() }
     // A changed filter cancels the previous page load and starts from the top.
-    key(selection, search, refresh, owner) {
-        var rows by remember { mutableStateOf(emptyList<BestTime>()) }
-        var total by remember { mutableStateOf<Int?>(null) }
-        var missing by remember { mutableStateOf(false) }
-        var next by remember { mutableStateOf<Int?>(1) }
-        var failed by remember { mutableStateOf(false) }
+    val directory = account.directory ?: return
+    key(selection, search, owner, directory) {
+        val query = selection + ("search" to search)
+        var attempt by remember { mutableIntStateOf(0) }
+        val first = cachedList(directory.bestTimes, query, refresh to attempt) {
+            listOf(BestPage(account.page(JSONObject(query), 1)))
+        }
+        val page = (first as? Load.Ready)?.items?.singleOrNull()
+        val total = page?.total
+        val missing = page?.missing == true
+        var rows by remember(page) { mutableStateOf(page?.rows.orEmpty()) }
+        var next by remember(page) { mutableStateOf(page?.next?.takeIf { it > 1 && rows.isNotEmpty() }) }
+        var failed by remember(page) { mutableStateOf(false) }
         LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
@@ -58,6 +75,11 @@ internal fun PrimoBestTimes(account: PrimoAccount, config: JSONObject, refresh: 
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { submit() }))
             }
+            when (first) {
+                Load.Loading -> item { LoadingRows() }
+                Load.Error -> item { PrimoRetry { attempt++ } }
+                is Load.Ready -> if (first.stale) item { CachedNotice { attempt++ } }
+            }
             total?.let { item { Caption(stringResource(R.string.primo_total, it)) } }
             if (missing) item { Text(stringResource(R.string.primo_missing)) }
             items(rows, key = { it.rank }) { row ->
@@ -65,26 +87,21 @@ internal fun PrimoBestTimes(account: PrimoAccount, config: JSONObject, refresh: 
                     Text(row.rank.toString(), Modifier.widthIn(min = 40.dp).padding(end = 8.dp),
                         color = MaterialTheme.colorScheme.primary)
                     PrimoAvatar(account.directory, row.member, row.name)
-                }, { row.kart?.let { Caption(it) } }, if (row.member != null) ({ profile = row }) else null)
+                }, { row.kart?.let { Caption(it) } }, open = if (row.member != null) ({ profile = row }) else null)
             }
             val start = next
             if (failed) item {
                 Text(stringResource(R.string.primo_error))
                 TextButton({ failed = false }) { Text(stringResource(R.string.retry)) }
             } else if (start != null && !covered) item(key = "page-$start") {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                LaunchedEffect(start) {
+                LoadingRows(1)
+                LaunchedEffect(page, start) {
                     try {
-                        val page = account.page(JSONObject(selection).put("search", search), start)
-                        val result = page.getJSONArray("rows").objects().map {
-                            BestTime(it.getInt("rank"), it.getString("name"), it.getString("time"),
-                                it.value("kart"), it.value("linkedMemberID"))
-                        }
-                        val updated = (rows + result).distinctBy { it.rank }
-                        next = page.positive("nextStart")?.takeIf { it > start && updated.size > rows.size }
-                        rows = updated
-                        total = page.getInt("total")
-                        if (start == 1) missing = !page.optBoolean("memberFound", true)
+                        val more = BestPage(account.page(JSONObject(query), start))
+                        val known = rows.mapTo(mutableSetOf()) { it.rank }
+                        val added = more.rows.filterNot { it.rank in known }
+                        next = more.next?.takeIf { it > start && added.isNotEmpty() }
+                        rows = rows + added
                     } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
                 }
             } else if (total == 0 && !missing) item { Caption(stringResource(R.string.empty)) }
