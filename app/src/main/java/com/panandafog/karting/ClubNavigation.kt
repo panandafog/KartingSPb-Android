@@ -166,7 +166,7 @@ private fun DockItem(item: MainTab, selected: Boolean, shape: RoundedCornerShape
     val focused by interactions.collectIsFocusedAsState()
     val hovered by interactions.collectIsHoveredAsState()
     val scale = animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
+        targetValue = if (pressed) 0.90f else 1f,
         animationSpec = tween(if (pressed) 75 else 150),
         label = "Tab press"
     )
