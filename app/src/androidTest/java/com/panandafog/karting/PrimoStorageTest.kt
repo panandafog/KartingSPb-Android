@@ -23,6 +23,15 @@ class PrimoStorageTest {
         check(Club.PRIMO.progress(trend.runs, "month", null).points.single().ms == 30012)
     }
 
+    @Test fun publishedProfileOnDevice() {
+        val page = JSONObject("""{"rows":[{"name":"Blue","rank":1,"time":"28.111","linkedMemberID":"12"}],"total":1,"memberFound":true}""")
+        check(PrimoRecognition.published(page, "Blue") == "12")
+        val driver = Driver("2", "Blue", "4", "30.001", null, null, null, emptyList())
+        val profile = JSONObject("""{"nickname":"Blue","lastBestLap":30001,"lastRank":"2","lastLaps":[]}""")
+        check(PrimoRecognition.confirms(driver, profile))
+        check(!PrimoRecognition.confirms(driver.copy(best = "30.002"), profile))
+    }
+
     @Test fun encryptedAccountRoundTripAndClubIsolation() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
         fun file(scope: String) = EncryptedSessionFile(app, "primo-fixture", "karting.fixture", scope)

@@ -7,7 +7,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
-data class Race(val id: Long, val name: String, val date: String, val time: String, val count: Int?, val configuration: String? = null)
+data class Race(val id: Long, val name: String, val date: String, val time: String, val count: Int?, val configuration: String? = null,
+                val primo: JSONObject? = null)
 data class Driver(
     val position: String, val name: String, val kart: String?, val best: String?,
     val count: Int?, val gap: String?, val average: String?, val laps: List<Lap>, val publicId: Long? = null,
@@ -39,7 +40,7 @@ object Archive {
     suspend fun races(club: Club, before: Long? = null): Page = withContext(Dispatchers.IO) {
         val page = JSONObject(load(club, club.requests.archive(0, before), 0, before))
         val rows = page.getJSONArray("races").rows().map {
-            Race(it.getLong("id"), it.getString("name"), it.getString("date"), it.getString("time"), it.count(), it.text("configuration"))
+            Race(it.getLong("id"), it.getString("name"), it.getString("date"), it.getString("time"), it.count(), it.text("configuration"), it.optJSONObject("primo"))
         }
         Page(rows, page.optLong("next", 0).takeIf { it > 0 })
     }

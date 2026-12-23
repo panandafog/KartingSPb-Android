@@ -64,6 +64,7 @@ internal fun PrimoBestTimes(account: PrimoAccount, config: JSONObject, refresh: 
                 Entry(row.name, row.time, {
                     Text(row.rank.toString(), Modifier.widthIn(min = 40.dp).padding(end = 8.dp),
                         color = MaterialTheme.colorScheme.primary)
+                    PrimoAvatar(account.directory, row.member, row.name)
                 }, { row.kart?.let { Caption(it) } }, if (row.member != null) ({ profile = row }) else null)
             }
             val start = next

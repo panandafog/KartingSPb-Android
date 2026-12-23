@@ -89,6 +89,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
                     pilot.name + " · " + stringResource(R.string.you) else pilot.name
                 Entry(title, pilot.best ?: web?.best, {
                     Text(pilot.rank ?: "–", Modifier.widthIn(min = 32.dp), color = MaterialTheme.colorScheme.primary)
+                    PrimoAvatar(account.directory, web?.link, pilot.name)
                 }, {
                     val kart = web?.kart?.let { stringResource(R.string.kart, it) }
                     val laps = loaded?.let { stringResource(R.string.laps, it.laps.size) }
@@ -102,7 +103,10 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
                 item { Text("Apex Timing", style = MaterialTheme.typography.titleMedium) }
                 items(rows) { row ->
                     val label = if (row.mine) row.name + " · " + stringResource(R.string.you) else row.name
-                    Entry(label, row.best, { Text(row.rank.orEmpty(), Modifier.widthIn(min = 32.dp)) },
+                    Entry(label, row.best, {
+                        Text(row.rank.orEmpty(), Modifier.widthIn(min = 32.dp))
+                        PrimoAvatar(account.directory, row.link, row.name)
+                    },
                         { row.kart?.let { Caption(stringResource(R.string.kart, it)) } },
                         if (row.link != null) ({ linked = row }) else null)
                 }

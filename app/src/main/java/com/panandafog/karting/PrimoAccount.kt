@@ -21,6 +21,8 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
     private val lock = Mutex()
     var ranking by mutableStateOf<JSONObject?>(null)
         private set
+    var directory by mutableStateOf<PrimoDirectory?>(null)
+        private set
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<Int?>(null)
@@ -35,6 +37,9 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
             error = R.string.primo_denied
             throw e
         } finally {
+            if (ranking?.value("memberID") != session.ranking?.value("memberID")) {
+                directory = session.ranking?.value("memberID")?.let { PrimoDirectory(this@PrimoAccount, it) }
+            }
             ranking = session.ranking
             saved = file.exists()
         }

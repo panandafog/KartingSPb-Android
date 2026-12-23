@@ -4,6 +4,7 @@ import KartingCore
 struct PrimoPersonalInput: Decodable {
     enum Action: String, Decodable {
         case routes, history, standings, roster, requests, laps, progress
+        case shortlist, members, lookup, confirm
     }
 
     let action: Action
@@ -15,6 +16,13 @@ struct PrimoPersonalInput: Decodable {
     let driver: PrimoPersonalLapDriver?
     let profile: PrimoMemberProfile?
     let responseText: String?
+    let heats: [PrimoArchiveIdentity]?
+    let points: [PrimoProgressSeries.Point]?
+    let standings: [PrimoPersonalStanding]?
+    let page: PrimoCabinet.Page?
+    let row: PrimoArchiveIdentity.Row?
+    let times: [Int]?
+    let nickname: String?
 
     private struct Routes: Encodable {
         let history = PrimoCabinet.profileEndpoint
@@ -30,6 +38,18 @@ struct PrimoPersonalInput: Decodable {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
         switch action {
+        case .shortlist:
+            guard let heats, let nickname, let points else { throw ArchiveError.format }
+            return try encoder.encode(PrimoArchiveIdentity.candidates(heats: heats, nickname: nickname, progress: points))
+        case .members:
+            guard let heat = heats?.first, let standings, let memberID else { throw ArchiveError.format }
+            return try encoder.encode(heat.members(owner: memberID, standings: standings))
+        case .lookup:
+            guard let page, let nickname else { throw ArchiveError.format }
+            return try encoder.encode(["member": page.uniqueMember(named: nickname)])
+        case .confirm:
+            guard let row, let profile else { throw ArchiveError.format }
+            return try encoder.encode(["confirmed": row.confirmed(by: profile, laps: times ?? [])])
         case .routes:
             return try encoder.encode(Routes(fields: PrimoCabinet.mobileLoginFields(login: login ?? "")))
         case .history:

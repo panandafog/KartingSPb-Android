@@ -22,7 +22,7 @@ internal class PrimoHistory(response: JSONObject, start: Int) {
     val next = page.positive("nextStart")?.takeIf { it > start && races.isNotEmpty() }
 }
 
-internal class PrimoStanding(row: JSONObject) {
+internal class PrimoStanding(val row: JSONObject) {
     val name = row.getString("name")
     val rank = row.value("rank")
     val kart = row.value("kart")
@@ -40,7 +40,7 @@ internal class PrimoParticipant(val data: JSONObject) {
     val available = data.value("resultID") != null || member != null
 }
 
-internal class PrimoTrend(row: JSONObject) {
+internal class PrimoTrend(val row: JSONObject) {
     val track = row.value("trackName") ?: row.getString("trackID")
     val kart = row.value("kartName") ?: row.getString("kartID")
     val runs = row.getJSONArray("points").objects().map {

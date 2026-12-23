@@ -1,0 +1,86 @@
+package com.panandafog.karting
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import androidx.core.graphics.scale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+internal suspend fun <T> optionalPrimo(load: suspend () -> T): T? = try {
+    load()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
+
+/** One instance per signed-in account. Only small thumbnails and recent lookups stay in RAM. */
+internal class PrimoDirectory(private val account: PrimoAccount, val owner: String) {
+    private val photos = Recent<Bitmap?>(32)
+    private val profiles = Recent<JSONObject>(32)
+    private val names = Recent<String?>(48)
+    private val charts = Recent<List<PrimoTrend>>(1)
+    private val classifications = Recent<List<PrimoStanding>>(20)
+    private val searchLock = Mutex()
+    private val photoLock = Mutex()
+
+    suspend fun matches(races: List<Race>): Map<Long, Map<String, String>> {
+        val nickname = account.ranking?.value("nickname") ?: return emptyMap()
+        val progress = charts.load(owner, 60_000) { account.progress() }
+        val candidates = withContext(Dispatchers.Default) { PrimoRecognition.candidates(races, nickname, progress) }
+        val verified = mutableMapOf<Long, Map<String, String>>()
+        for (race in races) {
+            val session = candidates[race.id] ?: continue
+            val rows = optionalPrimo { classifications.load(session) { account.standings(session) } } ?: continue
+            val links = PrimoRecognition.members(race, owner, rows)
+            if (owner in links.values) verified[race.id] = links
+        }
+        return verified
+    }
+
+    private suspend fun profile(member: String) = profiles.load(member) {
+        account.profile(member.takeUnless { it == owner })
+    }
+
+    suspend fun resolve(driver: Driver): String? = searchLock.withLock {
+        val config = account.ranking ?: return null
+        val member = names.load(driver.name) {
+            val page = account.page(PrimoRecognition.search(config, driver.name), 1)
+            PrimoRecognition.published(page, driver.name)
+        } ?: return null
+        val profile = profile(member)
+        member.takeIf { PrimoRecognition.confirms(driver, profile) }
+    }
+
+    suspend fun thumbnail(member: String): Bitmap? = photoLock.withLock {
+        photos.load(member) {
+            val url = profile(member).value("portrait")
+                ?: (if (owner == member) account.card().value("portrait") else null)
+                ?: return@load null
+            val photo = account.portrait(url) ?: return@load null
+            withContext(Dispatchers.Default) {
+                val scale = 128f / maxOf(photo.width, photo.height)
+                if (scale >= 1f) photo else photo.scale(
+                    (photo.width * scale).toInt().coerceAtLeast(1), (photo.height * scale).toInt().coerceAtLeast(1), true)
+            }
+        }
+    }
+
+    // Accessed on the UI dispatcher. Check the owner again after every suspended read.
+    private inner class Recent<T>(private val limit: Int) {
+        private val data = linkedMapOf<String, Pair<Long, T>>()
+        suspend fun load(key: String, ttl: Long = 180_000, fetch: suspend () -> T): T {
+            check(account.directory === this@PrimoDirectory)
+            data[key]?.let { if (SystemClock.elapsedRealtime() - it.first < ttl) return it.second }
+            val value = fetch()
+            check(account.directory === this@PrimoDirectory)
+            data[key] = SystemClock.elapsedRealtime() to value
+            if (data.size > limit) data.remove(data.keys.first())
+            return value
+        }
+    }
+}

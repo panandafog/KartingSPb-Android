@@ -127,6 +127,7 @@ private fun ArchiveScreen(model: RacesModel, primo: PrimoAccount, tab: Int, sele
     var refresh by remember { mutableIntStateOf(0) }
     val race = model.race
     val driver = model.driver
+    val links = if (model.club == Club.PRIMO && tab == 0) primoArchiveLinks(model, primo, account) else null
     val historyScroll = rememberLazyListState()
     val resultScroll = rememberLazyListState()
     BackHandler(enabled = race != null) { model.back() }
@@ -175,19 +176,21 @@ private fun ArchiveScreen(model: RacesModel, primo: PrimoAccount, tab: Int, sele
                 tab == 1 -> if (!covered) LivePanel(model.club, openPilot)
                 tab == 2 && model.club == Club.PRIMO -> PrimoRankings(refresh, primo, account, covered)
                 tab == 2 -> RankingPanel(model.club, refresh, openPilot)
-                driver != null -> LapTable(driver, openPilot)
+                driver != null -> LapTable(driver, openPilot, links)
                 race != null -> Results(model.results, resultScroll, model::reload) { drivers ->
                     if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() }) {
                         item { Caption(stringResource(R.string.no_replay)) }
                     }
-                    driverRows(drivers, profile = openPilot, open = model::laps)
+                    driverRows(drivers, profile = openPilot, primo = links, open = model::laps)
                 }
                 else -> Results(model.history, historyScroll, model::reload) { races ->
                     item { Text(stringResource(R.string.races), style = MaterialTheme.typography.headlineMedium) }
                     races.groupBy { it.date }.forEach { (day, rows) ->
                         item { Text(day, Modifier.padding(top = 12.dp, bottom = 4.dp), color = colors.primary) }
                         items(rows, key = { it.id }) { row ->
-                            Entry(row.name, row.time, {}, {
+                            val title = if (links?.races?.containsKey(row.id) == true)
+                                row.name + " · " + stringResource(R.string.you) else row.name
+                            Entry(title, row.time, {}, {
                                 row.configuration?.let { Caption(it) }
                                 row.count?.let { Caption(stringResource(R.string.drivers, it)) }
                             }) {
@@ -294,7 +297,8 @@ internal fun Caption(value: String) {
 }
 
 @Composable
-internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null) {
+internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: PrimoLinks? = null) {
+    primo?.Resolve(driver)
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -312,6 +316,9 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null) {
                 }
                 Caption(stringResource(R.string.stability_hint))
             }
+        }
+        primo?.open(driver)?.let { show ->
+            item { Entry(stringResource(R.string.pilot_profile), null, { primo.Avatar(driver) }, { Caption(driver.name) }, show) }
         }
         if (driver.publicId != null && profile != null) item {
             Entry(stringResource(R.string.pilot_profile), null, {}, { Caption(driver.name) }) {
@@ -352,7 +359,10 @@ private fun LapRow(number: String, position: String, time: String, average: Stri
 }
 
 internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? = null,
-                                      profile: ((Long) -> Unit)? = null, open: (Driver) -> Unit) {
+                                      profile: ((Long) -> Unit)? = null, primo: PrimoLinks? = null, open: (Driver) -> Unit) {
+    val avatar: @Composable (Driver) -> Unit = { driver ->
+        if (primo != null) primo.Avatar(driver) else PublicAvatar(driver.publicId, driver.name, driver.person)
+    }
     if (drivers.any { it.laps.size > 1 }) item {
         var expanded by rememberSaveable { mutableStateOf(false) }
         TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
@@ -370,9 +380,9 @@ internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? =
             Caption(stringResource(R.string.comparison_hint))
             comparison.forEach { driver ->
                 val pace = checkNotNull(driver.pace)
-                val label = if (driver === personal) driver.name + " · " + stringResource(R.string.you) else driver.name
+                val label = if (driver === personal || primo?.mine(driver) == true) driver.name + " · " + stringResource(R.string.you) else driver.name
                 Spacer(Modifier.height(6.dp))
-                Entry(label, lapTime(pace.median), { PublicAvatar(driver.publicId, driver.name, driver.person) }, {
+                Entry(label, lapTime(pace.median), { avatar(driver) }, {
                     val gap = if (pace.gap > 0) "+" + lapTime(pace.gap) else null
                     Caption(listOfNotNull(gap, stringResource(R.string.laps, pace.count)).joinToString(" · "))
                 }) { open(driver) }
@@ -380,18 +390,21 @@ internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? =
         }
     }
     items(drivers) { driver ->
-        val title = if (driver === personal) driver.name + " · " + stringResource(R.string.you) else driver.name
+        val title = if (driver === personal || primo?.mine(driver) == true) driver.name + " · " + stringResource(R.string.you) else driver.name
         val openProfile = if (profile != null && driver.publicId != null) {
             { profile(driver.publicId) }
-        } else null
+        } else primo?.open(driver)
         Entry(title, driver.best, {
             Text(driver.position, color = colors.primary, fontWeight = FontWeight.Bold,
                 modifier = Modifier.widthIn(min = 32.dp))
-            PublicAvatar(driver.publicId, driver.name, driver.person)
+            avatar(driver)
         }, {
             val kart = driver.kart?.let { stringResource(R.string.kart, it) }
             val count = driver.count?.let { stringResource(R.string.laps, it) }
             Caption(listOfNotNull(kart, count, driver.gap).joinToString("  ·  "))
+            if (primo != null && openProfile != null && driver.laps.isNotEmpty()) {
+                TextButton(openProfile) { Text(stringResource(R.string.pilot_profile)) }
+            }
         }, if (driver.laps.isEmpty()) openProfile else ({ open(driver) }))
     }
 }

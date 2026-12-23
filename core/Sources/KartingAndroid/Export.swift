@@ -6,6 +6,7 @@ private struct Race: Encodable {
     let name, date, time: String
     let count: Int?
     let configuration: String?
+    var primo: PrimoArchiveIdentity?
 }
 
 struct Driver: Encodable {
@@ -76,7 +77,14 @@ private func parse(_ html: String, track: RaceTrack, id: Int, cursor: Int?, kart
     if id == 0 {
         let page: ArchivePage
         if track == .primo {
-            page = try PrimoArchiveParser.history(html, before: cursor)
+            let sessions = try PrimoArchiveParser.sessions(html, before: cursor)
+            page = PrimoArchiveParser.history(sessions: sessions, before: cursor)
+            let races = sessions.map { session in
+                let heat = session.heat
+                return Race(id: heat.id, name: heat.name, date: heat.date, time: heat.time,
+                            count: heat.driverCount, configuration: heat.configuration, primo: PrimoArchiveIdentity(session))
+            }
+            return try JSONEncoder().encode(History(races: races, next: page.nextCursor))
         } else if kartChrono {
             page = try ArchivePage(days: KartChronoParser.parseHistory(html))
         } else {
@@ -158,7 +166,9 @@ private func decode(_ html: String, kind: Input, track: RaceTrack, id: Int, curs
         return try JSONDecoder().decode(PrimoInput.self, from: Data(html.utf8)).response()
     case .primoCabinet:
         guard track == .primo else { throw ArchiveError.format }
-        return try JSONDecoder().decode(PrimoCabinetInput.self, from: Data(html.utf8)).response()
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        return try decoder.decode(PrimoCabinetInput.self, from: Data(html.utf8)).response()
     case .apexPolling:
         guard track == .primo, id > 0 else { throw ArchiveError.format }
         return try LiveStreams.shared.poll(html, stream: id)
