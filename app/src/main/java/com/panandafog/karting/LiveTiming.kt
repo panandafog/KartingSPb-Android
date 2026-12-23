@@ -81,14 +81,14 @@ internal class TimingStream(private val track: String, private val direct: Boole
 }
 
 // An empty Activity Box frame is a valid waiting state. Don't replace it with an older heat.
-internal fun liveBoards(account: BoxAccount, club: Club): Flow<Board> {
+private fun LiveHub.liveBoards(club: Club): Flow<Board> {
     if (!club.requests.directLive) return PublicTiming.boards(club)
-    return flow { emitAll(account.liveEndpoint(club).boards()) }
+    return flow { emitAll(liveEndpoint(club).boards()) }
         .withFirstFrameTimeout(club.requests.timeoutMillis)
         .catch { failure ->
             currentCoroutineContext().ensureActive()
             if (!club.requests.publicFallback) throw failure
-            account.invalidateLive(club)
+            invalidateLive(club)
             emit(Board("", emptyList(), null))
             emitAll(PublicTiming.boards(club))
         }
@@ -107,4 +107,50 @@ internal fun Flow<Board>.withFirstFrameTimeout(timeoutMillis: Long): Flow<Board>
         close()
     }
     awaitClose { timeout.cancel(); collector.cancel() }
+}
+
+// No Activity or account references. One upstream per club, including during
+// the handoff from the visible screen to the service and back.
+internal object LiveHub {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var api: ActivityBox
+    private val revisions = Club.entries.associateWith { MutableStateFlow(0) }
+    private val streams = mutableMapOf<Club, SharedFlow<Board>>()
+
+    fun init(context: android.content.Context) {
+        if (!::api.isInitialized) api = ActivityBox(context.applicationContext)
+    }
+
+    fun retry(club: Club) { revisions.getValue(club).value++ }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun boards(club: Club) = streams.getOrPut(club) {
+        revisions.getValue(club).flatMapLatest {
+            flow {
+                while (currentCoroutineContext().isActive) {
+                    try {
+                        emitAll(liveBoards(club).withFirstFrameTimeout(15_000))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emit(Board("", emptyList(), null, disconnected = true))
+                    }
+                    delay(5000)
+                }
+            }
+        }.shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+    }
+
+    // Timing works with a guest session. Cache only the public socket settings.
+    private val endpoints = mutableMapOf<Club, LiveEndpoint>()
+
+    internal suspend fun liveEndpoint(club: Club): LiveEndpoint {
+        endpoints[club]?.let { return it }
+        val target = api.clubs.first { it.key == club.key }
+        val endpoint = withContext(Dispatchers.IO) { api.liveEndpoint(api.start(target)) }
+        endpoints[club] = endpoint
+        return endpoint
+    }
+
+    internal fun invalidateLive(club: Club) { endpoints.remove(club) }
 }

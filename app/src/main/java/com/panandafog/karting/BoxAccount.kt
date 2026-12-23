@@ -186,19 +186,6 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // Timing works with a guest session. Cache only the public socket settings.
-    private val endpoints = mutableMapOf<Club, LiveEndpoint>()
-
-    internal suspend fun liveEndpoint(club: Club): LiveEndpoint {
-        endpoints[club]?.let { return it }
-        val target = clubs.first { it.key == club.key }
-        val endpoint = withContext(Dispatchers.IO) { api.liveEndpoint(api.start(target)) }
-        endpoints[club] = endpoint
-        return endpoint
-    }
-
-    internal fun invalidateLive(club: Club) { endpoints.remove(club) }
-
     private suspend fun <T> read(target: BoxClub, fetch: (BoxSession) -> T): T {
         return sessionLocks.getValue(target).withLock {
             check(target in saved)

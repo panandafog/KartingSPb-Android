@@ -162,6 +162,7 @@ fun LivePanel(club: Club, openPilot: (Long) -> Unit) {
     val data = feed.board
     val now = timingClock()
     val mine = feed.participant(now)
+    EngineerBar(club)
     var selected by remember { mutableStateOf<Pair<Board, LiveRow>?>(null) }
     selected?.let { (snapshot, row) ->
         LiveDriverInfo(club, snapshot, row, { selected = null }) { id ->

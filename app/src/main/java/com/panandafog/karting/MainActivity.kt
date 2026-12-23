@@ -1,6 +1,7 @@
 package com.panandafog.karting
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -34,8 +35,24 @@ private val colors = darkColorScheme(
 class MainActivity : ComponentActivity() {
     private val account by viewModels<BoxAccount>()
     private val model by viewModels<RacesModel>()
+    private var requestedClub by mutableStateOf<Club?>(null)
+
+    private fun handle(intent: Intent) {
+        if (intent.action == RaceService.OPEN) {
+            requestedClub = Club.entries.firstOrNull { it.key == intent.getStringExtra(RaceService.OPEN) }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LiveHub.init(applicationContext)
+        RaceAssistant.init(application)
+        if (savedInstanceState == null) handle(intent)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = colors) {
@@ -47,6 +64,16 @@ class MainActivity : ComponentActivity() {
                 val book = books.getValue(model.club)
                 val monitor = remember(books) { RaceMonitor() }
                 var pilotId by rememberSaveable(model.club) { mutableStateOf<Long?>(null) }
+                LaunchedEffect(requestedClub) {
+                    requestedClub?.let {
+                        monitor.display = null
+                        inAccount = false
+                        pilotId = null
+                        model.openLive(it)
+                        tab = 1
+                        requestedClub = null
+                    }
+                }
                 val results = model.results
                 val race = model.race
                 LaunchedEffect(book, race, results) {
@@ -58,6 +85,8 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalPilots provides book, LocalMonitor provides monitor) {
                     val live = model.club.takeIf { tab == 1 && !inAccount && pilotId == null }
                     MonitorClubs(books, account, live)
+                    ObserveRace(monitor, books)
+                    RacePermission()
                     Box {
                         key(model.club) {
                             ArchiveScreen(model, tab, { tab = it }, inAccount || pilotId != null,
@@ -92,7 +121,6 @@ private fun ArchiveScreen(model: RacesModel, tab: Int, select: (Int) -> Unit, co
     var refresh by remember { mutableIntStateOf(0) }
     val race = model.race
     val driver = model.driver
-    val feed = LocalMonitor.current.feeds.getValue(model.club)
     val historyScroll = rememberLazyListState()
     val resultScroll = rememberLazyListState()
     BackHandler(enabled = race != null) { model.back() }
@@ -123,7 +151,7 @@ private fun ArchiveScreen(model: RacesModel, tab: Int, select: (Int) -> Unit, co
                 if (driver == null) {
                     IconButton(onClick = { when (tab) {
                         0 -> model.reload()
-                        1 -> feed.retry++
+                        1 -> LiveHub.retry(model.club)
                         else -> refresh++
                     } }) {
                         Icon(painterResource(R.drawable.refresh), stringResource(R.string.refresh), tint = colors.primary)

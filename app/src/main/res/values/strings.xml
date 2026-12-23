@@ -119,4 +119,37 @@
         <item quantity="other">+%1$d laps</item>
     </plurals>
     <string name="dismiss_banner">Dismiss race banner</string>
+    <string name="radio_channel">Personal race</string>
+    <string name="radio_stop">Stop tracking</string>
+    <string name="radio_title">Race engineer</string>
+    <string name="radio_enabled">Voice announcements</string>
+    <string name="radio_headphones">Headphones only</string>
+    <string name="radio_background">Keep tracking in the background</string>
+    <string name="radio_help">Starts when Live identifies you on the timing board. Only this race continues when the screen is locked.</string>
+    <string name="radio_notify">Allow race notifications</string>
+    <string name="radio_no_background">Background tracking unavailable</string>
+    <string name="radio_preview">Test voice</string>
+    <string name="radio_starting">Preparing voice…</string>
+    <string name="radio_ready">Voice ready</string>
+    <string name="radio_error">Could not play audio</string>
+    <string name="radio_unavailable">Install a speech engine and a voice for this language</string>
+    <string name="radio_headset">Connect headphones</string>
+    <string name="radio_position">Position %1$d</string>
+    <string name="radio_record">Personal best</string>
+    <string name="radio_faster">Faster by %1$s</string>
+    <string name="radio_slower">Slower by %1$s</string>
+    <string name="radio_two">Two laps to go</string>
+    <string name="radio_last">Final lap</string>
+    <string name="radio_seconds">%1$s point %2$s %3$s</string>
+    <string name="radio_frequency">Announce every</string>
+    <string name="radio_one">Every lap</string>
+    <string name="radio_every_two">Every 2 laps</string>
+    <string name="radio_every_three">Every 3 laps</string>
+    <string name="radio_left">Last two laps</string>
+    <string name="radio_waiting">Waiting for your race</string>
+    <string name="radio_done">Done</string>
+    <string name="radio_off">Off</string>
+    <string name="radio_menu">Settings</string>
+    <string name="radio_preview_text">Position 2. 32 point 0 4. Faster by 0 point 1 6.</string>
+    <string name="radio_resume">Resume</string>
 </resources>

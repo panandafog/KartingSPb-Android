@@ -30,7 +30,6 @@ internal data class DisplayTarget(val club: Club, val initial: Board, val driver
 internal class ClubFeed {
     var board by mutableStateOf<Board?>(null)
     var mine by mutableStateOf<DisplayTarget?>(null)
-    var retry by mutableIntStateOf(0)
     var dismissed by mutableStateOf<DisplayTarget?>(null)
 
     fun offersBanner(now: Long): Boolean {
@@ -58,19 +57,11 @@ internal fun MonitorClubs(books: Map<Club, PilotBook>, account: BoxAccount, live
     for ((club, book) in books) key(club) {
         val feed = monitor.feeds.getValue(club)
         if (book.identified || live == club || monitor.display?.club == club) {
-            LaunchedEffect(feed, feed.retry, lifecycle) {
+            LaunchedEffect(feed, lifecycle) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     try {
-                        while (isActive) {
-                            try {
-                                liveBoards(account, club).withFirstFrameTimeout(15_000)
-                                    .collect { feed.board = it }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                feed.board = (feed.board ?: Board("", emptyList(), null)).copy(disconnected = true)
-                            }
-                            delay(5000)
+                        LiveHub.boards(club).collect {
+                            feed.board = if (it.disconnected) (feed.board ?: it).copy(disconnected = true) else it
                         }
                     } finally {
                         feed.board = feed.board?.copy(disconnected = true)

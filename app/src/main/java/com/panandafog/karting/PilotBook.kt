@@ -40,6 +40,7 @@ internal val LocalPilots = staticCompositionLocalOf<PilotBook> { error("No activ
 
 // One per club, recreated on an account change. Only favorites and the manual self-selection persist.
 internal class PilotBook(context: Context, val club: Club, private val account: BoxAccount) {
+    val radioScope = Any()
     private val prefs = context.getSharedPreferences("pilots-" + club.key, Context.MODE_PRIVATE)
     private var favorites = runCatching {
         JSONArray(prefs.getString("favorites", "[]")).objects().map(PilotRow::decode)

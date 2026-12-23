@@ -121,4 +121,37 @@
         <item quantity="other">+%1$d кр.</item>
     </plurals>
     <string name="dismiss_banner">Скрыть уведомление о заезде</string>
+    <string name="radio_channel">Мой заезд</string>
+    <string name="radio_stop">Остановить сопровождение</string>
+    <string name="radio_title">Голосовой инженер</string>
+    <string name="radio_enabled">Голосовые объявления</string>
+    <string name="radio_headphones">Только в наушниках</string>
+    <string name="radio_background">Следить за заездом в фоне</string>
+    <string name="radio_help">Когда приложение узнает вас на табло, оно продолжит следить за этим заездом даже при заблокированном экране.</string>
+    <string name="radio_notify">Разрешить уведомления о заезде</string>
+    <string name="radio_no_background">Фоновое сопровождение недоступно</string>
+    <string name="radio_preview">Проверить голос</string>
+    <string name="radio_starting">Подготовка голоса…</string>
+    <string name="radio_ready">Голос готов</string>
+    <string name="radio_error">Не удалось воспроизвести звук</string>
+    <string name="radio_unavailable">Установите синтезатор речи и голос для этого языка</string>
+    <string name="radio_headset">Подключите наушники</string>
+    <string name="radio_position">Позиция %1$d</string>
+    <string name="radio_record">Личный рекорд заезда</string>
+    <string name="radio_faster">Быстрее на %1$s</string>
+    <string name="radio_slower">Медленнее на %1$s</string>
+    <string name="radio_two">Осталось два круга</string>
+    <string name="radio_last">Последний круг</string>
+    <string name="radio_seconds">%1$s точка %2$s %3$s</string>
+    <string name="radio_frequency">Интервал объявлений</string>
+    <string name="radio_one">Каждый круг</string>
+    <string name="radio_every_two">Каждые 2 круга</string>
+    <string name="radio_every_three">Каждые 3 круга</string>
+    <string name="radio_left">Последние два круга</string>
+    <string name="radio_waiting">Ожидание вашего заезда</string>
+    <string name="radio_done">Готово</string>
+    <string name="radio_off">Выкл.</string>
+    <string name="radio_menu">Настройки</string>
+    <string name="radio_preview_text">Позиция 2. 32 точка 0 4. Быстрее на 0 точка 1 6.</string>
+    <string name="radio_resume">Продолжить</string>
 </resources>

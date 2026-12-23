@@ -1,0 +1,117 @@
+package com.panandafog.karting
+
+import android.content.Context
+import androidx.core.content.edit
+import org.json.JSONObject
+
+internal data class RadioOptions(
+    val enabled: Boolean = false,
+    val headphones: Boolean = true,
+    val background: Boolean = true,
+    val frequency: Int = 1,
+    val position: Boolean = true,
+    val time: Boolean = true,
+    val delta: Boolean = true,
+    val records: Boolean = true,
+    val remaining: Boolean = true,
+    val finish: Boolean = true
+) {
+    fun save(context: Context) {
+        context.getSharedPreferences("radio", Context.MODE_PRIVATE).edit {
+            putBoolean("enabled", enabled).putBoolean("headphones", headphones)
+            .putBoolean("background", background).putInt("frequency", frequency)
+            .putBoolean("position", position).putBoolean("time", time).putBoolean("delta", delta)
+            .putBoolean("records", records).putBoolean("remaining", remaining).putBoolean("finish", finish)
+        }
+    }
+
+    companion object {
+        fun read(context: Context) = with(context.getSharedPreferences("radio", Context.MODE_PRIVATE)) {
+            RadioOptions(getBoolean("enabled", false), getBoolean("headphones", true),
+                getBoolean("background", true), getInt("frequency", 1).coerceIn(1, 3),
+                getBoolean("position", true), getBoolean("time", true), getBoolean("delta", true),
+                getBoolean("records", true), getBoolean("remaining", true), getBoolean("finish", true))
+        }
+    }
+}
+
+internal data class RadioCue(val finish: Boolean, val record: Boolean, val previous: Int?, val remaining: Int?) {
+    fun message(context: Context, driver: LiveRow, options: RadioOptions): String {
+        fun time(ms: Int): String {
+            val value = (ms + 5L) / 10
+            return context.getString(R.string.radio_seconds, (value / 100).toString(),
+                (value / 10 % 10).toString(), (value % 10).toString())
+        }
+        val parts = mutableListOf<String>()
+        if (finish) parts += context.getString(R.string.finished)
+        if (options.position) driver.position?.let { parts += context.getString(R.string.radio_position, it) }
+        if (record) parts += context.getString(R.string.radio_record)
+        if (finish) {
+            if (options.time) driver.best?.let { parts += context.getString(R.string.best) + " " + time(it) }
+        } else {
+            driver.last?.let { last ->
+                if (options.time) parts += time(last)
+                if (options.delta && previous != null && kotlin.math.abs(last - previous) >= 5) {
+                    parts += context.getString(if (last < previous) R.string.radio_faster else R.string.radio_slower,
+                        time(kotlin.math.abs(last - previous)))
+                }
+            }
+            remaining?.let { parts += context.getString(if (it == 1) R.string.radio_last else R.string.radio_two) }
+        }
+        return parts.joinToString(". ")
+    }
+}
+
+// The bridge returns an opaque, in-memory checkpoint scoped to a single driver in a single heat.
+internal class LapRadio(private val club: Club) {
+    private var state: JSONObject? = null
+
+    fun step(board: Board, driver: LiveRow, options: RadioOptions): RadioCue? {
+        if (!options.enabled || board.disconnected) {
+            state = null
+            return null
+        }
+        val input = JSONObject().put("state", state).put("phase", board.state?.name ?: "SNAPSHOT")
+            .put("received", board.received).put("laps", driver.laps).put("last", driver.last)
+            .put("best", driver.best).put("remaining", board.remaining).put("frequency", options.frequency)
+            .put("records", options.records).put("warnings", options.remaining)
+        val output = NativeArchive.radio(input.toString().encodeToByteArray(), club.key) ?: return null
+        val data = JSONObject(output.decodeToString())
+        state = data.getJSONObject("state")
+        val cue = data.optJSONObject("cue") ?: return null
+        if (cue.getBoolean("finish") && !options.finish) return null
+        return RadioCue(cue.getBoolean("finish"), cue.getBoolean("record"), cue.positive("previous"), cue.positive("remaining"))
+    }
+}
+
+internal fun Board.trackable(now: Long) = fresh(now) && raceID != null &&
+    (state == BoxPhase.RUNNING || state == BoxPhase.WARMUP)
+
+internal enum class RaceUpdate { CURRENT, LOST, END, FINISH }
+
+// Pin the confirmed row. Do not follow a replacement driver, heat, feed or kart in the background.
+internal class RaceTracker(val target: DisplayTarget) {
+    var board = target.initial
+        private set
+    var driver = target.driver
+        private set
+    var lost = false
+        private set
+
+    fun update(next: Board, now: Long): RaceUpdate {
+        if (next.disconnected || !next.fresh(now)) {
+            lost = true
+            return RaceUpdate.LOST
+        }
+        val row = target.resolve(next) ?: return RaceUpdate.END
+        if (row.kart != driver.kart || row.laps < driver.laps ||
+            (driver.person != null && row.person != null && row.person != driver.person) ||
+            row.name != driver.name || next.state == BoxPhase.WAITING || next.state == BoxPhase.STOPPED) {
+            return RaceUpdate.END
+        }
+        board = next
+        driver = row
+        lost = false
+        return if (board.state == BoxPhase.FINISHED) RaceUpdate.FINISH else RaceUpdate.CURRENT
+    }
+}

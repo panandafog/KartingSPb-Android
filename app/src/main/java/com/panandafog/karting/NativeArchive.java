@@ -74,5 +74,9 @@ final class NativeArchive {
         return decode(input, 0, track, 0, 19);
     }
 
+    static byte[] radio(byte[] input, String track) {
+        return decode(input, 0, track, 0, 20);
+    }
+
     static native void closeStream(long stream);
 }

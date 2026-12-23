@@ -1,0 +1,92 @@
+package com.panandafog.karting
+
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.io.File
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class RaceServiceTest {
+    private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+    private val manager = app.getSystemService(NotificationManager::class.java)
+
+    private fun notification(): Bundle? = manager.activeNotifications.firstOrNull {
+        it.notification.channelId == "personal-race"
+    }?.notification?.extras
+
+    private suspend fun awaitState(condition: () -> Boolean) = withTimeout(10_000) {
+        while (!condition()) delay(100)
+    }
+
+    @Test fun followsOnlyTheCurrentHeatAfterLeavingTheApp() = runBlocking {
+        assumeTrue(RaceService.canNotify(app))
+        val options = RadioOptions.read(app)
+        assumeTrue(options.background && !options.enabled)
+        val driver = LiveRow("12", "A", "3", 1, 2, 33000, 33025)
+        val initial = Board("Heat", listOf(driver), null, phase = BoxPhase.RUNNING, raceID = "7")
+        val boards = MutableStateFlow(initial)
+        withContext(Dispatchers.Main) {
+            RaceAssistant.init(app)
+            RaceAssistant.visibility(true)
+            try {
+                RaceAssistant.start(DisplayTarget(Club.PREMIUM, initial, driver), Any(), null, boards)
+                awaitState { notification() != null }
+                RaceAssistant.visibility(false)
+                boards.value = initial.copy(rows = listOf(driver.copy(laps = 3, last = 32123, best = 32123)))
+                awaitState { notification()?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.contains("32.123") == true }
+                boards.value = initial.copy(raceID = "8")
+                awaitState { RaceAssistant.active == null && notification() == null }
+            } finally {
+                RaceAssistant.active?.end()
+                RaceAssistant.visibility(false)
+            }
+        }
+    }
+
+    @Test fun synthesizeSampleWithoutPlayback() = runBlocking {
+        val output = File.createTempFile("tts-check", ".wav", app.cacheDir)
+        val ready = CompletableDeferred<Int>()
+        val done = CompletableDeferred<Boolean>()
+        val engine = TextToSpeech(app) { ready.complete(it) }
+        try {
+            check(withTimeout(10_000) { ready.await() } == TextToSpeech.SUCCESS)
+            check(engine.setLanguage(app.resources.configuration.locales[0]) >= 0)
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String) {}
+                override fun onDone(id: String) { done.complete(true) }
+                @Deprecated("Android TTS callback")
+                override fun onError(id: String) { done.complete(false) }
+            })
+            val row = LiveRow("12", position = 2, last = 32040)
+            val text = RadioCue(false, false, 32200, null).message(app, row, RadioOptions())
+            check(engine.synthesizeToFile(text, Bundle(), output, "sample") == TextToSpeech.SUCCESS)
+            check(withTimeout(15_000) { done.await() } && output.length() > 44)
+        } finally {
+            engine.shutdown()
+            output.delete()
+        }
+    }
+
+    @Test fun checkSystemVoiceWithoutPlayback() = runBlocking {
+        withContext(Dispatchers.Main) {
+            val speech = RaceSpeech(app)
+            try {
+                speech.prepare(true)
+                awaitState { speech.status != R.string.radio_starting }
+                check(speech.status == R.string.radio_headset || speech.status == R.string.radio_ready) {
+                    app.getString(speech.status)
+                }
+            } finally { speech.close() }
+        }
+    }
+}
