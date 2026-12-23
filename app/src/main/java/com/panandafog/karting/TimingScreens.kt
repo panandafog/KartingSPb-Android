@@ -106,6 +106,11 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
     var karts by rememberSaveable { mutableStateOf(false) }
     var days by rememberSaveable { mutableIntStateOf(14) }
     var retry by remember { mutableIntStateOf(0) }
+    val current = page
+    if (current != null) {
+        PilotDirectory(openPilot, current) { page = null }
+        return
+    }
     val records = cachedList(PublicSnapshots.rankings, RankingKey(club, karts, days), refresh to retry) {
         PublicTiming.ranking(club, karts, days)
     }
@@ -114,11 +119,6 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
             val seed = if (!karts && days == 14) (records as? Load.Ready)?.items else null
             book.load(refresh = refresh > 0, ranking = seed)
         }
-    }
-    val current = page
-    if (current != null) {
-        PilotDirectory(openPilot, current) { page = null }
-        return
     }
     PilotShortcuts { page = it }
     RankingControls(karts, { karts = it }) {
@@ -191,8 +191,10 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
                 else -> stringResource(R.string.public_archive)
             }
             Caption(listOfNotNull(source, phase?.let { stringResource(it) }).joinToString(" · "))
-            if (data.disconnected) Text(stringResource(R.string.reconnect), color = MaterialTheme.colorScheme.error)
-            else if (data.rows.isEmpty()) {
+            if (data.disconnected) {
+                Text(stringResource(R.string.reconnect), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { LiveHub.retry(club) }) { Text(stringResource(R.string.retry)) }
+            } else if (data.rows.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.extraLarge) {

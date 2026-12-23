@@ -157,6 +157,14 @@ internal object LiveHub {
 
     fun retry(club: Club) { revisions.getValue(club).value++ }
 
+    suspend fun reconnect(club: Club) {
+        val stream = boards(club)
+        val previous = stream.replayCache.lastOrNull()
+        retry(club)
+        // The shared stream replays the last board before the new connection responds.
+        withTimeoutOrNull(40_000L) { stream.first { it !== previous } }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun boards(club: Club) = streams.getOrPut(club) {
         var lastSource: Boolean? = null

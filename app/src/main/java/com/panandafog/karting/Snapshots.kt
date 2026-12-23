@@ -70,9 +70,10 @@ internal fun <K : Any, T> cachedList(
     var state by remember(cache, key) {
         mutableStateOf<Load<T>>(cache[key]?.let { Load.Ready(it) } ?: Load.Loading)
     }
+    val request = LocalPageRefresh.current
     LaunchedEffect(cache, key, attempt) {
         if (state !is Load.Ready) state = Load.Loading
-        val result = read { cache.refresh(key, load) }
+        val result = read { request.duringRefresh { cache.refresh(key, load) } }
         state = if (result == Load.Error) state.afterFailure() else result
     }
     return state

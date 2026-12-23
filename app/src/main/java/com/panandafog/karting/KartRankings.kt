@@ -22,6 +22,7 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
     var sort by rememberSaveable { mutableStateOf(Sort.BEST) }
     var retry by remember { mutableIntStateOf(0) }
     val detailed = sort != Sort.BEST
+    val request = LocalPageRefresh.current
     val cache = PublicSnapshots.kartAnalysis
     val key = club to days
     var metrics by remember(key) {
@@ -38,7 +39,9 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
             return@LaunchedEffect
         }
         if (metrics !is Load.Ready) metrics = Load.Loading
-        val fresh = read { cache.refresh(key) { KartAnalysis.load(club, days, records.items) } }
+        val fresh = read {
+            request.duringRefresh { cache.refresh(key) { KartAnalysis.load(club, days, records.items) } }
+        }
         lastRequest = attempt
         metrics = if (fresh == Load.Error) metrics.afterFailure() else fresh
     }

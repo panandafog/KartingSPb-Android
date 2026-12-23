@@ -137,6 +137,7 @@
     <string name="radio_error">Не удалось воспроизвести звук</string>
     <string name="radio_unavailable">Установите синтезатор речи и голос для этого языка</string>
     <string name="radio_headset">Подключите наушники</string>
+    <string name="radio_position_label">Позиция</string>
     <string name="radio_position">Позиция %1$d</string>
     <string name="radio_record">Личный рекорд заезда</string>
     <string name="radio_faster">Быстрее на %1$s</string>
@@ -275,6 +276,6 @@
     <string name="loading">Загрузка</string>
     <string name="cached_results">Не удалось обновить. Показаны сохранённые результаты.</string>
     <string name="qr_render_failed">Не удалось показать QR-код.</string>
-    <string name="club_actions">Клубы и действия</string>
+    <string name="radio_announcements">Что объявлять</string>
     <string name="club_picker">Выбор клуба</string>
 </resources>

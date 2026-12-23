@@ -11,6 +11,9 @@ import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -168,7 +171,6 @@ class MainActivity : ComponentActivity() {
 private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAccount, tab: MainTab,
                           select: (MainTab) -> Unit, covered: Boolean, openPilot: (Long) -> Unit,
                           mine: () -> Unit, settings: () -> Unit, onDockHeight: (Int) -> Unit, profile: () -> Unit) {
-    var refresh by remember { mutableIntStateOf(0) }
     var archive by rememberSaveable { mutableStateOf(false) }
     val race = model.race
     val driver = model.driver
@@ -198,22 +200,11 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             var actions by remember(tab, race) { mutableStateOf(false) }
             val openActions = { actions = true }
-            val reload: () -> Unit = {
-                when {
-                    race != null -> model.reload()
-                    tab == MainTab.CLUB -> { model.reload(); refresh++ }
-                    tab == MainTab.LIVE -> LiveHub.retry(model.club)
-                    else -> {
-                        if (model.club == Club.PRIMO) model.reload()
-                        refresh++
-                    }
-                }
-            }
             if (actions && race == null) {
-                ClubActions(model.club, !account.busy, { actions = false }, {
+                ClubPicker(model.club, !account.busy, { actions = false }) {
                     account.close()
                     model.select(it)
-                }, reload.takeUnless { tab == MainTab.PROFILE }, settings)
+                }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -223,7 +214,13 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                     }
                 }
                 if (race == null) {
-                    ClubHeading(model.club, if (inArchive) R.string.full_archive else tab.label, openActions, Modifier.weight(1f))
+                    ClubHeading(model.club, if (inArchive) R.string.full_archive else tab.label,
+                        openActions, Modifier.weight(1f), showFlag = tab != MainTab.PROFILE)
+                    if (tab == MainTab.PROFILE) {
+                        IconButton(onClick = settings) {
+                            Icon(painterResource(R.drawable.settings), stringResource(R.string.radio_menu), tint = colors.primary)
+                        }
+                    }
                 } else {
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Caption("${stringResource(model.club.title)}  ·  ${race.date}  ·  ${race.time}")
@@ -232,7 +229,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                     }
                 }
                 if (race != null && driver == null) {
-                    IconButton(onClick = reload) {
+                    IconButton(onClick = model::reload) {
                         Icon(painterResource(R.drawable.refresh), stringResource(R.string.refresh), tint = colors.primary)
                     }
                 }
@@ -254,31 +251,43 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                 }
             ) { padding ->
                 CompositionLocalProvider(LocalDockInset provides padding.calculateBottomPadding()) {
-                    Column(Modifier.fillMaxSize()) {
-                        when {
-                            driver != null -> LapTable(driver, openPilot, links)
-                            race != null -> Results(model.results, resultScroll, model::reload) { drivers ->
-                                if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() }) {
-                                    item { Caption(stringResource(R.string.no_replay)) }
+                    key(tab, inArchive, race?.id) {
+                        RefreshablePage(
+                            enabled = race == null && tab != MainTab.PROFILE && !covered,
+                            reload = {
+                                when (tab) {
+                                    MainTab.CLUB -> model.refreshHistory()
+                                    MainTab.LIVE -> LiveHub.reconnect(model.club)
+                                    MainTab.RANKINGS -> if (model.club == Club.PRIMO) model.refreshHistory()
+                                    MainTab.PROFILE -> Unit
                                 }
-                                driverRows(drivers, profile = openPilot, primo = links, open = model::laps)
                             }
-                            tab == MainTab.LIVE -> if (!covered) LivePanel(model.club, primo, profile, openPilot)
-                            tab == MainTab.PROFILE -> ClubProfile(model.club, account, primo, openPilot)
-                            tab == MainTab.RANKINGS -> rankingState.SaveableStateProvider("rankings") {
-                                if (model.club == Club.PRIMO) PrimoRankings(refresh, primo, profile, covered, model.history, openRace)
-                                else RankingPanel(model.club, refresh, openPilot)
-                            }
-                            !archive -> ClubHome(model, account, refresh, homeScroll, links, mine, { archive = true }, openRace)
-                            else -> Results(model.history, historyScroll, model::reload) { races ->
-                                races.groupBy { it.date }.forEach { (day, rows) ->
-                                    item { Text(day, Modifier.padding(top = 12.dp, bottom = 4.dp), color = colors.primary) }
-                                    items(rows, key = { it.id }) { row -> RaceEntry(row, links, false, openRace) }
+                        ) { refresh ->
+                            when {
+                                driver != null -> LapTable(driver, openPilot, links)
+                                race != null -> Results(model.results, resultScroll, model::reload) { drivers ->
+                                    if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() }) {
+                                        item { Caption(stringResource(R.string.no_replay)) }
+                                    }
+                                    driverRows(drivers, profile = openPilot, primo = links, open = model::laps)
                                 }
-                                if (model.next != null) item {
-                                    TextButton(onClick = model::older, enabled = !model.loadingMore, modifier = Modifier.fillMaxWidth()) {
-                                        if (model.loadingMore) KartingLoader(Modifier.size(24.dp))
-                                        else Text(stringResource(if (model.moreFailed) R.string.retry else R.string.older))
+                                tab == MainTab.LIVE -> if (!covered) LivePanel(model.club, primo, profile, openPilot)
+                                tab == MainTab.PROFILE -> ClubProfile(model.club, account, primo, openPilot)
+                                tab == MainTab.RANKINGS -> rankingState.SaveableStateProvider("rankings") {
+                                    if (model.club == Club.PRIMO) PrimoRankings(refresh, primo, profile, covered, model.history, openRace)
+                                    else RankingPanel(model.club, refresh, openPilot)
+                                }
+                                !archive -> ClubHome(model, account, refresh, homeScroll, links, mine, { archive = true }, openRace)
+                                else -> Results(model.history, historyScroll, model::reload) { races ->
+                                    races.groupBy { it.date }.forEach { (day, rows) ->
+                                        item { Text(day, Modifier.padding(top = 12.dp, bottom = 4.dp), color = colors.primary) }
+                                        items(rows, key = { it.id }) { row -> RaceEntry(row, links, false, openRace) }
+                                    }
+                                    if (model.next != null) item {
+                                        TextButton(onClick = model::older, enabled = !model.loadingMore, modifier = Modifier.fillMaxWidth()) {
+                                            if (model.loadingMore) KartingLoader(Modifier.size(24.dp))
+                                            else Text(stringResource(if (model.moreFailed) R.string.retry else R.string.older))
+                                        }
                                     }
                                 }
                             }
@@ -297,7 +306,9 @@ internal fun <T> Results(
 ) {
     val hasList = data is Load.Ready && (data.items.isNotEmpty() || data.stale)
     val inset = if (hasList) 0.dp else LocalDockInset.current
-    Box(Modifier.fillMaxSize().padding(bottom = inset), contentAlignment = Alignment.Center) {
+    // Empty and failed results also need a scroll source for pull-to-refresh.
+    val gesture = if (hasList) Modifier else Modifier.scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
+    Box(Modifier.fillMaxSize().padding(bottom = inset).then(gesture), contentAlignment = Alignment.Center) {
         when (data) {
             Load.Loading -> LoadingRows(7, inset = true)
             Load.Error -> Column(horizontalAlignment = Alignment.CenterHorizontally) {

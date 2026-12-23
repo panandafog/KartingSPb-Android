@@ -113,6 +113,12 @@ class RacesModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    suspend fun refreshHistory() {
+        if (race != null) return
+        reload()
+        historyRequest?.join()
+    }
+
     fun reload() {
         val selected = race
         val target = club

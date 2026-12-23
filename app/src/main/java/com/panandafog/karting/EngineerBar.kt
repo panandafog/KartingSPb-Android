@@ -11,10 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -70,7 +69,7 @@ internal fun EngineerBar(club: Club) {
             })
         }
         FilledTonalIconButton({ show = true }) {
-            Icon(painterResource(R.drawable.settings), stringResource(R.string.radio_menu))
+            Icon(painterResource(R.drawable.settings), stringResource(R.string.radio_title))
         }
     }
     if (show) RadioSettings { show = false }
@@ -94,59 +93,62 @@ internal fun RadioSettings(close: () -> Unit) {
     DisposableEffect(Unit) {
         onDispose { if (RaceAssistant.active == null || !RaceAssistant.options.enabled) speech.close() }
     }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(stringResource(R.string.radio_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Toggle(R.string.radio_background, options.background) { set(options.copy(background = it)) }
-                Caption(stringResource(R.string.radio_help))
-                if (options.background && !notify) {
-                    TextButton({
-                        val prefs = context.getSharedPreferences("radio", Context.MODE_PRIVATE)
-                        if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("asked", false)) {
-                            prefs.edit { putBoolean("asked", true) }
-                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            settings.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-                        }
-                    }) { Text(stringResource(R.string.radio_notify)) }
-                }
-                if (options.background && RaceAssistant.backgroundFailed) Caption(stringResource(R.string.radio_no_background))
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Toggle(R.string.radio_enabled, options.enabled) { set(options.copy(enabled = it)) }
-                Toggle(R.string.radio_headphones, options.headphones) {
-                    if (preview) speech.stop()
-                    preview = false
-                    set(options.copy(headphones = it))
-                }
+    MenuSheet(R.string.radio_title, close) {
+        SettingsGroup {
+            Toggle(R.string.radio_background, options.background) { set(options.copy(background = it)) }
+            Caption(stringResource(R.string.radio_help))
+            if (options.background && !notify) {
                 TextButton({
-                    preview = true
-                    speech.prepare(options.headphones)
-                    speech.speak(previewText)
-                }) { Text(stringResource(R.string.radio_preview)) }
-                if (preview || (RaceAssistant.active != null && options.enabled)) Caption(stringResource(speech.status))
-                Caption(stringResource(R.string.radio_frequency))
-                listOf(R.string.radio_one, R.string.radio_every_two, R.string.radio_every_three).forEachIndexed { index, label ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(options.frequency == index + 1, { set(options.copy(frequency = index + 1)) })
-                        Text(stringResource(label))
+                    val prefs = context.getSharedPreferences("radio", Context.MODE_PRIVATE)
+                    if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("asked", false)) {
+                        prefs.edit { putBoolean("asked", true) }
+                        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        settings.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                     }
-                }
-                Toggle(R.string.position, options.position) { set(options.copy(position = it)) }
-                Toggle(R.string.last_lap, options.time) { set(options.copy(time = it)) }
-                Toggle(R.string.lap_delta, options.delta) { set(options.copy(delta = it)) }
-                Toggle(R.string.radio_record, options.records) { set(options.copy(records = it)) }
-                Toggle(R.string.radio_left, options.remaining) { set(options.copy(remaining = it)) }
-                Toggle(R.string.finished, options.finish) { set(options.copy(finish = it)) }
-                if (RaceAssistant.active != null) {
-                    TextButton({ RaceAssistant.stopForHeat(); close() }) { Text(stringResource(R.string.radio_stop)) }
+                }) { Text(stringResource(R.string.radio_notify)) }
+            }
+            if (options.background && RaceAssistant.backgroundFailed) Caption(stringResource(R.string.radio_no_background))
+        }
+        SettingsGroup {
+            Toggle(R.string.radio_enabled, options.enabled) { set(options.copy(enabled = it)) }
+            Toggle(R.string.radio_headphones, options.headphones) {
+                if (preview) speech.stop()
+                preview = false
+                set(options.copy(headphones = it))
+            }
+            TextButton({
+                preview = true
+                speech.prepare(options.headphones)
+                speech.speak(previewText)
+            }) { Text(stringResource(R.string.radio_preview)) }
+            if (preview || (RaceAssistant.active != null && options.enabled)) Caption(stringResource(speech.status))
+        }
+        SettingsGroup(R.string.radio_frequency) {
+            listOf(R.string.radio_one, R.string.radio_every_two, R.string.radio_every_three).forEachIndexed { index, label ->
+                val selected = options.frequency == index + 1
+                Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
+                    set(options.copy(frequency = index + 1))
+                }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected, null, Modifier.padding(end = 12.dp))
+                    Text(stringResource(label))
                 }
             }
-        },
-        confirmButton = { TextButton(close) { Text(stringResource(R.string.radio_done)) } }
-    )
+        }
+        SettingsGroup(R.string.radio_announcements) {
+            Toggle(R.string.radio_position_label, options.position) { set(options.copy(position = it)) }
+            Toggle(R.string.last_lap, options.time) { set(options.copy(time = it)) }
+            Toggle(R.string.lap_delta, options.delta) { set(options.copy(delta = it)) }
+            Toggle(R.string.radio_record, options.records) { set(options.copy(records = it)) }
+            Toggle(R.string.radio_left, options.remaining) { set(options.copy(remaining = it)) }
+            Toggle(R.string.finished, options.finish) { set(options.copy(finish = it)) }
+            if (RaceAssistant.active != null) {
+                TextButton({ RaceAssistant.stopForHeat(); close() }) { Text(stringResource(R.string.radio_stop)) }
+            }
+        }
+        TextButton(close, Modifier.fillMaxWidth()) { Text(stringResource(R.string.radio_done)) }
+    }
 }
 
 @Composable

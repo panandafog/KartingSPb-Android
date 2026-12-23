@@ -80,7 +80,11 @@ internal fun PilotDirectory(openPilot: (Long) -> Unit, page: PilotList = PilotLi
     val book = LocalPilots.current
     var query by rememberSaveable { mutableStateOf("") }
     val favorites = page == PilotList.FAVORITES
-    LaunchedEffect(book, favorites) { if (!favorites) book.load() }
+    val request = LocalPageRefresh.current
+    LaunchedEffect(book, favorites, request) {
+        if (request?.running == true) request.track { book.load(refresh = true) }
+        else if (!favorites) book.load()
+    }
     var selected by remember { mutableStateOf<PilotRow?>(null) }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
