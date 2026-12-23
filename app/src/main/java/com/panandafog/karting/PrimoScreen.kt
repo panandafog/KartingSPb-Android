@@ -23,7 +23,7 @@ import org.json.JSONObject
 @Composable
 internal fun PrimoScreen(account: PrimoAccount) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(pagePadding()),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val config = account.ranking
             if (account.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

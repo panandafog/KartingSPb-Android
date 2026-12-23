@@ -97,7 +97,7 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
         }
         val races = remember(query, history) { primoMatches((history as? Load.Ready)?.items.orEmpty(), query) }
         key(query) {
-            LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp),
+            LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = pagePadding(),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (records == Load.Loading || (query.isNotEmpty() && history == Load.Loading)) {
                     item { LoadingRows() }

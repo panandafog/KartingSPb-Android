@@ -107,7 +107,7 @@ internal fun ClubHome(model: RacesModel, account: BoxAccount, refresh: Int, scro
     var retry by remember(target) { mutableIntStateOf(0) }
     val schedule = target?.let { cachedList(account.schedules, it, refresh to retry) { account.hours(it) } }
     val days = (schedule as? Load.Ready)?.items.orEmpty()
-    LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(16.dp),
+    LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = pagePadding(),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { ClubCard(club, days) }
         if ((schedule as? Load.Ready)?.stale == true) item { CachedNotice { retry++ } }

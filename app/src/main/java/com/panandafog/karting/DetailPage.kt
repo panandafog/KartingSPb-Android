@@ -26,7 +26,8 @@ internal fun DetailPage(title: String, close: () -> Unit, content: @Composable (
                     FilledTonalIconButton(close) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
                     Text(title, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleLarge, maxLines = 2)
                 }
-                content()
+                HeaderDivider()
+                CompositionLocalProvider(LocalDockInset provides 0.dp, content = content)
             }
         }
     }

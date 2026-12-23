@@ -97,7 +97,7 @@ internal fun PilotDirectory(openPilot: (Long) -> Unit, backLabel: Int = R.string
     OutlinedTextField(query, { query = it }, singleLine = true,
         label = { Text(stringResource(R.string.find_pilot)) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-    LazyColumn(state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(state = list, contentPadding = pagePadding(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (book.unavailable.isNotEmpty()) item {
             TextButton(onClick = { scope.launch { book.load(refresh = true) } }) {
                 Text(stringResource(R.string.partial_directory, book.unavailable.map { stringResource(it) }.joinToString(", ")))

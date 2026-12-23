@@ -234,41 +234,54 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                     }
                 }
             }
-            Column(Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    driver != null -> LapTable(driver, openPilot, links)
-                    race != null -> Results(model.results, resultScroll, model::reload) { drivers ->
-                        if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() }) {
-                            item { Caption(stringResource(R.string.no_replay)) }
-                        }
-                        driverRows(drivers, profile = openPilot, primo = links, open = model::laps)
+            HeaderDivider()
+            if (race == null && (tab == MainTab.LIVE || tab == MainTab.RANKINGS)) {
+                Spacer(Modifier.height(10.dp))
+            }
+            Scaffold(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentWindowInsets = WindowInsets(0),
+                bottomBar = {
+                    if (race == null) {
+                        ClubDock(tab, {
+                            if (it == MainTab.CLUB) archive = false
+                            select(it)
+                        }, Modifier.onSizeChanged { onDockHeight(it.height) })
                     }
-                    tab == MainTab.LIVE -> if (!covered) LivePanel(model.club, primo, profile, openPilot)
-                    tab == MainTab.PROFILE -> ClubProfile(model.club, account, primo, openPilot)
-                    tab == MainTab.RANKINGS -> rankingState.SaveableStateProvider("rankings") {
-                        if (model.club == Club.PRIMO) PrimoRankings(refresh, primo, profile, covered, model.history, openRace)
-                        else RankingPanel(model.club, refresh, openPilot)
-                    }
-                    !archive -> ClubHome(model, account, refresh, homeScroll, links, mine, { archive = true }, openRace)
-                    else -> Results(model.history, historyScroll, model::reload) { races ->
-                        races.groupBy { it.date }.forEach { (day, rows) ->
-                            item { Text(day, Modifier.padding(top = 12.dp, bottom = 4.dp), color = colors.primary) }
-                            items(rows, key = { it.id }) { row -> RaceEntry(row, links, false, openRace) }
-                        }
-                        if (model.next != null) item {
-                            TextButton(onClick = model::older, enabled = !model.loadingMore, modifier = Modifier.fillMaxWidth()) {
-                                if (model.loadingMore) KartingLoader(Modifier.size(24.dp))
-                                else Text(stringResource(if (model.moreFailed) R.string.retry else R.string.older))
+                }
+            ) { padding ->
+                CompositionLocalProvider(LocalDockInset provides padding.calculateBottomPadding()) {
+                    Column(Modifier.fillMaxSize()) {
+                        when {
+                            driver != null -> LapTable(driver, openPilot, links)
+                            race != null -> Results(model.results, resultScroll, model::reload) { drivers ->
+                                if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() }) {
+                                    item { Caption(stringResource(R.string.no_replay)) }
+                                }
+                                driverRows(drivers, profile = openPilot, primo = links, open = model::laps)
+                            }
+                            tab == MainTab.LIVE -> if (!covered) LivePanel(model.club, primo, profile, openPilot)
+                            tab == MainTab.PROFILE -> ClubProfile(model.club, account, primo, openPilot)
+                            tab == MainTab.RANKINGS -> rankingState.SaveableStateProvider("rankings") {
+                                if (model.club == Club.PRIMO) PrimoRankings(refresh, primo, profile, covered, model.history, openRace)
+                                else RankingPanel(model.club, refresh, openPilot)
+                            }
+                            !archive -> ClubHome(model, account, refresh, homeScroll, links, mine, { archive = true }, openRace)
+                            else -> Results(model.history, historyScroll, model::reload) { races ->
+                                races.groupBy { it.date }.forEach { (day, rows) ->
+                                    item { Text(day, Modifier.padding(top = 12.dp, bottom = 4.dp), color = colors.primary) }
+                                    items(rows, key = { it.id }) { row -> RaceEntry(row, links, false, openRace) }
+                                }
+                                if (model.next != null) item {
+                                    TextButton(onClick = model::older, enabled = !model.loadingMore, modifier = Modifier.fillMaxWidth()) {
+                                        if (model.loadingMore) KartingLoader(Modifier.size(24.dp))
+                                        else Text(stringResource(if (model.moreFailed) R.string.retry else R.string.older))
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
-            if (race == null) {
-                ClubDock(tab, {
-                    if (it == MainTab.CLUB) archive = false
-                    select(it)
-                }, Modifier.onSizeChanged { onDockHeight(it.height) })
             }
         }
     }
@@ -279,7 +292,9 @@ internal fun <T> Results(
     data: Load<T>, scroll: LazyListState, retry: () -> Unit,
     content: LazyListScope.(List<T>) -> Unit
 ) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val hasList = data is Load.Ready && (data.items.isNotEmpty() || data.stale)
+    val inset = if (hasList) 0.dp else LocalDockInset.current
+    Box(Modifier.fillMaxSize().padding(bottom = inset), contentAlignment = Alignment.Center) {
         when (data) {
             Load.Loading -> LoadingRows(7, inset = true)
             Load.Error -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -289,7 +304,7 @@ internal fun <T> Results(
             is Load.Ready -> if (data.items.isEmpty() && !data.stale) {
                 Text(stringResource(R.string.empty))
             } else {
-                LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(16.dp),
+                LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = pagePadding(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (data.stale) item { CachedNotice(retry) }
                     if (data.items.isEmpty()) item { Caption(stringResource(R.string.empty)) }

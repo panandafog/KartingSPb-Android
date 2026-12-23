@@ -13,15 +13,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+
+// Only the end of scrollable content clears the dock. Its viewport extends behind the bar.
+internal val LocalDockInset = compositionLocalOf { 0.dp }
+
+@Composable
+internal fun pagePadding() = PaddingValues(
+    start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalDockInset.current
+)
+
+@Composable
+internal fun HeaderDivider() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+}
 
 internal enum class MainTab(val label: Int, val icon: Int) {
     CLUB(R.string.club_tab, R.drawable.ic_race),
@@ -73,12 +90,24 @@ private fun FlagPattern() {
 @Composable
 internal fun ClubDock(tab: MainTab, select: (MainTab) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Box(modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+    // Soften the last visible row without reserving any extra layout space.
+    Box(modifier.fillMaxWidth().drawWithCache {
+        val overlap = 16.dp.toPx()
+        val fade = Brush.verticalGradient(
+            0f to colors.background.copy(alpha = 0f),
+            0.34f to colors.background.copy(alpha = 0.65f),
+            1f to colors.background,
+            startY = -overlap, endY = size.height
+        )
+        onDrawBehind {
+            drawRect(fade, Offset(0f, -overlap), Size(size.width, size.height + overlap))
+        }
+    }.padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center) {
         ShortNavigationBar(
             // ShortNavigationBar divides the available width itself. A fixed minimum
             // would also be applied to every item, pushing the other tabs off screen.
-            modifier = Modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(30.dp)),
+            modifier = Modifier.widthIn(max = 480.dp).shadow(8.dp, RoundedCornerShape(30.dp)),
             containerColor = colors.surfaceContainerHigh,
             windowInsets = WindowInsets(0)
         ) {

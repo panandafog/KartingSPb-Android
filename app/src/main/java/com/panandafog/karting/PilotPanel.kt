@@ -53,6 +53,7 @@ internal fun PilotPanel(club: Club, id: Long, exit: () -> Unit) {
                     race?.let { Caption(it.date) }
                 }
             }
+            HeaderDivider()
             val person = driver
             when {
                 person != null -> LapTable(person)

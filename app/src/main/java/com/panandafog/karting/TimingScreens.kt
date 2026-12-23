@@ -65,6 +65,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
                     race?.let { Caption(it.date) }
                 }
             }
+            HeaderDivider()
             val person = driver
             when {
                 person != null -> LapTable(person, openPilot)
@@ -178,7 +179,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
         LoadingRows(6, inset = true)
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding(),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             val phase = when (data.state) {

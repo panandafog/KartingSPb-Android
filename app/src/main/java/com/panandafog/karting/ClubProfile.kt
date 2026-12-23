@@ -20,8 +20,11 @@ internal fun ClubProfile(club: Club, account: BoxAccount, primo: PrimoAccount, o
             LaunchedEffect(book) { book.load() }
             PilotDirectory(openPilot, R.string.profile) { searching = false }
         }
-        club.usesBox -> BoxScreen(account, club) { ArchiveProfile(openPilot) { searching = true } }
-        else -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        club.usesBox -> BoxScreen(account, club) {
+            HorizontalDivider()
+            ArchiveProfile(openPilot) { searching = true }
+        }
+        else -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(pagePadding()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ArchiveProfile(openPilot) { searching = true }
         }
@@ -32,7 +35,6 @@ internal fun ClubProfile(club: Club, account: BoxAccount, primo: PrimoAccount, o
 private fun ArchiveProfile(openPilot: (Long) -> Unit, find: () -> Unit) {
     val book = LocalPilots.current
     val id = book.myArchiveId
-    HorizontalDivider()
     Text(stringResource(R.string.archive_profile), style = MaterialTheme.typography.titleLarge)
     if (id == null) {
         Caption(stringResource(R.string.choose_driver))

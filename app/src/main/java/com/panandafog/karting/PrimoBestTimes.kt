@@ -57,7 +57,7 @@ internal fun PrimoBestTimes(account: PrimoAccount, config: JSONObject, refresh: 
         var rows by remember(page) { mutableStateOf(page?.rows.orEmpty()) }
         var next by remember(page) { mutableStateOf(page?.next?.takeIf { it > 1 && rows.isNotEmpty() }) }
         var failed by remember(page) { mutableStateOf(false) }
-        LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp),
+        LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = pagePadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 filters.forEach { (key, title) ->
