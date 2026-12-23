@@ -21,6 +21,8 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
     private val lock = Mutex()
     var ranking by mutableStateOf<JSONObject?>(null)
         private set
+    var pilot by mutableStateOf<PrimoPilot?>(null)
+        private set
     var directory by mutableStateOf<PrimoDirectory?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -39,6 +41,13 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
         } finally {
             if (ranking?.value("memberID") != session.ranking?.value("memberID")) {
                 directory = session.ranking?.value("memberID")?.let { PrimoDirectory(this@PrimoAccount, it) }
+            }
+            val member = session.ranking?.value("memberID")
+            val nickname = session.ranking?.value("nickname")
+            if (pilot?.member != member || pilot?.nickname != nickname) {
+                val previous = pilot
+                pilot = if (member != null && nickname != null) PrimoPilot(member, nickname) else null
+                if (previous != null) RaceAssistant.active?.takeIf { it.owner === previous }?.end()
             }
             ranking = session.ranking
             saved = file.exists()

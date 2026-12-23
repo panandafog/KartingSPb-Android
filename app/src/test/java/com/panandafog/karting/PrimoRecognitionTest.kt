@@ -12,6 +12,9 @@ class PrimoRecognitionTest {
         val response = NativeArchive.parse(html.encodeToByteArray(), 0, "primo", 0, false)!!
         val data = JSONObject(response.decodeToString()).getJSONArray("races").getJSONObject(0)
         val race = Race(data.getLong("id"), "Race", "", "", 1, primo = data.getJSONObject("primo"))
+        check(primoMatches(listOf(race), "luE") == listOf(race))
+        check(primoMatches(listOf(race), "").isEmpty())
+        check(primoMatches(listOf(race), "Red").isEmpty())
         val chart = """var graphic_data={"1":{"7":[{"date":"Dec. 7, 2026 20:15","session_id":"83","time_millisecond":30001}]}};"""
         val trends = personal("progress", JSONObject().put("responseText", chart)).getJSONArray("series").objects().map(::PrimoTrend)
         check(PrimoRecognition.candidates(listOf(race), "blue", trends) == mapOf(18L to "83"))

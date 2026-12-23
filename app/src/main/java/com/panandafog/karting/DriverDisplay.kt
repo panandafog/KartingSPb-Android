@@ -102,7 +102,7 @@ internal fun DriverDisplay(activity: Activity, target: DisplayTarget, feed: Club
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
                     Row(Modifier.fillMaxWidth().padding(end = 64.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         row.kart?.let { Text(stringResource(R.string.kart, it), color = MaterialTheme.colorScheme.primary) }
-                        Text(stringResource(R.string.laps, row.laps))
+                        if (row.hasLapCount) Text(stringResource(R.string.laps, row.laps))
                         val status = when {
                             finish -> null
                             board.disconnected -> R.string.reconnect

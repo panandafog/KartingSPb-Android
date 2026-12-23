@@ -64,7 +64,8 @@ internal class TimingStream(private val track: String, private val direct: Boole
                 it.optInt("laps", 0), it.positive("best"), it.positive("last"), it.number("gap"),
                 it.optLong("publicID").takeIf { id -> id > 0 }, it.value("person"),
                 it.positive("gapLaps"), it.number("interval"), it.positive("average"), it.number("delta"),
-                it.optLong("lapStart").takeIf { start -> start > 0 }, it.optLong("duration").takeIf { ms -> ms > 0 })
+                it.optLong("lapStart").takeIf { start -> start > 0 }, it.optLong("duration").takeIf { ms -> ms > 0 },
+                it.optLong("passing").takeIf { ms -> ms > 0 }, !it.isNull("laps"))
         }
         return Board(frame.getString("title"), rows, frame.optLong("lastPassing").takeIf { it > 0 },
             phase = phase, raceID = frame.value("raceID"), expiresAt = frame.optLong("expiresAt").takeIf { it > 0 },

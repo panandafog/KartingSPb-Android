@@ -187,4 +187,7 @@
     <string name="primo_live_more">Load earlier laps</string>
     <string name="primo_live_pits">Pit stops</string>
     <string name="primo_live_partial">Some timing data could not be updated.</string>
+    <string name="primo_recent">Matches in recent races</string>
+    <string name="primo_photo">Driver photo</string>
+    <string name="primo_retry_card">Retry membership card</string>
 </resources>

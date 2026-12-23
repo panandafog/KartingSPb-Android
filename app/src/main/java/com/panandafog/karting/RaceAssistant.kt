@@ -54,14 +54,18 @@ internal object RaceAssistant {
         if (shown) backgroundFailed = false
     }
 
-    fun check(monitor: RaceMonitor, books: Map<Club, PilotBook>) {
+    fun check(monitor: RaceMonitor, books: Map<Club, PilotBook>, primo: PrimoPilot?,
+              boards: (Club) -> Flow<Board> = LiveHub::boards) {
         if (!visible) return
         val now = System.currentTimeMillis()
         val running = active
         if (running != null) {
             val club = running.tracker.target.club
-            val book = books.getValue(club)
-            if (!book.identified || book.radioScope !== running.owner || (!book.signedIn && book.myArchiveId != running.selection)) {
+            val valid = if (club == Club.PRIMO) primo === running.owner else {
+                val book = books.getValue(club)
+                book.identified && book.radioScope === running.owner && (book.signedIn || book.myArchiveId == running.selection)
+            }
+            if (!valid) {
                 running.end()
                 return
             }
@@ -75,9 +79,14 @@ internal object RaceAssistant {
             if (!board.trackable(now)) continue
             val row = feed.participant(now) ?: continue
             if (isStopped(club, board)) continue
-            val book = books.getValue(club)
-            if (!book.identified) continue
-            start(DisplayTarget(club, board, row), book.radioScope, book.myArchiveId, LiveHub.boards(club))
+            if (club == Club.PRIMO) {
+                if (primo == null || feed.mine?.primoOwner !== primo) continue
+                start(DisplayTarget(club, board, row, primo), primo, null, boards(club))
+            } else {
+                val book = books.getValue(club)
+                if (!book.identified) continue
+                start(DisplayTarget(club, board, row), book.radioScope, book.myArchiveId, boards(club))
+            }
             return
         }
     }
@@ -111,7 +120,33 @@ internal object RaceAssistant {
             private set
         private var finishing = false
 
-        fun resetVoice() { radio = LapRadio(club) }
+        private var pending: Job? = null
+
+        fun resetVoice() {
+            pending?.cancel()
+            radio = LapRadio(club)
+            if (!lost) radio.step(tracker.board, tracker.driver, options)
+        }
+
+        private fun announce() {
+            val row = tracker.driver
+            val cue = radio.step(tracker.board, row, options) ?: return
+            speech.speak(cue.message(app, row, options))
+        }
+
+        private fun updateVoice(previous: LiveRow) {
+            if (club != Club.PRIMO || finishing) {
+                pending?.cancel()
+                announce()
+            } else if (options.enabled && (tracker.driver.laps != previous.laps || tracker.driver.passing != previous.passing)) {
+                // Apex can send the crossing, time and position in separate frames.
+                pending?.cancel()
+                pending = scope.launch {
+                    delay(350)
+                    announce()
+                }
+            }
+        }
 
         fun updatePower() { service?.keepAwake(!visible && !finishing) }
 
@@ -157,16 +192,16 @@ internal object RaceAssistant {
             scope.launch {
                 boards.collect { board ->
                     if (finishing) return@collect
+                    val previous = tracker.driver
                     when (tracker.update(board, System.currentTimeMillis())) {
                         RaceUpdate.END -> end()
                         RaceUpdate.LOST -> signalLost()
                         RaceUpdate.CURRENT, RaceUpdate.FINISH -> {
+                            val recovered = lost
                             lost = false
                             finishing = board.state == BoxPhase.FINISHED
                             if (finishing) updatePower()
-                            val row = tracker.driver
-                            val cue = radio.step(board, row, options)
-                            if (cue != null) speech.speak(cue.message(app, row, options))
+                            if (recovered) resetVoice() else updateVoice(previous)
                             service?.refresh(this@RaceRun)
                             if (finishing) {
                                 delay(15_000)
@@ -214,14 +249,14 @@ internal object RaceAssistant {
 }
 
 @Composable
-internal fun ObserveRace(monitor: RaceMonitor, books: Map<Club, PilotBook>) {
+internal fun ObserveRace(monitor: RaceMonitor, books: Map<Club, PilotBook>, primo: PrimoAccount) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, monitor) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             RaceAssistant.visibility(true)
             try {
                 while (isActive) {
-                    RaceAssistant.check(monitor, books)
+                    RaceAssistant.check(monitor, books, primo.pilot)
                     delay(750)
                 }
             } finally { RaceAssistant.visibility(false) }

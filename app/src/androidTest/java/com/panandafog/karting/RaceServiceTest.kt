@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.io.File
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
@@ -47,6 +48,56 @@ class RaceServiceTest {
                 boards.value = initial.copy(raceID = "8")
                 awaitState { RaceAssistant.active == null && notification() == null }
             } finally {
+                RaceAssistant.active?.end()
+                RaceAssistant.visibility(false)
+            }
+        }
+    }
+
+    @Test fun primoDetectionToBackgroundNotification() = runBlocking {
+        assumeTrue(RaceService.canNotify(app))
+        val options = RadioOptions.read(app)
+        assumeTrue(options.background && !options.enabled)
+        val pilot = PrimoPilot("87901", "Blue")
+        val row = LiveRow("r12", "Blue", "7", 2, 4)
+        val initial = Board("Heat", listOf(row), null, raceID = "alpha", state = BoxPhase.RUNNING)
+        val boards = MutableStateFlow(initial)
+        withContext(Dispatchers.Main) {
+            RaceAssistant.init(app)
+            RaceAssistant.visibility(true)
+            val monitor = RaceMonitor()
+            val feed = monitor.feeds.getValue(Club.PRIMO)
+            feed.board = initial
+            val lookup = CompletableDeferred<String>()
+            var queries = 0
+            val detector = launch {
+                detectPrimo(feed, pilot) { target ->
+                    queries++
+                    target.lookupMember { lookup.await() }
+                }
+            }
+            try {
+                awaitState { queries == 1 }
+                check(feed.mine == null)
+                feed.board = initial.copy(rows = listOf(row.copy(position = 1)))
+                Snapshot.sendApplyNotifications()
+                lookup.complete("D12.INF#<info id='r12' center='51' member='87901'/>")
+                awaitState { feed.offersBanner(System.currentTimeMillis()) }
+                check(feed.mine?.driver?.position == 1)
+                check(queries == 1)
+                RaceAssistant.check(monitor, emptyMap(), PrimoPilot("87901", "Blue")) { boards }
+                check(RaceAssistant.active == null)
+                RaceAssistant.check(monitor, emptyMap(), pilot) { boards }
+                awaitState { notification()?.getCharSequence(Notification.EXTRA_TITLE)?.contains(app.getString(R.string.primo)) == true }
+                RaceAssistant.visibility(false)
+                detector.cancelAndJoin()
+                check(feed.mine == null)
+                boards.value = initial.copy(rows = listOf(row.copy(laps = 5, last = 28302, best = 28302)))
+                awaitState { notification()?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.contains("28.302") == true }
+                boards.value = initial.copy(raceID = "beta")
+                awaitState { RaceAssistant.active == null && notification() == null }
+            } finally {
+                detector.cancelAndJoin()
                 RaceAssistant.active?.end()
                 RaceAssistant.visibility(false)
             }

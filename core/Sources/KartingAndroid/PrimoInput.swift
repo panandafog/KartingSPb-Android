@@ -83,16 +83,32 @@ struct PrimoInput: Decodable {
 
     private func kartPage() throws -> Data {
         struct Kart: Encodable { let number, count, best, average: Int }
-        struct Page: Encodable { let next: Int?; let url: URL?; let samples: [Sample]; let rows: [Kart] }
+        struct Run: Encodable {
+            let kart, heat, time: Int
+            let name, date, clock: String
+            let pilot, configuration: String?
+        }
+        struct Page: Encodable {
+            let next: Int?
+            let url: URL?
+            let samples: [Sample]
+            let rows: [Kart]
+            let runs: [Run]
+        }
         guard let start, start > 0 else { throw ArchiveError.format }
         let date = Date(timeIntervalSince1970: start)
         let page = try html.map { try PrimoArchiveParser.sessions($0, before: cursor, from: date) } ?? []
         let next = page.last.map { Int($0.start.timeIntervalSince1970) }
         let url = html == nil || next != nil ? PrimoArchiveParser.historyURL(before: next, from: date) : nil
         var accumulated = samples ?? []
+        // Pass race descriptions to Kotlin once. Only numeric samples travel back with the next cursor.
+        var runs: [Run] = []
         for kart in PrimoArchiveParser.kartRankings(page) {
             for result in kart.sample?.results ?? [] {
-                accumulated.append(Sample(kart: kart.id.id, heat: result.heat.id, time: result.lapTime))
+                let heat = result.heat
+                accumulated.append(Sample(kart: kart.id.id, heat: heat.id, time: result.lapTime))
+                runs.append(Run(kart: kart.id.id, heat: heat.id, time: result.lapTime, name: heat.name,
+                                date: heat.date, clock: heat.time, pilot: result.counterpartName, configuration: heat.configuration))
             }
         }
         let rows = Dictionary(grouping: accumulated, by: \.kart).compactMap { number, results -> Kart? in
@@ -104,6 +120,6 @@ struct PrimoInput: Decodable {
             guard let best = sample.results.map(\.lapTime).min(), let average = sample.averageLap else { return nil }
             return Kart(number: number, count: sample.heatCount, best: best, average: average)
         }
-        return try JSONEncoder().encode(Page(next: next, url: url, samples: accumulated, rows: rows))
+        return try JSONEncoder().encode(Page(next: next, url: url, samples: accumulated, rows: rows, runs: runs))
     }
 }

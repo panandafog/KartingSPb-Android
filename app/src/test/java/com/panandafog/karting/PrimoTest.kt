@@ -25,7 +25,10 @@ class PrimoTest {
         check(Primo.parseResults(18, html, null).single().laps.isEmpty())
         val history = """<h3><a href="/en/results/primo-karting/18">Race</a></h3>$date$table"""
         val page = Primo.kartPage(1700000000, history)
+        val run = PrimoKartRun(page.getJSONArray("runs").getJSONObject(0))
+        check(run.race.id == 18L && run.kart == 12 && run.pilot == "A" && run.time == 29030)
         val older = Primo.kartPage(1700000000, history, page)
+        check(older.getJSONArray("runs").length() == 0)
         check(!older.has("url") && older.getJSONArray("rows").getJSONObject(0).getInt("count") == 1)
     }
 
@@ -69,6 +72,8 @@ class PrimoTest {
             val karts = Primo.karts(14)
             println("karts=${karts.size}")
             check(karts.isNotEmpty() && karts.all { it.best > 0 && it.count > 0 && it.average >= it.best })
+            check(karts.all { kart -> kart.count == kart.runs.size && kart.runs.minOf { it.time } == kart.best })
+            println("kart histories=" + karts.sumOf { it.runs.size })
         }
     }
 }

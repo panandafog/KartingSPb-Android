@@ -189,4 +189,7 @@
     <string name="primo_live_more">Загрузить предыдущие круги</string>
     <string name="primo_live_pits">Пит-стопы</string>
     <string name="primo_live_partial">Часть данных хронометража не удалось обновить.</string>
+    <string name="primo_recent">Совпадения в недавних заездах</string>
+    <string name="primo_photo">Фото пилота</string>
+    <string name="primo_retry_card">Повторить загрузку карты</string>
 </resources>

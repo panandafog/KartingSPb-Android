@@ -57,6 +57,15 @@ internal object PilotLinks {
             .put("last", it.last).put("laps", it.laps).put("person", it.person)
     }))
 
+    fun primo(board: Board, pilot: PrimoPilot, lookup: PrimoLiveTarget? = null, published: String? = null): LiveRow? {
+        val evidence = JSONObject().put("member", pilot.member).put("nickname", pilot.nickname)
+            .put("race", lookup?.initial?.raceID).put("driver", lookup?.selected?.id).put("published", published)
+        val input = JSONObject().put("primary", board.snapshot(false)).put("direct", false).put("primo", evidence)
+        val bytes = NativeArchive.personal(input.toString().encodeToByteArray(), Club.PRIMO.key) ?: return null
+        val id = JSONObject(bytes.decodeToString()).value(if (lookup == null) "candidate" else "id") ?: return null
+        return board.rows.singleOrNull { it.id == id }
+    }
+
     fun personal(club: Club, primary: Board, person: String?, archive: Long?,
                  secondary: Board? = null, records: List<String> = emptyList()): LiveRow? {
         if (primary.rows.isEmpty() || (person == null && archive == null)) return null

@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -75,9 +76,7 @@ class MainActivity : ComponentActivity() {
                         requestedClub = null
                     }
                 }
-                LaunchedEffect(model.club) {
-                    if (model.club == Club.PRIMO) primo.restore()
-                }
+                LaunchedEffect(primo) { primo.restore() }
                 val results = model.results
                 val race = model.race
                 LaunchedEffect(book, race, results) {
@@ -88,8 +87,8 @@ class MainActivity : ComponentActivity() {
                 }
                 CompositionLocalProvider(LocalPilots provides book, LocalMonitor provides monitor) {
                     val live = model.club.takeIf { tab == 1 && !inAccount && pilotId == null }
-                    MonitorClubs(books, account, live)
-                    ObserveRace(monitor, books)
+                    MonitorClubs(books, account, primo.pilot, live)
+                    ObserveRace(monitor, books, primo)
                     RacePermission()
                     Box {
                         key(model.club) {
@@ -127,7 +126,8 @@ private fun ArchiveScreen(model: RacesModel, primo: PrimoAccount, tab: Int, sele
     var refresh by remember { mutableIntStateOf(0) }
     val race = model.race
     val driver = model.driver
-    val links = if (model.club == Club.PRIMO && tab == 0) primoArchiveLinks(model, primo, account) else null
+    val rankingState = rememberSaveableStateHolder()
+    val links = if (model.club == Club.PRIMO && (tab == 0 || race != null)) primoArchiveLinks(model, primo, account) else null
     val historyScroll = rememberLazyListState()
     val resultScroll = rememberLazyListState()
     BackHandler(enabled = race != null) { model.back() }
@@ -156,10 +156,13 @@ private fun ArchiveScreen(model: RacesModel, primo: PrimoAccount, tab: Int, sele
                     }
                 }
                 if (driver == null) {
-                    IconButton(onClick = { when (tab) {
-                        0 -> model.reload()
-                        1 -> LiveHub.retry(model.club)
-                        else -> refresh++
+                    IconButton(onClick = { when {
+                        race != null || tab == 0 -> model.reload()
+                        tab == 1 -> LiveHub.retry(model.club)
+                        else -> {
+                            if (model.club == Club.PRIMO) model.reload()
+                            refresh++
+                        }
                     } }) {
                         Icon(painterResource(R.drawable.refresh), stringResource(R.string.refresh), tint = colors.primary)
                     }
@@ -174,8 +177,13 @@ private fun ArchiveScreen(model: RacesModel, primo: PrimoAccount, tab: Int, sele
             }
             when {
                 tab == 1 -> if (!covered) LivePanel(model.club, primo, account, openPilot)
-                tab == 2 && model.club == Club.PRIMO -> PrimoRankings(refresh, primo, account, covered)
-                tab == 2 -> RankingPanel(model.club, refresh, openPilot)
+                tab == 2 && race == null && model.club == Club.PRIMO -> rankingState.SaveableStateProvider("primo") {
+                    PrimoRankings(refresh, primo, account, covered, model.history) { heat ->
+                        resultScroll.requestScrollToItem(0)
+                        model.open(heat)
+                    }
+                }
+                tab == 2 && race == null -> RankingPanel(model.club, refresh, openPilot)
                 driver != null -> LapTable(driver, openPilot, links)
                 race != null -> Results(model.results, resultScroll, model::reload) { drivers ->
                     if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() }) {

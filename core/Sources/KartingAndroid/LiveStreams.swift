@@ -22,6 +22,7 @@ private struct Board: Encodable {
         let average: Int?
         let delta: Int?
         let lapStart: Double?
+        let passing: Double?
         let duration: Double?
         let publicID: Int?
         let person: String?
@@ -73,6 +74,7 @@ private struct Board: Encodable {
                        best: driver.bestLap, last: driver.lastLap, gap: gap, gapLaps: gapLaps, interval: interval,
                        average: driver.averageLap, delta: metrics.laps[driver.id]?.delta,
                        lapStart: progressing ? start.map { $0.timeIntervalSince1970 * 1000 } : nil,
+                       passing: driver.lapStartedAt.map { $0.timeIntervalSince1970 * 1000 },
                        duration: progressing ? duration.map { $0 * 1000 } : nil,
                        publicID: direct ? nil : driver.archiveReference(on: track)?.id,
                        person: direct ? ActivityBoxPilotIdentity.id(driver.activityBoxPersonID) : nil)

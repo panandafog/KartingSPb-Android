@@ -9,7 +9,14 @@ import java.time.Instant
 
 internal data class PrimoRecord(val rank: Int, val name: String, val time: Int)
 internal data class PrimoGroup(val title: String?, val subtitle: String?, val archive: Boolean, val rows: List<PrimoRecord>)
-internal data class PrimoKart(val number: Int, val best: Int, val average: Int, val count: Int)
+internal data class PrimoKart(val number: Int, val best: Int, val average: Int, val count: Int, val runs: List<PrimoKartRun>)
+internal class PrimoKartRun(data: JSONObject) {
+    val kart = data.getInt("kart")
+    val time = data.getInt("time")
+    val pilot = data.value("pilot")
+    val race = Race(data.getLong("heat"), data.getString("name"), data.getString("date"),
+        data.getString("clock"), null, data.value("configuration"))
+}
 
 internal object Primo {
     private val club = Club.PRIMO
@@ -58,6 +65,7 @@ internal object Primo {
         val start = Instant.now().epochSecond - days * 86400L
         var state = kartPage(start)
         val seen = mutableSetOf<Long>()
+        val runs = mutableListOf<PrimoKartRun>()
         while (true) {
             val url = state.value("url") ?: break
             val cursor = state.optLong("next", 0)
@@ -65,9 +73,13 @@ internal object Primo {
             val html = PublicReads.load(club, url).decodeToString()
             ensureActive()
             state = kartPage(start, html, state)
+            state.getJSONArray("runs").objects().mapTo(runs, ::PrimoKartRun)
         }
+        val byKart = runs.groupBy { it.kart }
         state.getJSONArray("rows").objects().map {
-            PrimoKart(it.getInt("number"), it.getInt("best"), it.getInt("average"), it.getInt("count"))
+            val number = it.getInt("number")
+            val history = byKart[number].orEmpty().distinctBy { run -> run.race.id }.sortedByDescending { run -> run.race.id }
+            PrimoKart(number, it.getInt("best"), it.getInt("average"), it.getInt("count"), history)
         }
     }
 

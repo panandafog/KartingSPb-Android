@@ -12,7 +12,7 @@ internal val LocalMonitor = staticCompositionLocalOf<RaceMonitor> { error("No li
 internal fun Board.fresh(now: Long) =
     !disconnected && now - received in -2000L..90_000L && (expiresAt == null || now < expiresAt)
 
-internal data class DisplayTarget(val club: Club, val initial: Board, val driver: LiveRow) {
+internal data class DisplayTarget(val club: Club, val initial: Board, val driver: LiveRow, val primoOwner: PrimoPilot? = null) {
     fun resolve(board: Board): LiveRow? {
         if (initial.raceID != board.raceID || (initial.phase == null) != (board.phase == null)) return null
         if (board.raceID == null && (initial.title != board.title || initial.started != board.started)) return null
@@ -23,6 +23,7 @@ internal data class DisplayTarget(val club: Club, val initial: Board, val driver
         if (row == null || row.laps < driver.laps) return null
         if (driver.person != null && row.person != null && driver.person != row.person) return null
         if (driver.id.startsWith("kart:") && row.name != driver.name) return null
+        if (club == Club.PRIMO && (driver.name != row.name || driver.kart != row.kart)) return null
         return row
     }
 }
@@ -51,12 +52,13 @@ internal class RaceMonitor {
 }
 
 @Composable
-internal fun MonitorClubs(books: Map<Club, PilotBook>, account: BoxAccount, live: Club?) {
+internal fun MonitorClubs(books: Map<Club, PilotBook>, account: BoxAccount, primo: PrimoPilot?, live: Club?) {
     val monitor = LocalMonitor.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     for ((club, book) in books) key(club) {
         val feed = monitor.feeds.getValue(club)
-        if (book.identified || live == club || monitor.display?.club == club) {
+        val identified = if (club == Club.PRIMO) primo != null else book.identified
+        if (identified || live == club || monitor.display?.club == club) {
             LaunchedEffect(feed, lifecycle) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     try {
@@ -69,7 +71,13 @@ internal fun MonitorClubs(books: Map<Club, PilotBook>, account: BoxAccount, live
                 }
             }
         }
-        if (book.identified) {
+        if (club == Club.PRIMO && primo != null) {
+            LaunchedEffect(feed, primo, lifecycle) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    detectPrimo(feed, primo)
+                }
+            }
+        } else if (club != Club.PRIMO && book.identified) {
             LaunchedEffect(feed, book.myArchiveId, lifecycle) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     try {

@@ -72,7 +72,9 @@ internal class LapRadio(private val club: Club) {
             return null
         }
         val input = JSONObject().put("state", state).put("phase", board.state?.name ?: "SNAPSHOT")
-            .put("received", board.received).put("laps", driver.laps).put("last", driver.last)
+            .put("received", board.received).put("last", driver.last)
+            .put("laps", driver.laps.takeIf { club != Club.PRIMO || driver.hasLapCount })
+            .put("passing", driver.passing)
             .put("best", driver.best).put("remaining", board.remaining).put("frequency", options.frequency)
             .put("records", options.records).put("warnings", options.remaining)
         val output = NativeArchive.radio(input.toString().encodeToByteArray(), club.key) ?: return null

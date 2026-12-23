@@ -46,14 +46,24 @@ internal class PrimoLiveTarget(val initial: Board, val selected: LiveRow) {
             data.getBoolean("infoAvailable"))
     }
 
+    suspend fun lookupMember(transport: suspend (Request) -> String = ::fetchDetail): String? =
+        withContext(Dispatchers.IO) {
+            val info = transport(request(route(1), "info"))
+            decode(null, info).member
+        }
+
+    private fun request(route: JSONObject, key: String): Request {
+        val form = FormBody.Builder().add("port", route.getString("port"))
+            .add("request", route.getString(key)).build()
+        return Request.Builder().url(route.getString("url")).post(form)
+            .header("Origin", route.getString("origin")).build()
+    }
+
     suspend fun load(limit: Int, transport: suspend (Request) -> String = ::fetchDetail): PrimoLiveDetails =
         withContext(Dispatchers.IO) {
             val route = route(limit)
             suspend fun read(key: String) = optionalPrimo {
-                val form = FormBody.Builder().add("port", route.getString("port"))
-                    .add("request", route.getString(key)).build()
-                transport(Request.Builder().url(route.getString("url")).post(form)
-                    .header("Origin", route.getString("origin")).build())
+                transport(request(route, key))
             }
             val laps = async { read("laps") }
             val info = async { read("info") }

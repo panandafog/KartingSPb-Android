@@ -85,7 +85,7 @@ class RaceService : Service() {
             board.state == BoxPhase.PAUSED -> getString(R.string.paused)
             else -> null
         }
-        val text = listOfNotNull(status, getString(R.string.laps, row.laps),
+        val text = listOfNotNull(status, row.laps.takeIf { row.hasLapCount }?.let { getString(R.string.laps, it) },
             row.last?.let { getString(R.string.last_lap) + " " + lapTime(it) },
             row.best?.let { getString(R.string.best) + " " + lapTime(it) },
             board.remaining?.let { getString(R.string.laps_left) + " " + it }).joinToString(" · ")

@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
@@ -78,27 +79,36 @@ internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Stri
     var card by remember(linked) { mutableStateOf<JSONObject?>(null) }
     var avatar by remember(linked) { mutableStateOf<Bitmap?>(null) }
     var failed by remember(linked) { mutableStateOf(false) }
+    var cardFailed by remember(linked) { mutableStateOf(false) }
+    var cardAttempt by remember(linked) { mutableIntStateOf(0) }
     LaunchedEffect(linked, refresh) {
         failed = false
         try {
             profile = account.profile(linked)
         } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
-        if (linked == null) {
-            try {
-                card = account.card()
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
-        }
-        val url = profile?.value("portrait") ?: card?.value("portrait")
-        if (url != null) {
-            try {
-                avatar = account.portrait(url)
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { avatar = null }
-        }
+    }
+    if (linked == null) LaunchedEffect(cardAttempt) {
+        cardFailed = false
+        card = optionalPrimo { account.card() }
+        cardFailed = card == null
+    }
+    val url = profile?.value("portrait") ?: card?.value("portrait")
+    LaunchedEffect(linked, url) {
+        avatar = url?.let { optionalPrimo { account.portrait(it) } }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        avatar?.let { Image(it.asImageBitmap(), null, Modifier.size(86.dp).clip(CircleShape), contentScale = ContentScale.Crop) }
+        avatar?.let { photo ->
+            var preview by remember(photo) { mutableStateOf(false) }
+            val label = stringResource(R.string.primo_photo)
+            Image(photo.asImageBitmap(), label, Modifier.size(86.dp).clip(CircleShape).clickable { preview = true },
+                contentScale = ContentScale.Crop)
+            if (preview) Dialog(onDismissRequest = { preview = false }) {
+                Image(photo.asImageBitmap(), label, Modifier.fillMaxWidth().clickable { preview = false })
+            }
+        }
         Column {
             Text(profile?.value("nickname") ?: fallback.orEmpty(), style = MaterialTheme.typography.headlineSmall)
+            if (cardFailed) TextButton({ cardAttempt++ }) { Text(stringResource(R.string.primo_retry_card)) }
             card?.value("qrPayload")?.let { qr ->
                 var open by remember { mutableStateOf(false) }
                 Button({ open = true }) { Text(stringResource(R.string.primo_card)) }

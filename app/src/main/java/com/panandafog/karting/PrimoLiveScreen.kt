@@ -53,7 +53,7 @@ internal fun PrimoLiveScreen(target: PrimoLiveTarget, feed: ClubFeed, account: P
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (member != null) PrimoAvatar(account.directory, member, row.name)
                     Text(listOfNotNull(row.position?.let { "P$it" }, row.kart?.let { stringResource(R.string.kart, it) },
-                        stringResource(R.string.laps, row.laps)).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
+                        if (row.hasLapCount) stringResource(R.string.laps, row.laps) else null).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     row.last?.let { Metric(R.string.last_lap, lapTime(it)) }

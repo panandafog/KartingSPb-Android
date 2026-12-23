@@ -10,7 +10,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Unit, covered: Boolean) {
+internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Unit, covered: Boolean,
+                           history: Load<Race>, open: (Race) -> Unit) {
     val config = account.ranking
     var showPublic by rememberSaveable(config?.value("memberID")) { mutableStateOf(false) }
     var karts by rememberSaveable { mutableStateOf(false) }
@@ -43,6 +44,7 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
         }
     }
     if (karts) {
+        var selected by rememberSaveable(days) { mutableStateOf<Int?>(null) }
         var average by rememberSaveable { mutableStateOf(false) }
         val scores by produceState<Load<PrimoKart>>(Load.Loading, days, refresh, retry) {
             value = Load.Loading
@@ -59,7 +61,28 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
                 itemsIndexed(sorted) { rank, row ->
                     Entry(stringResource(R.string.kart, row.number.toString()), lapTime(if (average) row.average else row.best),
                         { Text((rank + 1).toString(), Modifier.width(40.dp), color = MaterialTheme.colorScheme.primary) },
-                        { Caption(stringResource(R.string.race_count, row.count)) }, null)
+                        { Caption(stringResource(R.string.race_count, row.count)) }) { selected = row.number }
+                }
+            }
+        }
+        (scores as? Load.Ready)?.items?.firstOrNull { it.number == selected }?.let { kart ->
+            PrimoPage(stringResource(R.string.kart, kart.number.toString()), { selected = null }) {
+                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        Caption("Kart-Center · " + period(days))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Metric(R.string.best, lapTime(kart.best))
+                            Metric(R.string.average, lapTime(kart.average))
+                            Metric(R.string.races, kart.count.toString())
+                        }
+                        Caption(stringResource(R.string.average_hint))
+                    }
+                    items(kart.runs, key = { it.race.id }) { run ->
+                        val race = run.race
+                        Entry(run.pilot ?: race.name, lapTime(run.time), {}, {
+                            Caption(listOfNotNull(race.date, race.time, race.configuration).joinToString(" · "))
+                        }) { open((history as? Load.Ready)?.items?.firstOrNull { it.id == race.id } ?: race) }
+                    }
                 }
             }
         }
@@ -72,19 +95,55 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
             value = Load.Loading
             value = read { Primo.records() }
         }
-        Results(records, rememberLazyListState(), { retry++ }) { groups ->
-            item { Caption(stringResource(R.string.primo_records)) }
-            groups.forEach { group ->
-                item {
-                    Text(group.title ?: stringResource(R.string.primo_archive_records), style = MaterialTheme.typography.titleMedium)
-                    Caption(listOfNotNull(if (group.archive) "Kart-Center" else "Apex Timing", group.subtitle).joinToString(" · "))
+        var search by rememberSaveable { mutableStateOf("") }
+        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            singleLine = true, label = { Text(stringResource(R.string.primo_search)) })
+        val query = search.trim()
+        val rows = (records as? Load.Ready)?.items.orEmpty()
+        val groups = remember(query, rows) {
+            rows.map { group -> group.copy(rows = group.rows.filter { it.name.contains(query, ignoreCase = true) }) }
+                .filter { it.rows.isNotEmpty() }
+        }
+        val races = remember(query, history) { primoMatches((history as? Load.Ready)?.items.orEmpty(), query) }
+        key(query) {
+            LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (records == Load.Loading || (query.isNotEmpty() && history == Load.Loading)) {
+                    item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 }
-                items(group.rows) { row ->
-                    Entry(row.name, lapTime(row.time), {
-                        Text(row.rank.toString(), Modifier.width(40.dp), color = MaterialTheme.colorScheme.primary)
-                    }, {}, null)
+                if (records == Load.Error) item { PrimoRetry { retry++ } }
+                if (races.isNotEmpty()) {
+                    item { Caption(stringResource(R.string.primo_recent)) }
+                    items(races, key = { it.id }) { race ->
+                        Entry(race.name, race.time, {}, {
+                            Caption(listOfNotNull(race.date, race.configuration).joinToString(" · "))
+                        }) { open(race) }
+                    }
+                }
+                if (groups.isEmpty() && races.isEmpty() && records is Load.Ready && history != Load.Loading) {
+                    item { Caption(stringResource(if (query.isEmpty()) R.string.empty else R.string.primo_missing)) }
+                }
+                if (groups.isNotEmpty()) item { Caption(stringResource(R.string.primo_records)) }
+                groups.forEach { group ->
+                    item {
+                        Text(group.title ?: stringResource(R.string.primo_archive_records), style = MaterialTheme.typography.titleMedium)
+                        Caption(listOfNotNull(if (group.archive) "Kart-Center" else "Apex Timing", group.subtitle).joinToString(" · "))
+                    }
+                    items(group.rows) { row ->
+                        Entry(row.name, lapTime(row.time), {
+                            Text(row.rank.toString(), Modifier.width(40.dp), color = MaterialTheme.colorScheme.primary)
+                        }, {}, null)
+                    }
                 }
             }
         }
+    }
+}
+
+// These are links to races, never an identity match based on a display name.
+internal fun primoMatches(races: List<Race>, query: String): List<Race> {
+    if (query.isBlank()) return emptyList()
+    return races.filter { race ->
+        race.primo?.optJSONArray("rows")?.objects()?.any { it.value("name")?.contains(query, ignoreCase = true) == true } == true
     }
 }

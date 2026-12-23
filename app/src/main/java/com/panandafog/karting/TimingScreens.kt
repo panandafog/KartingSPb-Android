@@ -162,7 +162,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
     val data = feed.board
     val now = timingClock()
     val mine = feed.participant(now)
-    if (club != Club.PRIMO) EngineerBar(club)
+    EngineerBar(club)
     var selected by remember { mutableStateOf<Pair<Board, LiveRow>?>(null) }
     selected?.let { (snapshot, row) ->
         if (club == Club.PRIMO) {
@@ -215,12 +215,15 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
             item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Caption(stringResource(R.string.last_lap)) } }
         }
         items(data.rows, key = { it.id }) { row ->
-            Entry(row.name, row.last?.let(::lapTime), {
+            val personal = club == Club.PRIMO && mine?.id == row.id
+            val name = if (personal) row.name + " · " + stringResource(R.string.you) else row.name
+            Entry(name, row.last?.let(::lapTime), {
                 Text(row.position?.toString() ?: "–", Modifier.width(32.dp), color = MaterialTheme.colorScheme.primary)
-                PublicAvatar(row.publicId, row.name, row.person)
+                if (personal) PrimoAvatar(primo.directory, primo.pilot?.member, row.name)
+                else PublicAvatar(row.publicId, row.name, row.person)
             }, {
                 val kart = row.kart?.let { stringResource(R.string.kart, it) }
-                val laps = stringResource(R.string.laps, row.laps)
+                val laps = if (row.hasLapCount) stringResource(R.string.laps, row.laps) else null
                 Caption(listOfNotNull(kart, laps, row.gapLabel()).joinToString(" · "))
                 row.best?.let { Caption(stringResource(R.string.best) + " · " + lapTime(it)) }
             }) {
