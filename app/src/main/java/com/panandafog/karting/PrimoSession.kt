@@ -92,7 +92,7 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
             val redirect = response.header("Location")?.let { target.resolve(it) }
             if (response.code == 401 || response.isRedirect && redirect?.encodedPath == login.encodedPath) throw PrimoExpired()
             if (!response.isSuccessful) throw IOException("Primo HTTP ${response.code}")
-            val body = response.body?.string() ?: throw IOException()
+            val body = response.body?.bounded()?.string() ?: throw IOException()
             if (target != login && (body.contains("class=\"login_form ax-form\"") || body.trim() == "not_log")) throw PrimoExpired()
             return body
         }
@@ -264,10 +264,8 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
     fun photo(url: String) = authorized {
         client.newCall(Request.Builder().url(url.cabinetUrl()).header("Accept", "image/*").build()).execute().use { response ->
             val body = response.body ?: throw IOException()
-            if (!response.isSuccessful || body.contentType()?.type != "image" || body.contentLength() > 5_000_000) throw IOException()
-            val source = body.source()
-            if (source.request(5_000_001)) throw IOException()
-            source.readByteArray()
+            if (!response.isSuccessful || body.contentType()?.type != "image") throw IOException()
+            body.bounded(MAX_PHOTO_BYTES).bytes()
         }
     }
 }

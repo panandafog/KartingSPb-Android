@@ -14,6 +14,13 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -55,6 +62,7 @@ tasks.withType<Test>().configureEach {
     dependsOn(hostCore)
     systemProperty("liveSmoke", liveSmoke.toString())
     systemProperty("java.library.path", rootProject.file("core/.build/debug").absolutePath)
-    inputs.files(rootProject.fileTree("core/Sources"), rootProject.fileTree("../KartingCore/Sources"))
+    inputs.files(rootProject.fileTree("core/Sources"), rootProject.fileTree("../KartingCore/Sources"),
+        rootProject.fileTree("../KartingCore/Resources"))
     if (liveSmoke) outputs.upToDateWhen { false }
 }

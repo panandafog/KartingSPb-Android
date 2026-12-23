@@ -1,6 +1,7 @@
 package com.panandafog.karting
 
 import android.content.Context
+import androidx.core.content.edit
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -181,14 +182,14 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         val current = rows.firstOrNull { it.same(row) } ?: row
         val rest = favorites.filterNot { it.same(current) }
         favorites = if (rest.size == favorites.size) rest + current.copy(favorite = true) else rest
-        prefs.edit().putString("favorites", JSONArray(favorites.map { it.json() }).toString()).apply()
+        prefs.edit { putString("favorites", JSONArray(favorites.map { it.json() }).toString()) }
         rebuild()
     }
 
     suspend fun toggleMe(row: PilotRow) = lock.withLock {
         if (signedIn || row.id == null) return@withLock
         selected = if (selected?.id == row.id) null else PilotRow(row.id, null, row.name)
-        prefs.edit().putString("me", selected?.json()?.toString()).apply()
+        prefs.edit { putString("me", selected?.json()?.toString()) }
         rebuild()
     }
 

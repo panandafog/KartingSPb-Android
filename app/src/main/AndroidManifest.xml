@@ -9,8 +9,9 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
     </queries>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
-    <application android:label="@string/app_name" android:icon="@drawable/ic_karting"
-        android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
+    <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:fullBackupContent="false">
         <activity xmlns:tools="http://schemas.android.com/tools" android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="unspecified" android:exported="false" tools:replace="android:screenOrientation"/>
         <service android:name=".RaceService" android:foregroundServiceType="dataSync"

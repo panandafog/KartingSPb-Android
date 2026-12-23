@@ -89,6 +89,10 @@ class RaceServiceTest {
                 check(RaceAssistant.active == null)
                 RaceAssistant.check(monitor, emptyMap(), pilot) { boards }
                 awaitState { notification()?.getCharSequence(Notification.EXTRA_TITLE)?.contains(app.getString(R.string.primo)) == true }
+                val running = checkNotNull(RaceAssistant.active)
+                val updated = RaceMonitor(monitor.feeds + (Club.PREMIUM to ClubFeed()))
+                RaceAssistant.check(updated, emptyMap(), pilot) { boards }
+                check(RaceAssistant.active === running)
                 RaceAssistant.visibility(false)
                 detector.cancelAndJoin()
                 check(feed.mine == null)

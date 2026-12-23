@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.app.Application
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -64,7 +65,7 @@ class RacesModel(app: Application) : AndroidViewModel(app) {
         historyAt = 0L
         paginated = false
         club = value
-        preferences.edit().putString("club", value.key).apply()
+        preferences.edit { putString("club", value.key) }
         race = null
         driver = null
         results = Load.Loading

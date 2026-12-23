@@ -9,6 +9,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.ConnectException
+import java.util.concurrent.TimeUnit
 
 internal data class ArchiveRoute(val url: String, val kartChrono: Boolean)
 internal data class ReadDecision(val renew: Boolean, val retryMillis: Long?, val alternate: Boolean)
@@ -69,13 +70,14 @@ internal class ProviderRequests(private val track: String) {
 internal class PublicReadFailure(val status: Int) : IOException("HTTP $status")
 
 internal object PublicReads {
-    private val client = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false).build()
+    private val client = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false)
+        .callTimeout(25, TimeUnit.SECONDS).build()
 
     suspend fun load(club: Club, url: String, accept: String = "text/html"): ByteArray {
         val request = Request.Builder().url(url).header("Accept", accept).build()
         fun read() = client.newCall(request).execute().use {
             if (!it.isSuccessful) throw PublicReadFailure(it.code)
-            it.body?.bytes() ?: throw IOException("Empty archive response")
+            it.body?.bounded()?.bytes() ?: throw IOException("Empty archive response")
         }
         currentCoroutineContext().ensureActive()
         return try {

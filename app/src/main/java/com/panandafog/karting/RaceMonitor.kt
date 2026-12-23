@@ -46,8 +46,7 @@ internal class ClubFeed {
     }
 }
 
-internal class RaceMonitor {
-    val feeds = Club.entries.associateWith { ClubFeed() }
+internal class RaceMonitor(val feeds: Map<Club, ClubFeed> = Club.entries.associateWith { ClubFeed() }) {
     var display by mutableStateOf<DisplayTarget?>(null)
 }
 

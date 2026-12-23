@@ -21,9 +21,16 @@ internal fun timingSocket(request: Request, subscription: String, track: String,
             if (subscription.isNotEmpty()) webSocket.send(subscription)
         }
         override fun onMessage(webSocket: WebSocket, text: String) {
+            if (text.length > MAX_PAGE_BYTES) {
+                close(IOException("Timing frame too large"))
+                return
+            }
             state.apply(text)?.let { trySend(it) }
         }
-        override fun onMessage(webSocket: WebSocket, bytes: ByteString) = onMessage(webSocket, bytes.utf8())
+        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            if (bytes.size > MAX_PAGE_BYTES) close(IOException("Timing frame too large"))
+            else onMessage(webSocket, bytes.utf8())
+        }
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { close(IOException()) }
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { close(IOException()) }
     })
@@ -93,36 +100,38 @@ internal class TimingStream(private val track: String, private val direct: Boole
 // An empty Activity Box frame is a valid waiting state. Don't replace it with an older heat.
 internal fun LiveHub.liveBoards(club: Club, direct: Boolean = club.requests.directLive): Flow<Board> {
     if (club == Club.PRIMO) {
-        return PublicTiming.boards(club).withFirstFrameTimeout(club.requests.timeoutMillis).catch {
+        return PublicTiming.boards(club).withFrameTimeout(club.requests.timeoutMillis).catch {
             currentCoroutineContext().ensureActive()
             emitAll(Primo.polling())
         }
     }
     if (!direct) return PublicTiming.boards(club)
     return flow { emitAll(liveEndpoint(club).boards()) }
-        .withFirstFrameTimeout(club.requests.timeoutMillis)
+        .withFrameTimeout(club.requests.timeoutMillis)
         .catch { failure ->
             currentCoroutineContext().ensureActive()
             if (!club.requests.publicFallback) throw failure
             invalidateLive(club)
-            emit(Board("", emptyList(), null))
+            emit(Board("", emptyList(), null, disconnected = true))
             emitAll(PublicTiming.boards(club))
         }
 }
 
-internal fun Flow<Board>.withFirstFrameTimeout(timeoutMillis: Long): Flow<Board> = channelFlow {
-    val timeout = launch {
-        delay(timeoutMillis)
-        close(IOException())
-    }
-    val collector = launch {
-        this@withFirstFrameTimeout.collect {
-            timeout.cancel()
-            send(it)
+// A socket may keep replying to pings after it stops sending timing frames.
+// Only the outer subscription watches inactivity so fallback feeds have time to connect.
+internal fun Flow<Board>.withFrameTimeout(firstMillis: Long, idleMillis: Long? = null): Flow<Board> = channelFlow {
+    val upstream = this@withFrameTimeout.produceIn(this)
+    try {
+        var timeout: Long? = firstMillis
+        while (true) {
+            val result = if (timeout != null) {
+                withTimeoutOrNull(timeout) { upstream.receiveCatching() } ?: throw IOException("Timing feed timed out")
+            } else upstream.receiveCatching()
+            result.exceptionOrNull()?.let { throw it }
+            send(result.getOrNull() ?: break)
+            timeout = idleMillis
         }
-        close()
-    }
-    awaitClose { timeout.cancel(); collector.cancel() }
+    } finally { upstream.cancel() }
 }
 
 // No Activity or account references. One upstream per club, including during
@@ -160,7 +169,7 @@ internal object LiveHub {
                 while (currentCoroutineContext().isActive) {
                     try {
                         val upstream = liveBoards(club, direct)
-                        emitAll(upstream.withFirstFrameTimeout(if (club == Club.PRIMO) 35_000 else 15_000))
+                        emitAll(upstream.withFrameTimeout(if (club == Club.PRIMO) 35_000 else 15_000, 95_000))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {

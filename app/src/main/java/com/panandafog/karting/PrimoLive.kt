@@ -85,7 +85,7 @@ private suspend fun fetchDetail(request: Request): String = suspendCancellableCo
             try {
                 val text = response.use {
                     if (!it.isSuccessful) throw IOException("Timing unavailable")
-                    it.body?.string() ?: throw IOException("Missing timing response")
+                    it.body?.bounded()?.string() ?: throw IOException("Missing timing response")
                 }
                 result.resume(text)
             } catch (e: IOException) {

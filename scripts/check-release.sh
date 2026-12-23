@@ -1,0 +1,46 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source scripts/env.sh
+
+tools="${ANDROID_HOME:?Set ANDROID_HOME}/build-tools/37.0.0"
+apk=app/build/outputs/apk/release/app-release-unsigned.apk
+bundle=app/build/outputs/bundle/release/app-release.aab
+
+"$tools/zipalign" -c -P 16 4 "$apk"
+badging=$("$tools/aapt" dump badging "$apk")
+grep -F "package: name='com.panandafog.karting'" <<< "$badging"
+grep -Fx "sdkVersion:'28'" <<< "$badging"
+grep -Fx "native-code: 'arm64-v8a'" <<< "$badging"
+if grep -q '^application-debuggable' <<< "$badging"; then
+    echo "Release APK is debuggable" >&2
+    exit 1
+fi
+
+# R8 must preserve the class referenced by name from the JNI entry points.
+grep -Fx 'com.panandafog.karting.NativeArchive -> com.panandafog.karting.NativeArchive:' \
+    app/build/outputs/mapping/release/mapping.txt
+for archive in "$apk" "$bundle"; do
+    prefix=""
+    if [[ "$archive" == "$bundle" ]]; then prefix=base/; fi
+    unzip -tq "$archive"
+    entries=$(unzip -Z1 "$archive")
+    for path in assets/ActivityBoxVenues.json lib/arm64-v8a/{libKartingAndroid,libc++_shared}.so; do
+        grep -Fx "$prefix$path" <<< "$entries"
+    done
+    # Check every actual packaged shared library, including third-party dependencies.
+    while IFS= read -r path; do
+        headers=$(unzip -p "$archive" "$path" | "$ndk/bin/llvm-readelf" -lW -)
+        alignments=$(awk '$1 == "LOAD" {print $NF}' <<< "$headers")
+        if [[ -z "$alignments" ]]; then
+            echo "No loadable segments in $path" >&2
+            exit 1
+        fi
+        for alignment in $alignments; do
+            if (( alignment < 16384 )); then
+                echo "Invalid 16 KB alignment in $path" >&2
+                exit 1
+            fi
+        done
+    done < <(grep -E "^${prefix}lib/arm64-v8a/.+\.so$" <<< "$entries")
+done

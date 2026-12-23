@@ -251,12 +251,14 @@ internal object RaceAssistant {
 @Composable
 internal fun ObserveRace(monitor: RaceMonitor, books: Map<Club, PilotBook>, primo: PrimoAccount) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle, monitor) {
+    val currentMonitor by rememberUpdatedState(monitor)
+    val currentBooks by rememberUpdatedState(books)
+    LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             RaceAssistant.visibility(true)
             try {
                 while (isActive) {
-                    RaceAssistant.check(monitor, books, primo.pilot)
+                    RaceAssistant.check(currentMonitor, currentBooks, primo.pilot)
                     delay(750)
                 }
             } finally { RaceAssistant.visibility(false) }

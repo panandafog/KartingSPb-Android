@@ -8,3 +8,11 @@ local.properties
 **/.swiftpm/
 .DS_Store
 *.iml
+*.keystore
+*.jks
+keystore.properties
+signing.properties
+*.apk
+*.aab
+*.apks
+*.idsig

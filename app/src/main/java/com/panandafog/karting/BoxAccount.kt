@@ -12,7 +12,10 @@ import org.json.JSONObject
 private class SessionStore(private val app: Application) {
     private fun file(club: BoxClub) = EncryptedSessionFile(app, "box-${club.key}", "karting.activitybox", club.venue)
     fun exists(club: BoxClub) = file(club).exists()
-    fun remove(club: BoxClub) = file(club).remove()
+    @Synchronized fun remove(club: BoxClub) = file(club).remove()
+    @Synchronized fun renew(club: BoxClub, data: JSONObject) {
+        if (exists(club)) save(club, data)
+    }
     fun save(club: BoxClub, data: JSONObject) = file(club).save(data)
     fun load(club: BoxClub) = file(club).load()
 }
@@ -39,8 +42,8 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     val awaitingCode get() = challenge != null
     var email by mutableStateOf("")
     var emailCode by mutableStateOf("")
-    var sessionRevision by mutableIntStateOf(0)
-        private set
+    private val sessionScopes = mutableStateMapOf<String, Any>()
+    internal fun sessionScope(club: Club) = sessionScopes[club.key]
     var saved by mutableStateOf(api.clubs.filter(store::exists))
         private set
     var club by mutableStateOf<BoxClub?>(null)
@@ -150,7 +153,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
                     profiles[target] = info
                     sessions[target] = session
                     changeEmail()
-                    sessionRevision++
+                    sessionScopes[target.key] = Any()
                     if (target !in saved) saved = saved + target
                     profile = info
                 }
@@ -172,13 +175,16 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     private suspend fun <T, R> authorized(target: BoxClub, fetch: (BoxSession) -> T, consume: suspend (T) -> R): R {
         return sessionLocks.getValue(target).withLock {
             check(target in saved)
-            val revision = sessionRevision
+            val revision = sessionScopes[target.key]
             val session = sessions[target] ?: withContext(Dispatchers.IO) { BoxSession.restore(target, store.load(target)) }
-            if (revision != sessionRevision) throw CancellationException()
+            if (revision !== sessionScopes[target.key]) throw CancellationException()
             val (active, value) = withContext(Dispatchers.IO) { api.withRenewal(session, fetch) }
-            if (revision != sessionRevision) throw CancellationException()
+            if (revision !== sessionScopes[target.key]) throw CancellationException()
             sessions[target] = active
-            if (active !== session && store.exists(target)) store.save(target, active.data)
+            if (active !== session) {
+                withContext(Dispatchers.IO) { store.renew(target, active.data) }
+                if (revision !== sessionScopes[target.key]) throw CancellationException()
+            }
             consume(value)
         }
     }
@@ -274,7 +280,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         sessions.remove(target)
         invalidate(target)
         saved = saved - target
-        sessionRevision++
+        sessionScopes[target.key] = Any()
         close()
     }
 }

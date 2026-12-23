@@ -17,6 +17,18 @@ import org.junit.runner.RunWith
 class BoxProfileTest {
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
 
+    @Test fun licenseCodeSurvivesACompleteRoundTrip() {
+        val text = "https://example.org/race?sample=123"
+        val image = licenseBitmap(text)
+        val pixels = IntArray(image.width * image.height)
+        image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+        val source = com.google.zxing.RGBLuminanceSource(image.width, image.height, pixels)
+        val bitmap = com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(source))
+        check(com.google.zxing.qrcode.QRCodeReader().decode(bitmap).text == text)
+        check(runCatching { licenseBitmap("") }.isFailure)
+        check(runCatching { licenseBitmap("a".repeat(5000)) }.isFailure)
+    }
+
     @Test fun exportedPhotoMatchesPreview() {
         val image = Bitmap.createBitmap(1000, 800, Bitmap.Config.ARGB_8888)
         image.eraseColor(Color.BLUE)

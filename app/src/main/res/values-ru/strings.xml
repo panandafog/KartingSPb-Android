@@ -273,4 +273,5 @@
     <string name="race_source_help">Для клубов с Activity Box. На публичном табло сложнее определить ваше участие. При смене источника поиск вашего заезда начнётся заново.</string>
     <string name="loading">Загрузка</string>
     <string name="cached_results">Не удалось обновить. Показаны сохранённые результаты.</string>
+    <string name="qr_render_failed">Не удалось показать QR-код.</string>
 </resources>

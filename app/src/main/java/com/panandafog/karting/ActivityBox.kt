@@ -176,17 +176,7 @@ private fun sendBytes(call: JSONObject, image: Boolean = false): ByteArray {
         if (status == 401 || status == 403 || (payload != null && status == 400)) throw Rejected(status)
         if (status !in 200..299) throw IOException()
         return connection.inputStream.use { input ->
-            if (!image) return@use input.readBytes()
-            if (connection.contentLength > 5_000_000) throw IOException()
-            val out = java.io.ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                if (out.size() + count > 5_000_000) throw IOException()
-                out.write(buffer, 0, count)
-            }
-            out.toByteArray()
+            input.readBounded(connection.contentLengthLong, if (image) MAX_PHOTO_BYTES else MAX_PAGE_BYTES)
         }
     } finally { connection.disconnect() }
 }

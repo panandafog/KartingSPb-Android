@@ -22,11 +22,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+
+private val leaderLap = Regex("Lap +([0-9]+)", RegexOption.IGNORE_CASE)
+private val lapsBehind = Regex("[+]?([0-9]+) +Laps?", RegexOption.IGNORE_CASE)
+
+@Composable
+private fun resultGapLabel(raw: String): String {
+    val gap = raw.trim()
+    val lap = leaderLap.matchEntire(gap)?.groupValues?.get(1)
+    if (lap != null) return stringResource(R.string.lap) + " " + lap
+    val behind = lapsBehind.matchEntire(gap)?.groupValues?.get(1)?.toIntOrNull() ?: return raw
+    return pluralStringResource(R.plurals.gap_laps, behind, behind)
+}
 
 private val colors = darkColorScheme(
     background = Color(0xFF101113), surface = Color(0xFF1E2024),
@@ -64,11 +77,13 @@ class MainActivity : ComponentActivity() {
                 var history by rememberSaveable(model.club) { mutableStateOf(false) }
                 var settings by rememberSaveable { mutableStateOf(false) }
                 var accountOverRace by remember(model.club) { mutableStateOf(false) }
-                val books = remember(account.sessionRevision) {
-                    Club.entries.associateWith { PilotBook(applicationContext, it, account) }
+                // Signing in at another club must not restart an ongoing race or its voice cues.
+                val books = Club.entries.associateWith { club ->
+                    remember(club, account.sessionScope(club)) { PilotBook(applicationContext, club, account) }
                 }
                 val book = books.getValue(model.club)
-                val monitor = remember(books) { RaceMonitor() }
+                val feeds = books.mapValues { (_, owner) -> remember(owner) { ClubFeed() } }
+                val monitor = remember(feeds) { RaceMonitor(feeds) }
                 var pilotId by rememberSaveable(model.club) { mutableStateOf<Long?>(null) }
                 fun openLive(club: Club) {
                     settings = false
@@ -452,7 +467,7 @@ internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? =
         }, {
             val kart = driver.kart?.let { stringResource(R.string.kart, it) }
             val count = driver.count?.let { stringResource(R.string.laps, it) }
-            Caption(listOfNotNull(kart, count, driver.gap).joinToString("  ·  "))
+            Caption(listOfNotNull(kart, count, driver.gap?.let { resultGapLabel(it) }).joinToString("  ·  "))
             if (primo != null && openProfile != null && driver.laps.isNotEmpty()) {
                 TextButton(openProfile) { Text(stringResource(R.string.pilot_profile)) }
             }

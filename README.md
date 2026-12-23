@@ -89,7 +89,18 @@ The `BoxProfileTest` device checks use a synthetic portrait. Passing `-e boxRead
 
 The `PrimoStorageTest` device checks cover encrypted storage, club isolation, live driver details across heat changes, published profile matching, mobile lap splits and progress dates using synthetic fixtures. `DriverSettingsTest` verifies that display and live preferences survive reloading in isolated test storage. The optional `RaceServiceTest` device tests simulate a personal race and check system speech without playing audio. The service test requires notifications, background tracking on, and voice off. The speech tests require a working engine and a voice for the device language.
 
-The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.14.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.14.0, prepares the toolchains, runs offline JNI unit tests and lint, builds the ARM64 debug and test APKs, and validates the release APK and Android App Bundle. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+
+### Release checks
+
+Build and verify the unsigned artifacts locally with the same toolchains.
+
+```sh
+JNI_JDK="$JAVA_HOME" ./gradlew :app:lintRelease :app:assembleRelease :app:bundleRelease
+bash scripts/check-release.sh
+```
+
+The check verifies the application ID, minimum SDK, ARM64 ABI, JNI class name, club configuration and 16 KB alignment. Before distributing a build, test the optimized APK on a device and retain the matching `app/build/outputs/mapping/release/mapping.txt` for crash reports. Keep signing keys outside the repository. CI does not sign or publish release artifacts.
 
 ## How the projects fit together
 

@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.journeyapps.barcodescanner.ScanContract
@@ -31,8 +34,11 @@ import com.journeyapps.barcodescanner.ScanOptions
 internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Composable () -> Unit) {
     val club = account.clubs.first { it.key == selected.key }
     LaunchedEffect(club) {
-        if (account.club != club) account.select(club)
-        else if (account.profile != null && account.editor == null) account.connect(club)
+        if (account.club != club) {
+            // A notification can change clubs while the previous account is still loading.
+            snapshotFlow { account.busy }.first { !it }
+            account.select(club)
+        } else if (account.profile != null && account.editor == null) account.connect(club)
     }
     val title = stringResource(R.string.club, stringResource(club.title))
     val prompt = stringResource(R.string.prompt, title)
@@ -135,11 +141,11 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
 internal fun LicenseCard(license: String, code: String?, transferPayload: String?, titleId: Int = R.string.license,
                          dismiss: () -> Unit) {
     var transfer by remember { mutableStateOf(false) }
-    val image = remember(transfer, license, transferPayload) {
-        val content = if (transfer && transferPayload != null) transferPayload else license
-        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 600, 600)
-        val pixels = IntArray(600 * 600) { if (matrix[it % 600, it / 600]) 0xff000000.toInt() else -1 }
-        Bitmap.createBitmap(pixels, 600, 600, Bitmap.Config.ARGB_8888).asImageBitmap()
+    val content = if (transfer && transferPayload != null) transferPayload else license
+    val image by key(content) {
+        produceState<Result<Bitmap>?>(null) {
+            value = withContext(Dispatchers.Default) { runCatching { licenseBitmap(content) } }
+        }
     }
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)) {
         Card {
@@ -147,7 +153,14 @@ internal fun LicenseCard(license: String, code: String?, transferPayload: String
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val title = stringResource(if (transfer) R.string.transfer else titleId)
                 Text(title)
-                Image(image, title, Modifier.fillMaxWidth().aspectRatio(1f))
+                Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                    val result = image
+                    when {
+                        result == null -> CircularProgressIndicator()
+                        result.isSuccess -> Image(result.getOrThrow().asImageBitmap(), title, Modifier.fillMaxSize())
+                        else -> Text(stringResource(R.string.qr_render_failed))
+                    }
+                }
                 if (code != null) Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleLarge)
                 if (transferPayload != null) {
                     TextButton(onClick = { transfer = !transfer }) {
@@ -158,4 +171,12 @@ internal fun LicenseCard(license: String, code: String?, transferPayload: String
             }
         }
     }
+}
+
+internal fun licenseBitmap(content: String): Bitmap {
+    require(content.isNotBlank() && content.length <= 4096)
+    val size = 600
+    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size)
+    val pixels = IntArray(size * size) { if (matrix[it % size, it / size]) 0xff000000.toInt() else -1 }
+    return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
 }

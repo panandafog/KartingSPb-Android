@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   android:
-    name: JNI tests, lint and ARM64 APK
+    name: JNI tests, lint and ARM64 builds
     runs-on: macos-26
     timeout-minutes: 35
     steps:
@@ -43,9 +43,12 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - name: Prepare Swift and NDK
         run: bash KartingSPb-Android/scripts/setup-tools.sh
-      - name: Test JNI, lint and assemble debug APK
+      - name: Test JNI, lint and verify debug and release builds
         working-directory: KartingSPb-Android
-        run: JNI_JDK="$JAVA_HOME" ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+        run: |
+          JNI_JDK="$JAVA_HOME" ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:lintRelease \
+            :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :app:bundleRelease
+          bash scripts/check-release.sh
       - name: Upload reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
