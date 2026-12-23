@@ -1,0 +1,133 @@
+package com.panandafog.karting
+
+import android.Manifest
+import android.graphics.Bitmap
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+
+@Composable
+fun BoxScreen(account: BoxAccount, selected: Club, exit: () -> Unit) {
+    val club = account.clubs.first { it.key == selected.key }
+    LaunchedEffect(club) { if (account.club != club) account.select(club) }
+    val title = stringResource(R.string.club, stringResource(club.title))
+    val prompt = stringResource(R.string.prompt, title)
+    val scanner = rememberLauncherForActivityResult(ScanContract()) {
+        if (it.contents != null) account.scan(it.contents)
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) {
+            scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt(prompt).setBeepEnabled(false).setBarcodeImageEnabled(false)
+                .setOrientationLocked(false).addExtra("SAVE_HISTORY", false))
+        } else account.cameraDenied()
+    }
+    val profile = account.profile
+    val pending = account.pending
+    var history by remember(club) { mutableStateOf(false) }
+    if (history && profile != null) {
+        PersonalPanel(account, club) { history = false }
+        return
+    }
+    val back = { if (!account.busy) { account.close(); exit() } }
+    BackHandler { back() }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = back, enabled = !account.busy) {
+                    Icon(painterResource(R.drawable.back), stringResource(R.string.back))
+                }
+                Text("Activity Box", style = MaterialTheme.typography.headlineMedium)
+            }
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+            if (account.busy || account.club != club) {
+                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+            } else if (profile != null) {
+                Text(profile.name, style = MaterialTheme.typography.headlineSmall)
+                profile.alias?.let { Text(it) }
+                profile.races?.let { Text(stringResource(R.string.race_count, it)) }
+                profile.best?.let { Text(stringResource(R.string.best) + " · " + it) }
+                val license = account.license
+                val code = account.code
+                if (license != null && code != null) {
+                    var visible by remember { mutableStateOf(false) }
+                    Button(onClick = { visible = true }) { Text(stringResource(R.string.license)) }
+                    if (visible) LicenseCard(license, code, account.transfer) { visible = false }
+                }
+                OutlinedButton(onClick = { history = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.mine))
+                }
+                TextButton(onClick = { account.forget(club); exit() }) { Text(stringResource(R.string.logout)) }
+            } else {
+                Text(prompt)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.remember), Modifier.weight(1f))
+                    Switch(account.remember, { account.remember = it })
+                }
+                Button(onClick = {
+                    camera.launch(Manifest.permission.CAMERA)
+                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan, title)) }
+                account.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                if (club in account.saved) {
+                    TextButton(onClick = { account.connect(club) }) { Text(stringResource(R.string.retry)) }
+                    TextButton(onClick = { account.forget(club); exit() }) { Text(stringResource(R.string.logout)) }
+                }
+            }
+        }
+    }
+    if (pending != null && account.club == club) {
+        AlertDialog(onDismissRequest = account::cancelScan, title = { Text(stringResource(club.title)) },
+            text = { Text(stringResource(R.string.confirm)) },
+            confirmButton = { TextButton(onClick = { account.connect(club, pending) }) { Text(stringResource(R.string.login)) } },
+            dismissButton = { TextButton(onClick = account::cancelScan) { Text(stringResource(android.R.string.cancel)) } })
+    }
+}
+
+@Composable
+private fun LicenseCard(license: String, code: String, transferPayload: String?, dismiss: () -> Unit) {
+    var transfer by remember { mutableStateOf(false) }
+    val image = remember(transfer, license, transferPayload) {
+        val content = if (transfer && transferPayload != null) transferPayload else license
+        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 600, 600)
+        val pixels = IntArray(600 * 600) { if (matrix[it % 600, it / 600]) 0xff000000.toInt() else -1 }
+        Bitmap.createBitmap(pixels, 600, 600, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)) {
+        Card {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val title = stringResource(if (transfer) R.string.transfer else R.string.license)
+                Text(title)
+                Image(image, title, Modifier.fillMaxWidth().aspectRatio(1f))
+                Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleLarge)
+                if (transferPayload != null) {
+                    TextButton(onClick = { transfer = !transfer }) {
+                        Text(stringResource(if (transfer) R.string.license else R.string.transfer))
+                    }
+                }
+                TextButton(onClick = dismiss) { Text(stringResource(android.R.string.ok)) }
+            }
+        }
+    }
+}

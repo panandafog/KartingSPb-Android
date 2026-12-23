@@ -1,0 +1,54 @@
+package com.panandafog.karting;
+
+final class NativeArchive {
+    static { System.loadLibrary("KartingAndroid"); }
+
+    // Values correspond to Input in the Swift bridge.
+    private static native byte[] decode(byte[] input, long id, String track, long cursor, int kind);
+
+    static byte[] parse(byte[] html, long heatID, String track, long cursor, boolean kartChrono) {
+        return decode(html, heatID, track, cursor, kartChrono ? 1 : 0);
+    }
+
+    static byte[] profile(byte[] html, long driverID, String track) {
+        return decode(html, driverID, track, 0, 2);
+    }
+
+    static byte[] ranking(byte[] html, String track, boolean karts) {
+        return decode(html, 0, track, 0, karts ? 4 : 3);
+    }
+
+    static byte[] history(byte[] input, String track) {
+        return decode(input, 0, track, 0, 5);
+    }
+
+    static byte[] results(byte[] input, String track) {
+        return decode(input, 0, track, 0, 6);
+    }
+
+    static byte[] protocolLinks(byte[] input, String track) {
+        return decode(input, 0, track, 0, 7);
+    }
+
+    static byte[] liveLinks(byte[] input, String track) {
+        return decode(input, 0, track, 0, 8);
+    }
+
+    static byte[] configuration(byte[] input, String track) {
+        return decode(input, 0, track, 0, 9);
+    }
+
+    static byte[] frame(byte[] input, long stream, String track, boolean direct) {
+        return decode(input, stream, track, 0, direct ? 11 : 10);
+    }
+
+    static byte[] account(byte[] input, String track) {
+        return decode(input, 0, track, 0, 12);
+    }
+
+    static byte[] scan(byte[] input, String track) {
+        return decode(input, 0, track, 0, 13);
+    }
+
+    static native void closeStream(long stream);
+}

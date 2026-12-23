@@ -1,0 +1,18 @@
+package com.panandafog.karting
+
+import org.json.JSONObject
+
+data class PilotHeat(val id: Long, val name: String, val date: String, val kart: String?, val best: String)
+
+data class PilotProfile(val name: String, val races: Int?, val laps: Int?, val heats: List<PilotHeat>) {
+    companion object {
+        internal fun decode(data: JSONObject): PilotProfile {
+            fun count(key: String) = data.optInt(key, -1).takeIf { it >= 0 }
+            val heats = data.getJSONArray("heats").objects().map {
+                PilotHeat(it.getLong("id"), it.getString("name"), it.getString("date"),
+                    it.value("kart"), lapTime(it.getInt("milliseconds")))
+            }.distinctBy { it.id }
+            return PilotProfile(data.getString("name"), count("races"), count("laps"), heats)
+        }
+    }
+}
