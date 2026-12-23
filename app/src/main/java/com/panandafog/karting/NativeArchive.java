@@ -50,5 +50,9 @@ final class NativeArchive {
         return decode(input, 0, track, 0, 13);
     }
 
+    static byte[] provider(byte[] input, String track) {
+        return decode(input, 0, track, 0, 14);
+    }
+
     static native void closeStream(long stream);
 }

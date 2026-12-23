@@ -202,7 +202,9 @@ fun LivePanel(account: BoxAccount, club: Club, refresh: Int, openPilot: (Long) -
                 val timestamp = Instant.ofEpochMilli(at).atZone(ZoneId.of("Europe/Moscow"))
                 val time = timestamp.format(DateTimeFormatter.ofPattern("dd.MM HH:mm:ss"))
                 Caption(stringResource(R.string.passing, time))
-                if (now - at > 120000 && (data.phase == null || data.phase == BoxPhase.RUNNING)) Text(stringResource(R.string.stale), color = MaterialTheme.colorScheme.primary)
+            }
+            if (data?.expiresAt?.let { now >= it } == true) {
+                Text(stringResource(R.string.stale), color = MaterialTheme.colorScheme.primary)
             }
         }
         if (data?.rows?.any { it.last != null } == true) {

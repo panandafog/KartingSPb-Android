@@ -1,0 +1,81 @@
+package com.panandafog.karting
+
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.ConnectException
+
+internal data class ArchiveRoute(val url: String, val kartChrono: Boolean)
+internal data class ReadDecision(val renew: Boolean, val retryMillis: Long?, val alternate: Boolean)
+
+internal class ProviderRequests(private val track: String) {
+    private fun plan(operation: String, fields: JSONObject.() -> Unit = {}): JSONObject {
+        val input = JSONObject().put("operation", operation).apply(fields)
+        val data = NativeArchive.provider(input.toString().encodeToByteArray(), track)
+            ?: throw IOException("Unsupported provider request")
+        return JSONObject(data.decodeToString())
+    }
+
+    private val config by lazy { plan("configuration") }
+    val usesBox get() = config.getBoolean("usesBox")
+    val directLive get() = config.getBoolean("directLive")
+    val publicFallback get() = config.getBoolean("publicFallback")
+    val timeoutMillis get() = config.getLong("timeoutMillis")
+    val subscription get() = config.getString("subscription")
+    fun socket(): Request = Request.Builder().url(config.getString("socket"))
+        .header("Origin", config.getString("origin")).build()
+
+    fun archive(id: Long, cursor: Long? = null, publicCatalog: Boolean = false): ArchiveRoute {
+        val route = plan(if (id == 0L) "history" else "heat") {
+            put("id", id)
+            put("cursor", cursor)
+            put("publicCatalog", publicCatalog)
+        }
+        return ArchiveRoute(route.getString("url"), route.getBoolean("kartChrono"))
+    }
+
+    fun profile(id: Long) = plan("profile") { put("id", id) }.getString("url")
+    fun ranking(karts: Boolean, days: Int) = plan("ranking") {
+        put("days", days)
+        put("karts", karts)
+    }.getString("url")
+
+    fun failure(status: Int?, authenticated: Boolean = false, malformed: Boolean = false, transient: Boolean = false): ReadDecision {
+        val decision = plan("failure") {
+            put("status", status)
+            put("transient", transient)
+            put("authenticated", authenticated)
+            put("malformed", malformed)
+        }
+        return ReadDecision(decision.getBoolean("renew"), decision.optLong("retryMillis").takeIf { it > 0 },
+            decision.getBoolean("alternate"))
+    }
+}
+
+internal class PublicReadFailure(val status: Int) : IOException("HTTP $status")
+
+internal object PublicReads {
+    private val client = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false).build()
+
+    suspend fun load(club: Club, url: String, accept: String = "text/html"): ByteArray {
+        val request = Request.Builder().url(url).header("Accept", accept).build()
+        fun read() = client.newCall(request).execute().use {
+            if (!it.isSuccessful) throw PublicReadFailure(it.code)
+            it.body?.bytes() ?: throw IOException("Empty archive response")
+        }
+        currentCoroutineContext().ensureActive()
+        return try {
+            read()
+        } catch (error: IOException) {
+            val decision = club.requests.failure((error as? PublicReadFailure)?.status,
+                transient = error is SocketTimeoutException || error is ConnectException)
+            delay(decision.retryMillis ?: throw error)
+            read()
+        }
+    }
+}

@@ -69,10 +69,10 @@ private func parse(_ html: String, track: RaceTrack, id: Int, cursor: Int?, kart
     let details: HeatDetails
     if kartChrono {
         let heat = HeatSummary(id: id, name: "", date: "", time: "", driverCount: nil, configuration: nil, source: .kartChronoArchive)
-        let url = URL(string: "https://rodeodrive.kartchrono.com/archive/?runId=\(id)")!
+        let url = TimingRoutes.kartChronoResults(id)
         details = try KartChronoParser.parseResults(html, heat: heat, url: url)
     } else {
-        let url = TimingArchiveParser.baseURL.appending(path: "\(track.rawValue)/heats/\(id)")
+        let url = TimingRoutes.results(on: track, id: id)
         if let page = try? TimingArchiveParser.parsePage(html, url: url) {
             details = page
         } else {
@@ -85,7 +85,7 @@ private func parse(_ html: String, track: RaceTrack, id: Int, cursor: Int?, kart
 enum Input: Int32 {
     case archive = 0, kartChrono = 1, profile = 2, drivers = 3, karts = 4
     case boxHistory = 5, boxResults = 6, protocolLinks = 7, liveLinks = 8, liveConfiguration = 9
-    case publicFrame = 10, boxFrame = 11, account = 12, license = 13
+    case publicFrame = 10, boxFrame = 11, account = 12, license = 13, provider = 14
 }
 
 private struct Record: Encodable {
@@ -122,6 +122,8 @@ private struct Profile: Encodable {
 
 private func decode(_ html: String, kind: Input, track: RaceTrack, id: Int, cursor: Int?) throws -> Data {
     switch kind {
+    case .provider:
+        return try JSONDecoder().decode(ProviderRequest.self, from: Data(html.utf8)).response(for: track)
     case .account:
         guard track.usesActivityBox else { throw ArchiveError.format }
         return try accountStep(Data(html.utf8))

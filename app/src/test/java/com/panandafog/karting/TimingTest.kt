@@ -52,7 +52,7 @@ class TimingTest {
                 drivers.firstOrNull()?.let { record ->
                     val profile = PublicTiming.profile(club, record.id)
                     val heat = profile.heats.firstOrNull()
-                    val rows = heat?.let { Archive.results(club, it.id, kartChrono = false) }.orEmpty()
+                    val rows = heat?.let { Archive.results(club, it.id, publicCatalog = true) }.orEmpty()
                     check(rows.any { it.publicId == record.id })
                     println("$club stats=${profile.races != null && profile.laps != null} heats=${profile.heats.size} ids=${rows.count { it.publicId != null }} matched=${rows.any { it.publicId == record.id }} positions=${rows.flatMap { it.laps }.count { it.position != null }}")
                 }

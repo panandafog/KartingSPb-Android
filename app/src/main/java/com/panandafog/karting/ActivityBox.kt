@@ -30,7 +30,7 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
             current to fetch(current)
         } catch (e: Rejected) {
             val code = current.code
-            if (e.status != 401 || code == null) throw e
+            if (code == null || !ProviderRequests(current.club.key).failure(e.status, authenticated = true).renew) throw e
             val renewed = confirm(current.club, code, current)
             renewed to fetch(renewed)
         }

@@ -18,12 +18,14 @@ private struct Board: Encodable {
     let title: String
     let phase: String?
     let lastPassing: Double?
+    let expiresAt: Double?
     let rows: [Row]
 
     init(race: LiveRace, track: RaceTrack, direct: Bool) {
         raceID = race.id
         title = race.name
         phase = direct ? race.flag?.rawValue.uppercased() : nil
+        expiresAt = race.timingExpiresAt.map { $0.timeIntervalSince1970 * 1000 }
         lastPassing = (race.lastPassingAt ?? race.lastNewLap).map { $0.timeIntervalSince1970 * 1000 }
         rows = race.drivers.map { driver in
             let gap: String? = switch driver.leaderGap {

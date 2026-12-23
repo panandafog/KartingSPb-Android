@@ -63,7 +63,7 @@ internal class TimingStream(private val track: String, private val direct: Boole
                 it.optLong("publicID").takeIf { id -> id > 0 })
         }
         return Board(frame.getString("title"), rows, frame.optLong("lastPassing").takeIf { it > 0 },
-            phase = phase, raceID = frame.value("raceID"))
+            phase = phase, raceID = frame.value("raceID"), expiresAt = frame.optLong("expiresAt").takeIf { it > 0 })
     }
 
     @Synchronized override fun close() {
@@ -75,19 +75,21 @@ internal class TimingStream(private val track: String, private val direct: Boole
 
 // An empty Activity Box frame is a valid waiting state. Don't replace it with an older heat.
 internal fun liveBoards(account: BoxAccount, club: Club): Flow<Board> {
-    if (!club.usesBox) return PublicTiming.boards(club)
+    if (!club.requests.directLive) return PublicTiming.boards(club)
     return flow { emitAll(account.liveEndpoint(club).boards()) }
-        .withFirstFrameTimeout()
-        .catch {
+        .withFirstFrameTimeout(club.requests.timeoutMillis)
+        .catch { failure ->
+            currentCoroutineContext().ensureActive()
+            if (!club.requests.publicFallback) throw failure
             account.invalidateLive(club)
             emit(Board("", emptyList(), null))
             emitAll(PublicTiming.boards(club))
         }
 }
 
-internal fun Flow<Board>.withFirstFrameTimeout(): Flow<Board> = channelFlow {
+internal fun Flow<Board>.withFirstFrameTimeout(timeoutMillis: Long): Flow<Board> = channelFlow {
     val timeout = launch {
-        delay(10000)
+        delay(timeoutMillis)
         close(IOException())
     }
     val collector = launch {

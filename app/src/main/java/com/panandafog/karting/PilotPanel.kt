@@ -28,7 +28,7 @@ internal fun PilotPanel(club: Club, id: Long, exit: () -> Unit) {
     LaunchedEffect(race, retry) {
         val selected = race ?: return@LaunchedEffect
         // Profile heat IDs always refer to the public archive, even for Drive.
-        protocol = read { Archive.results(club, selected.id, kartChrono = false) }
+        protocol = read { Archive.results(club, selected.id, publicCatalog = true) }
     }
     val back = {
         when {

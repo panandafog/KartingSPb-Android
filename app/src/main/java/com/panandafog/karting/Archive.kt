@@ -6,8 +6,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 data class Race(val id: Long, val name: String, val date: String, val time: String, val count: Int?)
 data class Driver(
@@ -28,30 +26,31 @@ enum class Club(val key: String, val title: Int) {
     REVO("revo", R.string.revo),
     DRIVE("drive", R.string.drive);
 
-    val usesBox get() = this != DRIVE
+    internal val requests by lazy { ProviderRequests(key) }
+    val usesBox get() = requests.usesBox
 }
 
 data class Page(val races: List<Race>, val next: Long?)
 
 object Archive {
-    private const val drive = "https://rodeodrive.kartchrono.com/archive/"
-    private const val timing = "https://timing.batyrshin.name/tracks/"
-
     suspend fun races(club: Club, before: Long? = null): Page = withContext(Dispatchers.IO) {
-        val page = JSONObject(load(club, 0, before))
+        val page = JSONObject(load(club, club.requests.archive(0, before), 0, before))
         val rows = page.getJSONArray("races").rows().map {
             Race(it.getLong("id"), it.getString("name"), it.getString("date"), it.getString("time"), it.count())
         }
-        Page(rows, page.optLong("next", 0).takeIf { it > 0 && (before == null || it < before) })
+        Page(rows, page.optLong("next", 0).takeIf { it > 0 })
     }
 
-    suspend fun results(club: Club, id: Long, kartChrono: Boolean = club == Club.DRIVE): List<Driver> = withContext(Dispatchers.IO) {
+    suspend fun results(club: Club, id: Long, publicCatalog: Boolean = false): List<Driver> = withContext(Dispatchers.IO) {
+        require(id > 0)
+        val route = club.requests.archive(id, publicCatalog = publicCatalog)
         val json = try {
-            load(club, id, kartChrono = kartChrono)
+            load(club, route, id)
         } catch (e: IOException) {
-            if (kartChrono) throw e
             ensureActive()
-            load(club, id, accept = "application/json", kartChrono = false)
+            if (route.kartChrono || !club.requests.failure((e as? PublicReadFailure)?.status,
+                    malformed = e is InvalidArchive).alternate) throw e
+            load(club, route, id, accept = "application/json")
         }
         decodeDrivers(json)
     }
@@ -66,27 +65,12 @@ object Archive {
                 row.text("bestKart"), row.text("nickname"), row.optBoolean("personal"))
         }
 
-    private fun load(club: Club, id: Long, cursor: Long? = null, accept: String = "text/html",
-                     kartChrono: Boolean = club == Club.DRIVE): String {
-        val url = if (kartChrono) {
-            URL(if (id == 0L) drive else "$drive?runId=$id")
-        } else {
-            val suffix = when {
-                id > 0 -> "/$id"
-                cursor != null -> "?start_time=$cursor"
-                else -> ""
-            }
-            URL("$timing${club.key}/heats$suffix")
-        }
-        val connection = url.openConnection() as HttpURLConnection
-        val html = try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 15_000
-            connection.setRequestProperty("Accept", accept)
-            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            connection.inputStream.use { it.readBytes() }
-        } finally { connection.disconnect() }
-        val json = NativeArchive.parse(html, id, club.key, cursor ?: 0, kartChrono) ?: throw IOException("Invalid archive")
+    private class InvalidArchive : IOException("Invalid archive")
+
+    private suspend fun load(club: Club, route: ArchiveRoute, id: Long, cursor: Long? = null,
+                             accept: String = "text/html"): String {
+        val html = PublicReads.load(club, route.url, accept)
+        val json = NativeArchive.parse(html, id, club.key, cursor ?: 0, route.kartChrono) ?: throw InvalidArchive()
         return json.decodeToString()
     }
 }
