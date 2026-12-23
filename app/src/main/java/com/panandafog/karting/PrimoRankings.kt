@@ -10,7 +10,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun PrimoRankings(refresh: Int) {
+internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Unit, covered: Boolean) {
+    val config = account.ranking
+    var showPublic by rememberSaveable(config?.value("memberID")) { mutableStateOf(false) }
     var karts by rememberSaveable { mutableStateOf(false) }
     var days by rememberSaveable { mutableIntStateOf(14) }
     var retry by remember { mutableIntStateOf(0) }
@@ -28,6 +30,16 @@ internal fun PrimoRankings(refresh: Int) {
                     }
                 }
             }
+        }
+    }
+    if (!karts && config != null) {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!showPublic, { showPublic = false }, { Text(stringResource(R.string.primo_times)) })
+            FilterChip(showPublic, { showPublic = true }, { Text(stringResource(R.string.primo_public)) })
+        }
+        if (!showPublic) {
+            PrimoBestTimes(account, config, refresh, covered)
+            return
         }
     }
     if (karts) {
@@ -52,6 +64,10 @@ internal fun PrimoRankings(refresh: Int) {
             }
         }
     } else {
+        if (config == null) {
+            if (account.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else TextButton(signIn, Modifier.fillMaxWidth()) { Text(stringResource(R.string.primo_prompt)) }
+        }
         val records by produceState<Load<PrimoGroup>>(Load.Loading, refresh, retry) {
             value = Load.Loading
             value = read { Primo.records() }

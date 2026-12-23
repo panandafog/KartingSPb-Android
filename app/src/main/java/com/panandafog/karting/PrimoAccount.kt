@@ -1,0 +1,75 @@
+package com.panandafog.karting
+
+import android.app.Application
+import android.graphics.BitmapFactory
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
+
+internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
+    private val file = EncryptedSessionFile(app, "primo-session", "karting.primo", "primo")
+    private val session = PrimoSession(object : PrimoStorage {
+        override fun read() = if (file.exists()) file.load() else null
+        override fun write(data: JSONObject?) {
+            if (data == null) file.remove() else file.save(data)
+        }
+    })
+    private val lock = Mutex()
+    var ranking by mutableStateOf<JSONObject?>(null)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<Int?>(null)
+        private set
+    var saved by mutableStateOf(file.exists())
+        private set
+
+    private suspend fun <T> access(block: PrimoSession.() -> T): T = lock.withLock {
+        try {
+            withContext(Dispatchers.IO) { session.block() }
+        } catch (e: PrimoDenied) {
+            error = R.string.primo_denied
+            throw e
+        } finally {
+            ranking = session.ranking
+            saved = file.exists()
+        }
+    }
+
+    private fun update(action: PrimoSession.() -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        viewModelScope.launch {
+            try {
+                access(action)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (error == null) error = R.string.primo_error
+            } finally { busy = false }
+        }
+    }
+
+    fun restore() {
+        if (ranking == null && saved) update { this.restore() }
+    }
+
+    fun login(email: String, password: String, remember: Boolean) = update { signIn(email.trim(), password, remember) }
+    fun logout() = update { signOut() }
+    suspend fun profile(member: String?) = access { this.profile(member) }
+    suspend fun card() = access { this.card() }
+    suspend fun page(filters: JSONObject, start: Int) = access { this.page(filters, start) }
+    suspend fun portrait(url: String) = access {
+        val data = photo(url)
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
+        BitmapFactory.decodeByteArray(data, 0, data.size, options)
+        while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 768) options.inSampleSize *= 2
+        options.inJustDecodeBounds = false
+        BitmapFactory.decodeByteArray(data, 0, data.size, options)
+    }
+}

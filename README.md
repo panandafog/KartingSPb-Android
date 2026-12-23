@@ -8,7 +8,7 @@ Karting SPb is a native Android app for following kart races in Saint Petersburg
 
 - Select a club from the title above the races. The selection persists across launches.
 - Browse recent races, driver profiles, lap charts, and results. Drive uses Kart Chrono for race history. Premium, Narvskaya, Pulkovo, and Revo use the public timing archive.
-- At Primo Karting, browse Kart-Center results, replay laps and sectors, and compare the best or average of each kart’s best laps per race. The public leaderboards combine Apex Timing categories and Kart-Center records. Account sign-in and the filtered Best Times directory are not available for Primo yet.
+- At Primo Karting, browse Kart-Center results, replay laps and sectors, and compare the best or average of each kart’s best laps per race. The public leaderboards combine Apex Timing categories and Kart-Center records.
 - Follow live timing through Activity Box where available, with public timing as a fallback. Drive uses public timing. Primo uses the Apex Timing socket with HTTP polling as a fallback. A board can still show a finished race.
 - While the app is open, it checks live boards at clubs where you signed in or selected your profile. Tap the banner to switch to your race. If the feed provides enough evidence, Live offers a shortcut to your kart.
 - Tap any driver on the board to open Driver Display in landscape. It shows position, lap times, changes from the previous lap, gaps, and race progress when available. The final screen summarizes the result.
@@ -26,10 +26,10 @@ The APK targets Android 9 or later on ARM64 devices (`arm64-v8a`). The project u
 
 ### Shared package
 
-From the Android repository root, clone [KartingCore 0.7.0](https://github.com/panandafog/KartingCore/tree/0.7.0) if the sibling checkout is missing.
+From the Android repository root, clone [KartingCore 0.8.0](https://github.com/panandafog/KartingCore/tree/0.8.0) if the sibling checkout is missing.
 
 ```sh
-git clone --branch 0.7.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
+git clone --branch 0.8.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
 ```
 
 If you already work on iOS, reuse the existing `../KartingCore` checkout. Both apps build against its current files. This repository's [core/](core) directory contains the Android bridge.
@@ -80,9 +80,9 @@ Host tests load a macOS build of the JNI bridge. Use an ARM64 Android device to 
 
 ### GitHub Actions
 
-The optional `RaceServiceTest` device tests simulate a personal race and check system speech without playing audio. The service test requires notifications, background tracking on, and voice off. The speech tests require a working engine and a voice for the device language.
+The `PrimoStorageTest` device check uses a synthetic account to verify encrypted storage and isolation between clubs. The optional `RaceServiceTest` device tests simulate a personal race and check system speech without playing audio. The service test requires notifications, background tracking on, and voice off. The speech tests require a working engine and a voice for the device language.
 
-The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.7.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.8.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
 
 ## How the projects fit together
 
@@ -100,3 +100,9 @@ Gradle builds the ARM64 library through [build-core.sh](scripts/build-core.sh) a
 Select a supported club, open the profile screen, and scan your own race license from another phone. The license must match the selected club. If the license tag differs from the sign-in code, open the sign-in QR on the source phone. Keep both codes private.
 
 With **Remember sign-in** enabled, the app encrypts each club session using Android Keystore and stores it in the app's no-backup directory. Sign out to remove it. With the switch off, the session stays in memory. An authenticated read that returns HTTP 401 triggers one renewal attempt if the session has a sign-in code. Network errors and HTTP 403 do not trigger sign-in.
+
+## Primo Karting
+
+Select Primo Karting and open Profile to sign in with your email or nickname and password. Profile shows your photo, membership QR, statistics and latest race when available. Rankings opens Best times after sign-in. Choose a category, period, gender and weight, or search for a driver. Scroll for more results. Tap a linked participant to open a published profile.
+
+With **Remember sign-in** enabled, the app encrypts your Primo login, password and cookies with a separate Android Keystore key. It checks the stored session first and retries sign-in once if it expires. With the switch off, the account stays in memory. Signing out clears the local account. Public records remain available without signing in.

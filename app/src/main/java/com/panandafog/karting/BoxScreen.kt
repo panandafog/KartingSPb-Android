@@ -132,7 +132,8 @@ fun BoxScreen(account: BoxAccount, selected: Club, exit: () -> Unit) {
 }
 
 @Composable
-private fun LicenseCard(license: String, code: String, transferPayload: String?, dismiss: () -> Unit) {
+internal fun LicenseCard(license: String, code: String?, transferPayload: String?, titleId: Int = R.string.license,
+                         dismiss: () -> Unit) {
     var transfer by remember { mutableStateOf(false) }
     val image = remember(transfer, license, transferPayload) {
         val content = if (transfer && transferPayload != null) transferPayload else license
@@ -144,10 +145,10 @@ private fun LicenseCard(license: String, code: String, transferPayload: String?,
         Card {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val title = stringResource(if (transfer) R.string.transfer else R.string.license)
+                val title = stringResource(if (transfer) R.string.transfer else titleId)
                 Text(title)
                 Image(image, title, Modifier.fillMaxWidth().aspectRatio(1f))
-                Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleLarge)
+                if (code != null) Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleLarge)
                 if (transferPayload != null) {
                     TextButton(onClick = { transfer = !transfer }) {
                         Text(stringResource(if (transfer) R.string.license else R.string.transfer))

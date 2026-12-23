@@ -156,4 +156,27 @@
     <string name="no_replay">Lap replay is unavailable for this race.</string>
     <string name="primo_archive_records">Archive records</string>
     <string name="primo_records">Public leaderboards</string>
+    <string name="primo_denied">Primo did not accept this sign-in. Please sign in again.</string>
+    <string name="primo_error">Could not load Primo data. Please try again.</string>
+    <string name="primo_login">Email or nickname</string>
+    <string name="primo_password">Password</string>
+    <string name="primo_latest">Latest race</string>
+    <string name="primo_skill">Skill level</string>
+    <string name="primo_distance">Distance</string>
+    <string name="primo_sessions">Sessions</string>
+    <string name="primo_races">Races</string>
+    <string name="primo_laps">Laps</string>
+    <string name="primo_times">Best times</string>
+    <string name="primo_search">Driver name</string>
+    <string name="primo_find">Find</string>
+    <string name="primo_missing">Driver not found</string>
+    <string name="primo_total">Results · %1$d</string>
+    <string name="primo_track">Track layout</string>
+    <string name="primo_category">Kart category</string>
+    <string name="primo_gender">Gender and weight</string>
+    <string name="primo_period">Period</string>
+    <string name="primo_prompt">Sign in for Best times and filters</string>
+    <string name="primo_position">Position</string>
+    <string name="primo_public">Public records</string>
+    <string name="primo_card">Membership card</string>
 </resources>

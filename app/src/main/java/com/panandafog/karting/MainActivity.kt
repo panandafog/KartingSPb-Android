@@ -34,6 +34,7 @@ private val colors = darkColorScheme(
 
 class MainActivity : ComponentActivity() {
     private val account by viewModels<BoxAccount>()
+    private val primo by viewModels<PrimoAccount>()
     private val model by viewModels<RacesModel>()
     private var requestedClub by mutableStateOf<Club?>(null)
 
@@ -74,6 +75,9 @@ class MainActivity : ComponentActivity() {
                         requestedClub = null
                     }
                 }
+                LaunchedEffect(model.club) {
+                    if (model.club == Club.PRIMO) primo.restore()
+                }
                 val results = model.results
                 val race = model.race
                 LaunchedEffect(book, race, results) {
@@ -89,13 +93,15 @@ class MainActivity : ComponentActivity() {
                     RacePermission()
                     Box {
                         key(model.club) {
-                            ArchiveScreen(model, tab, { tab = it }, inAccount || pilotId != null,
+                            ArchiveScreen(model, primo, tab, { tab = it }, inAccount || pilotId != null,
                                 { pilotId = it }) { inAccount = true }
                             pilotId?.let { id ->
                                 PilotPanel(model.club, id) { pilotId = null }
                             }
                         }
-                        if (inAccount && model.club.usesBox) {
+                        if (inAccount && model.club == Club.PRIMO) {
+                            PrimoScreen(primo) { inAccount = false }
+                        } else if (inAccount && model.club.usesBox) {
                             BoxScreen(account, model.club) { inAccount = false }
                         }
                         if (monitor.display == null && !account.busy) {
@@ -117,7 +123,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ArchiveScreen(model: RacesModel, tab: Int, select: (Int) -> Unit, covered: Boolean, openPilot: (Long) -> Unit, account: () -> Unit) {
+private fun ArchiveScreen(model: RacesModel, primo: PrimoAccount, tab: Int, select: (Int) -> Unit, covered: Boolean, openPilot: (Long) -> Unit, account: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     val race = model.race
     val driver = model.driver
@@ -143,7 +149,7 @@ private fun ArchiveScreen(model: RacesModel, tab: Int, select: (Int) -> Unit, co
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (race == null && model.club.usesBox) {
+                if (race == null && (model.club.usesBox || model.club == Club.PRIMO)) {
                     IconButton(onClick = account) {
                         Icon(painterResource(R.drawable.profile), stringResource(R.string.profile), tint = colors.primary)
                     }
@@ -167,7 +173,7 @@ private fun ArchiveScreen(model: RacesModel, tab: Int, select: (Int) -> Unit, co
             }
             when {
                 tab == 1 -> if (!covered) LivePanel(model.club, openPilot)
-                tab == 2 && model.club == Club.PRIMO -> PrimoRankings(refresh)
+                tab == 2 && model.club == Club.PRIMO -> PrimoRankings(refresh, primo, account, covered)
                 tab == 2 -> RankingPanel(model.club, refresh, openPilot)
                 driver != null -> LapTable(driver, openPilot)
                 race != null -> Results(model.results, resultScroll, model::reload) { drivers ->

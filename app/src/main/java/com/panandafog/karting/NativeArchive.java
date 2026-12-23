@@ -86,5 +86,9 @@ final class NativeArchive {
         return decode(input, stream, "primo", 0, 22);
     }
 
+    static byte[] primoCabinet(byte[] input) {
+        return decode(input, 0, "primo", 0, 23);
+    }
+
     static native void closeStream(long stream);
 }

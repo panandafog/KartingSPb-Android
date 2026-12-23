@@ -1,9 +1,6 @@
 package com.panandafog.karting
 
 import android.app.Application
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.AtomicFile
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,51 +8,13 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
-private class SessionStore(app: Application) {
-    private val dir = app.noBackupFilesDir
-    private fun file(club: BoxClub) = AtomicFile(dir.resolve("box-${club.key}"))
-    fun exists(club: BoxClub) = file(club).baseFile.exists()
-    fun remove(club: BoxClub) = file(club).delete()
-
-    private fun key(): SecretKey {
-        val alias = "karting.activitybox"
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(alias, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance("AES", "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build())
-        }.generateKey()
-    }
-
-    fun save(club: BoxClub, data: JSONObject) {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        cipher.updateAAD(club.venue.encodeToByteArray())
-        val bytes = cipher.iv + cipher.doFinal(data.toString().encodeToByteArray())
-        val target = file(club)
-        val out = target.startWrite()
-        try {
-            out.write(bytes)
-            target.finishWrite(out)
-        } catch (e: Exception) {
-            target.failWrite(out)
-            throw e
-        }
-    }
-
-    fun load(club: BoxClub): JSONObject {
-        val bytes = file(club).readFully()
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-        cipher.updateAAD(club.venue.encodeToByteArray())
-        return JSONObject(cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString())
-    }
+private class SessionStore(private val app: Application) {
+    private fun file(club: BoxClub) = EncryptedSessionFile(app, "box-${club.key}", "karting.activitybox", club.venue)
+    fun exists(club: BoxClub) = file(club).exists()
+    fun remove(club: BoxClub) = file(club).remove()
+    fun save(club: BoxClub, data: JSONObject) = file(club).save(data)
+    fun load(club: BoxClub) = file(club).load()
 }
 
 class BoxAccount(app: Application) : AndroidViewModel(app) {

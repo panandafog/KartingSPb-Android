@@ -1,0 +1,146 @@
+package com.panandafog.karting
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import org.json.JSONObject
+
+@Composable
+internal fun PrimoScreen(account: PrimoAccount, exit: () -> Unit) {
+    BackHandler(onBack = exit)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = exit) {
+                    Icon(painterResource(R.drawable.back), stringResource(R.string.back))
+                }
+                Text(stringResource(R.string.primo), style = MaterialTheme.typography.headlineSmall)
+            }
+            val config = account.ranking
+            if (account.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            account.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+            when {
+                config != null -> {
+                    PrimoProfile(account, null, config.value("nickname"))
+                    OutlinedButton(account::logout, enabled = !account.busy) { Text(stringResource(R.string.logout)) }
+                }
+                account.saved -> {
+                    Button(account::restore, enabled = !account.busy) { Text(stringResource(R.string.retry)) }
+                    TextButton(account::logout, enabled = !account.busy) { Text(stringResource(R.string.logout)) }
+                }
+                else -> PrimoLogin(account)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrimoLogin(account: PrimoAccount) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var save by remember { mutableStateOf(true) }
+    OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), singleLine = true,
+        label = { Text(stringResource(R.string.primo_login)) }, enabled = !account.busy,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true,
+        label = { Text(stringResource(R.string.primo_password)) }, enabled = !account.busy,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        visualTransformation = PasswordVisualTransformation())
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(save, { save = it }, enabled = !account.busy)
+        Text(stringResource(R.string.remember))
+    }
+    Button({ account.login(email, password, save) }, Modifier.fillMaxWidth(),
+        enabled = !account.busy && email.isNotBlank() && password.isNotEmpty()) { Text(stringResource(R.string.login)) }
+}
+
+@Composable
+internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: String?) {
+    var refresh by remember { mutableIntStateOf(0) }
+    var profile by remember(linked) { mutableStateOf<JSONObject?>(null) }
+    var card by remember(linked) { mutableStateOf<JSONObject?>(null) }
+    var avatar by remember(linked) { mutableStateOf<Bitmap?>(null) }
+    var failed by remember(linked) { mutableStateOf(false) }
+    LaunchedEffect(linked, refresh) {
+        failed = false
+        try {
+            profile = account.profile(linked)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
+        if (linked == null) {
+            try {
+                card = account.card()
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
+        }
+        val url = profile?.value("portrait") ?: card?.value("portrait")
+        if (url != null) {
+            try {
+                avatar = account.portrait(url)
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { avatar = null }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        avatar?.let { Image(it.asImageBitmap(), null, Modifier.size(86.dp).clip(CircleShape), contentScale = ContentScale.Crop) }
+        Column {
+            Text(profile?.value("nickname") ?: fallback.orEmpty(), style = MaterialTheme.typography.headlineSmall)
+            card?.value("qrPayload")?.let { qr ->
+                var open by remember { mutableStateOf(false) }
+                Button({ open = true }) { Text(stringResource(R.string.primo_card)) }
+                if (open) LicenseCard(qr, null, null, R.string.primo_card) { open = false }
+            }
+        }
+    }
+    if (failed) {
+        Text(stringResource(R.string.primo_error))
+        TextButton({ refresh++ }) { Text(stringResource(R.string.retry)) }
+    } else if (profile == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    val data = profile ?: return
+    val skill = listOfNotNull(data.value("skill"), data.value("skillPoints")).joinToString(" · ")
+    if (skill.isNotBlank()) PrimoStat(R.string.primo_skill, skill)
+    PrimoStat(R.string.primo_distance, data.value("distance"))
+    PrimoStat(R.string.primo_laps, data.value("lapCount"))
+    PrimoStat(R.string.primo_sessions, data.value("sessions"))
+    PrimoStat(R.string.primo_races, data.value("races"))
+    val laps = remember(data) {
+        data.getJSONArray("lastLaps").objects().map {
+            val ms = it.getInt("milliseconds")
+            Lap(it.getInt("number"), lapTime(ms), null, null, false, ms)
+        }
+    }
+    val best = data.positive("lastBestLap")?.let(::lapTime)
+    if (laps.isNotEmpty() || best != null || data.value("lastRank") != null) {
+        HorizontalDivider()
+        Text(stringResource(R.string.primo_latest), style = MaterialTheme.typography.titleLarge)
+        PrimoStat(R.string.primo_position, data.value("lastRank"))
+        PrimoStat(R.string.best, best)
+        if (laps.isNotEmpty()) {
+            LapChart(listOf(Driver("", data.value("nickname") ?: fallback.orEmpty(), null, best, laps.size, null, null, laps)))
+            for (lap in laps) PrimoStat(R.string.lap, lap.time, lap.number)
+        }
+    }
+}
+
+@Composable
+private fun PrimoStat(label: Int, value: String?, number: Int? = null) {
+    if (value == null) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Caption(listOfNotNull(stringResource(label), number?.toString()).joinToString(" "))
+        Text(value)
+    }
+}

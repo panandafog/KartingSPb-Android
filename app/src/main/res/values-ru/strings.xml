@@ -158,4 +158,27 @@
     <string name="no_replay">Для этого заезда нет повтора с временами кругов.</string>
     <string name="primo_archive_records">Рекорды из архива</string>
     <string name="primo_records">Публичные рейтинги</string>
+    <string name="primo_denied">Primo не подтвердил вход. Войдите заново.</string>
+    <string name="primo_error">Не удалось загрузить данные Primo. Попробуйте ещё раз.</string>
+    <string name="primo_login">Электронная почта или никнейм</string>
+    <string name="primo_password">Пароль</string>
+    <string name="primo_latest">Последний заезд</string>
+    <string name="primo_skill">Уровень</string>
+    <string name="primo_distance">Дистанция</string>
+    <string name="primo_sessions">Сессии</string>
+    <string name="primo_races">Гонки</string>
+    <string name="primo_laps">Круги</string>
+    <string name="primo_times">Лучшие круги</string>
+    <string name="primo_search">Имя пилота</string>
+    <string name="primo_find">Найти</string>
+    <string name="primo_missing">Пилот не найден</string>
+    <string name="primo_total">Результаты · %1$d</string>
+    <string name="primo_track">Конфигурация трассы</string>
+    <string name="primo_category">Категория карта</string>
+    <string name="primo_gender">Пол и вес</string>
+    <string name="primo_period">Период</string>
+    <string name="primo_prompt">Войти для просмотра лучших кругов с фильтрами</string>
+    <string name="primo_position">Место</string>
+    <string name="primo_public">Рекорды</string>
+    <string name="primo_card">Карта участника</string>
 </resources>

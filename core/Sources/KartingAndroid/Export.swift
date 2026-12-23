@@ -109,7 +109,7 @@ enum Input: Int32 {
     case archive = 0, kartChrono = 1, profile = 2, drivers = 3, karts = 4
     case boxHistory = 5, boxResults = 6, protocolLinks = 7, liveLinks = 8, liveConfiguration = 9
     case publicFrame = 10, boxFrame = 11, account = 12, license = 13, provider = 14, directory = 15
-    case progress = 16, kartSample = 17, kartScores = 18, personal = 19, radio = 20, primo = 21, apexPolling = 22
+    case progress = 16, kartSample = 17, kartScores = 18, personal = 19, radio = 20, primo = 21, apexPolling = 22, primoCabinet = 23
 }
 
 private struct Record: Encodable {
@@ -156,6 +156,9 @@ private func decode(_ html: String, kind: Input, track: RaceTrack, id: Int, curs
     case .primo:
         guard track == .primo else { throw ArchiveError.format }
         return try JSONDecoder().decode(PrimoInput.self, from: Data(html.utf8)).response()
+    case .primoCabinet:
+        guard track == .primo else { throw ArchiveError.format }
+        return try JSONDecoder().decode(PrimoCabinetInput.self, from: Data(html.utf8)).response()
     case .apexPolling:
         guard track == .primo, id > 0 else { throw ArchiveError.format }
         return try LiveStreams.shared.poll(html, stream: id)
