@@ -152,4 +152,8 @@
     <string name="radio_menu">Settings</string>
     <string name="radio_preview_text">Position 2. 32 point 0 4. Faster by 0 point 1 6.</string>
     <string name="radio_resume">Resume</string>
+    <string name="primo">Primo Karting</string>
+    <string name="no_replay">Lap replay is unavailable for this race.</string>
+    <string name="primo_archive_records">Archive records</string>
+    <string name="primo_records">Public leaderboards</string>
 </resources>

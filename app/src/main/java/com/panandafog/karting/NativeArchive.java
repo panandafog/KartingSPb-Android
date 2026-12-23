@@ -78,5 +78,13 @@ final class NativeArchive {
         return decode(input, 0, track, 0, 20);
     }
 
+    static byte[] primo(byte[] input) {
+        return decode(input, 0, "primo", 0, 21);
+    }
+
+    static byte[] apexPolling(byte[] input, long stream) {
+        return decode(input, stream, "primo", 0, 22);
+    }
+
     static native void closeStream(long stream);
 }

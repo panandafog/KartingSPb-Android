@@ -149,7 +149,7 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
 }
 
 @Composable
-private fun period(days: Int) = stringResource(when (days) {
+internal fun period(days: Int) = stringResource(when (days) {
     1 -> R.string.day
     7 -> R.string.week
     else -> R.string.fortnight
@@ -162,7 +162,7 @@ fun LivePanel(club: Club, openPilot: (Long) -> Unit) {
     val data = feed.board
     val now = timingClock()
     val mine = feed.participant(now)
-    EngineerBar(club)
+    if (club != Club.PRIMO) EngineerBar(club)
     var selected by remember { mutableStateOf<Pair<Board, LiveRow>?>(null) }
     selected?.let { (snapshot, row) ->
         LiveDriverInfo(club, snapshot, row, { selected = null }) { id ->
@@ -184,7 +184,11 @@ fun LivePanel(club: Club, openPilot: (Long) -> Unit) {
                 BoxPhase.FINISHED -> R.string.finished
                 else -> null
             }
-            val source = if (data.phase != null) "Activity Box" else stringResource(R.string.public_archive)
+            val source = when {
+                club == Club.PRIMO -> "Apex Timing"
+                data.phase != null -> "Activity Box"
+                else -> stringResource(R.string.public_archive)
+            }
             Caption(listOfNotNull(source, phase?.let { stringResource(it) }).joinToString(" · "))
             if (data.disconnected) Text(stringResource(R.string.reconnect), color = MaterialTheme.colorScheme.error)
             else if (data.rows.isEmpty()) Text(stringResource(R.string.waiting))
@@ -231,7 +235,7 @@ private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -
     var id by remember(row) { mutableStateOf(row.publicId) }
     LaunchedEffect(club, row) {
         try {
-            if (id == null && row.best != null && row.kart != null) {
+            if (club != Club.PRIMO && id == null && row.best != null && row.kart != null) {
                 val snapshot = withTimeoutOrNull(4500) { PublicTiming.boards(club).first() }
                 id = PilotLinks.liveId(club, row, primary, snapshot)
             }
@@ -250,7 +254,7 @@ private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -
             Button({ close(); monitor.display = DisplayTarget(club, primary, row) }, Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.driver_display))
             }
-            Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
+            if (club != Club.PRIMO) Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
                 when {
                     loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     id == null -> Caption(stringResource(R.string.no_profile))
@@ -259,6 +263,6 @@ private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -
             }
         }
     }, confirmButton = {
-        TextButton({ id?.let(open) }, enabled = id != null) { Text(stringResource(R.string.pilot_profile)) }
+        if (club != Club.PRIMO) TextButton({ id?.let(open) }, enabled = id != null) { Text(stringResource(R.string.pilot_profile)) }
     }, dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } })
 }

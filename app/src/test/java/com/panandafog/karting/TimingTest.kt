@@ -47,7 +47,7 @@ class TimingTest {
     @Test fun publicFeeds() {
         assumeTrue(java.lang.Boolean.getBoolean("liveSmoke"))
         runBlocking {
-            for (club in Club.entries) {
+            for (club in Club.entries.filter { it != Club.PRIMO }) {
                 val drivers = PublicTiming.ranking(club, false, 14)
                 drivers.firstOrNull()?.let { record ->
                     val profile = PublicTiming.profile(club, record.id)

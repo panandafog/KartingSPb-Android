@@ -15,7 +15,7 @@ class ProviderRequestsTest {
     }
 
     @Test fun requestsAreScopedAndValidated() {
-        for (club in Club.entries.filter { it != Club.DRIVE }) {
+        for (club in Club.entries.filter { it != Club.DRIVE && it != Club.PRIMO }) {
             val plan = club.requests
             check(plan.usesBox && plan.directLive && plan.publicFallback)
             check(plan.timeoutMillis == 10_000L)

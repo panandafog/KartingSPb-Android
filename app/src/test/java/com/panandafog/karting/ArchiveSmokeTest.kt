@@ -9,7 +9,7 @@ class ArchiveSmokeTest {
     @Test fun loadPublicDirectory() {
         assumeTrue(java.lang.Boolean.getBoolean("liveSmoke"))
         runBlocking {
-            for (club in Club.entries) {
+            for (club in Club.entries.filter { it != Club.PRIMO }) {
                 val url = club.requests.archive(0, publicCatalog = true).url
                 val html = PublicReads.load(club, url).decodeToString()
                 val request = JSONObject().put("operation", "recent").put("html", html)

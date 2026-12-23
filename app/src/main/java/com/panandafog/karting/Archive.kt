@@ -7,14 +7,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
-data class Race(val id: Long, val name: String, val date: String, val time: String, val count: Int?)
+data class Race(val id: Long, val name: String, val date: String, val time: String, val count: Int?, val configuration: String? = null)
 data class Driver(
     val position: String, val name: String, val kart: String?, val best: String?,
     val count: Int?, val gap: String?, val average: String?, val laps: List<Lap>, val publicId: Long? = null,
     val bestKart: String? = null, val nickname: String? = null, val personal: Boolean = false, val person: String? = null,
     val pace: DriverPace? = null
 )
-data class Lap(val number: Int, val time: String, val position: String?, val average: String?, val pace: Boolean, val milliseconds: Int, val counted: Boolean = true)
+data class Lap(val number: Int, val time: String, val position: String?, val average: String?, val pace: Boolean, val milliseconds: Int, val counted: Boolean = true,
+               val sectors: List<Int?> = emptyList())
 
 private fun JSONArray.rows() = List(length()) { getJSONObject(it) }
 private fun JSONObject.text(key: String) = optString(key).takeIf { it.isNotBlank() }
@@ -25,7 +26,8 @@ enum class Club(val key: String, val title: Int) {
     NARVSKAYA("narvskaya", R.string.narvskaya),
     PULKOVO("pulkovo", R.string.pulkovo),
     REVO("revo", R.string.revo),
-    DRIVE("drive", R.string.drive);
+    DRIVE("drive", R.string.drive),
+    PRIMO("primo", R.string.primo);
 
     internal val requests by lazy { ProviderRequests(key) }
     val usesBox get() = requests.usesBox
@@ -37,7 +39,7 @@ object Archive {
     suspend fun races(club: Club, before: Long? = null): Page = withContext(Dispatchers.IO) {
         val page = JSONObject(load(club, club.requests.archive(0, before), 0, before))
         val rows = page.getJSONArray("races").rows().map {
-            Race(it.getLong("id"), it.getString("name"), it.getString("date"), it.getString("time"), it.count())
+            Race(it.getLong("id"), it.getString("name"), it.getString("date"), it.getString("time"), it.count(), it.text("configuration"))
         }
         Page(rows, page.optLong("next", 0).takeIf { it > 0 })
     }
@@ -45,6 +47,7 @@ object Archive {
     suspend fun results(club: Club, id: Long, publicCatalog: Boolean = false): List<Driver> = withContext(Dispatchers.IO) {
         require(id > 0)
         val route = club.requests.archive(id, publicCatalog = publicCatalog)
+        if (club == Club.PRIMO) return@withContext Primo.results(route.url, id)
         val json = try {
             load(club, route, id)
         } catch (e: IOException) {
@@ -59,7 +62,10 @@ object Archive {
     internal fun decodeDrivers(json: String): List<Driver> =
         JSONArray(json).rows().map { row ->
             val laps = row.getJSONArray("laps").rows().map {
-                Lap(it.getInt("number"), it.getString("time"), it.text("position"), it.text("average"), it.getBoolean("pace"), it.getInt("milliseconds"), it.optBoolean("counted", true))
+                Lap(it.getInt("number"), it.getString("time"), it.text("position"), it.text("average"), it.getBoolean("pace"), it.getInt("milliseconds"), it.optBoolean("counted", true),
+                    it.optJSONArray("sectors")?.let { values ->
+                        List(values.length()) { i -> values.optInt(i).takeIf { ms -> ms > 0 } }
+                    }.orEmpty())
             }
             Driver(row.optString("position", "–"), row.getString("name"), row.text("kart"),
                 row.text("best"), row.count(), row.text("gap"), row.text("average"), laps, row.optLong("publicID").takeIf { it > 0 },

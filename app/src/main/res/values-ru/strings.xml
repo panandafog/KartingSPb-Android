@@ -154,4 +154,8 @@
     <string name="radio_menu">Настройки</string>
     <string name="radio_preview_text">Позиция 2. 32 точка 0 4. Быстрее на 0 точка 1 6.</string>
     <string name="radio_resume">Продолжить</string>
+    <string name="primo">Primo Karting</string>
+    <string name="no_replay">Для этого заезда нет повтора с временами кругов.</string>
+    <string name="primo_archive_records">Рекорды из архива</string>
+    <string name="primo_records">Публичные рейтинги</string>
 </resources>

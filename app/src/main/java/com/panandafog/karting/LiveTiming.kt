@@ -18,7 +18,7 @@ internal fun timingSocket(request: Request, subscription: String, track: String,
     val state = TimingStream(track, direct)
     val socket = timingClient.newWebSocket(request, object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
-            webSocket.send(subscription)
+            if (subscription.isNotEmpty()) webSocket.send(subscription)
         }
         override fun onMessage(webSocket: WebSocket, text: String) {
             state.apply(text)?.let { trySend(it) }
@@ -73,6 +73,14 @@ internal class TimingStream(private val track: String, private val direct: Boole
             state = BoxPhase.entries.firstOrNull { it.name == frame.value("state") })
     }
 
+    @Synchronized fun poll(response: String?): JSONObject {
+        check(track == Club.PRIMO.key && !direct && stream != 0L)
+        val input = JSONObject().put("response", response)
+        val bytes = NativeArchive.apexPolling(input.toString().encodeToByteArray(), stream)
+            ?: throw IOException("Invalid Apex polling response")
+        return JSONObject(bytes.decodeToString())
+    }
+
     @Synchronized override fun close() {
         if (stream == 0L) return
         NativeArchive.closeStream(stream)
@@ -81,7 +89,13 @@ internal class TimingStream(private val track: String, private val direct: Boole
 }
 
 // An empty Activity Box frame is a valid waiting state. Don't replace it with an older heat.
-private fun LiveHub.liveBoards(club: Club): Flow<Board> {
+internal fun LiveHub.liveBoards(club: Club): Flow<Board> {
+    if (club == Club.PRIMO) {
+        return PublicTiming.boards(club).withFirstFrameTimeout(club.requests.timeoutMillis).catch {
+            currentCoroutineContext().ensureActive()
+            emitAll(Primo.polling())
+        }
+    }
     if (!club.requests.directLive) return PublicTiming.boards(club)
     return flow { emitAll(liveEndpoint(club).boards()) }
         .withFirstFrameTimeout(club.requests.timeoutMillis)
@@ -129,7 +143,8 @@ internal object LiveHub {
             flow {
                 while (currentCoroutineContext().isActive) {
                     try {
-                        emitAll(liveBoards(club).withFirstFrameTimeout(15_000))
+                        val upstream = liveBoards(club)
+                        emitAll(upstream.withFirstFrameTimeout(if (club == Club.PRIMO) 35_000 else 15_000))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {

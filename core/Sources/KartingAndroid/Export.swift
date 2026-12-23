@@ -35,6 +35,7 @@ struct Lap: Encodable {
     let counted: Bool
     let pace: Bool
     let average: String?
+    var sectors: [Int?] = []
 }
 
 func resultsForDisplay(_ drivers: [DriverResult]) -> [Driver] {
@@ -58,7 +59,7 @@ private func result(_ driver: DriverResult) -> Driver {
     let laps = driver.lapResults.compactMap { lap -> Lap? in
         guard let number = lap.number, let time = lap.time else { return nil }
         return Lap(number: number, milliseconds: time, position: lap.position, time: ArchiveTime.formatted(time),
-                   counted: lap.countsForRace, pace: lap.isPaceLap && lap.countsForRace && time > 0, average: byID[String(lap.id)].map(ArchiveTime.formatted))
+                   counted: lap.countsForRace, pace: lap.isPaceLap && lap.countsForRace && time > 0, average: byID[String(lap.id)].map(ArchiveTime.formatted), sectors: lap.sectors)
     }
     return Driver(bestKart: driver.kartForBestLap, nickname: driver.nickname,
                   person: ActivityBoxPilotIdentity.id(driver.activityBoxPersonID), publicID: driver.profile?.id, position: driver.position, name: driver.name, kart: driver.kart, best: driver.bestLap,
@@ -73,16 +74,23 @@ private struct History: Encodable {
 
 private func parse(_ html: String, track: RaceTrack, id: Int, cursor: Int?, kartChrono: Bool) throws -> Data {
     if id == 0 {
-        let page = try kartChrono
-            ? ArchivePage(days: KartChronoParser.parseHistory(html))
-            : TimingArchiveParser.parseHistory(html, track: track, before: cursor)
+        let page: ArchivePage
+        if track == .primo {
+            page = try PrimoArchiveParser.history(html, before: cursor)
+        } else if kartChrono {
+            page = try ArchivePage(days: KartChronoParser.parseHistory(html))
+        } else {
+            page = try TimingArchiveParser.parseHistory(html, track: track, before: cursor)
+        }
         let races = page.days.flatMap(\.heats).map {
             Race(id: $0.id, name: $0.name, date: $0.date, time: $0.time, count: $0.driverCount, configuration: $0.configuration)
         }
         return try JSONEncoder().encode(History(races: races, next: page.nextCursor))
     }
     let details: HeatDetails
-    if kartChrono {
+    if track == .primo {
+        details = try PrimoArchiveParser.results(html, id: id, replay: nil)
+    } else if kartChrono {
         let heat = HeatSummary(id: id, name: "", date: "", time: "", driverCount: nil, configuration: nil, source: .kartChronoArchive)
         let url = TimingRoutes.kartChronoResults(id)
         details = try KartChronoParser.parseResults(html, heat: heat, url: url)
@@ -101,7 +109,7 @@ enum Input: Int32 {
     case archive = 0, kartChrono = 1, profile = 2, drivers = 3, karts = 4
     case boxHistory = 5, boxResults = 6, protocolLinks = 7, liveLinks = 8, liveConfiguration = 9
     case publicFrame = 10, boxFrame = 11, account = 12, license = 13, provider = 14, directory = 15
-    case progress = 16, kartSample = 17, kartScores = 18, personal = 19, radio = 20
+    case progress = 16, kartSample = 17, kartScores = 18, personal = 19, radio = 20, primo = 21, apexPolling = 22
 }
 
 private struct Record: Encodable {
@@ -145,6 +153,12 @@ private func decode(_ html: String, kind: Input, track: RaceTrack, id: Int, curs
         return try JSONEncoder().encode(KartSample(html: html, track: track, id: id))
     case .kartScores:
         return try JSONEncoder().encode(KartSample.scores(Data(html.utf8), track: track, days: id))
+    case .primo:
+        guard track == .primo else { throw ArchiveError.format }
+        return try JSONDecoder().decode(PrimoInput.self, from: Data(html.utf8)).response()
+    case .apexPolling:
+        guard track == .primo, id > 0 else { throw ArchiveError.format }
+        return try LiveStreams.shared.poll(html, stream: id)
     case .radio:
         return try JSONDecoder().decode(RadioInput.self, from: Data(html.utf8)).response()
     case .personal:

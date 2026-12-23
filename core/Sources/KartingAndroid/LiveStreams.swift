@@ -85,6 +85,8 @@ final class LiveStreams: @unchecked Sendable {
     static let shared = LiveStreams()
     private let lock = NSLock()
     private var metrics: [Int: Metrics] = [:]
+    private var apex: [Int: ApexLiveState] = [:]
+    private var polling: [Int: ApexLivePolling] = [:]
     private var archive: [Int: TimingLiveState] = [:]
     private var directRaces: [Int: LiveRace] = [:]
 
@@ -99,6 +101,11 @@ final class LiveStreams: @unchecked Sendable {
                 }
                 race = snapshot.race(at: now, previous: directRaces[stream])
                 directRaces[stream] = race
+            } else if track == .primo {
+                guard let frame = apex[stream, default: ApexLiveState()].apply(text, receivedAt: now) else {
+                    throw ArchiveError.format
+                }
+                race = frame
             } else if let frame = archive[stream, default: TimingLiveState(track: track)].apply(text, now: now) {
                 race = frame
             } else {
@@ -109,9 +116,24 @@ final class LiveStreams: @unchecked Sendable {
         return try JSONEncoder().encode(board)
     }
 
+    func poll(_ text: String, stream: Int) throws -> Data {
+        struct Input: Decodable { let response: String? }
+        struct Output: Encodable { let url: URL; let payload: String? }
+        let input = try JSONDecoder().decode(Input.self, from: Data(text.utf8))
+        return try lock.withLock {
+            var state = polling[stream] ?? ApexLivePolling()
+            let payload = try input.response.flatMap { try state.payload(from: $0) }
+            let url = state.nextURL(at: Date())
+            polling[stream] = state
+            return try JSONEncoder().encode(Output(url: url, payload: payload))
+        }
+    }
+
     func close(_ stream: Int) {
         lock.withLock {
             metrics[stream] = nil
+            apex[stream] = nil
+            polling[stream] = nil
             archive[stream] = nil
             directRaces[stream] = nil
         }

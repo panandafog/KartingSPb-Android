@@ -19,7 +19,6 @@ struct ProviderRequest: Decodable {
     let transient: Bool?
 
     func response(for track: RaceTrack) throws -> Data {
-        guard track != .primo else { throw ArchiveError.format }
         let encoder = JSONEncoder()
         switch operation {
         case .configuration:
@@ -29,8 +28,9 @@ struct ProviderRequest: Decodable {
                 directLive: plan.primary == .activityBox,
                 publicFallback: plan.fallback == .publicBoard,
                 timeoutMillis: LiveFeedPlan.firstSnapshotTimeout * 1000,
-                socket: TimingRoutes.publicSocket, origin: TimingRoutes.publicOrigin,
-                subscription: TimingRoutes.subscription(for: track)
+                socket: plan.primary == .apex ? ApexLiveState.socket : TimingRoutes.publicSocket,
+                origin: plan.primary == .apex ? ApexLiveState.origin : TimingRoutes.publicOrigin,
+                subscription: plan.primary == .apex ? "" : TimingRoutes.subscription(for: track)
             ))
         case .history, .heat:
             let archive = publicCatalog == true ? track.catalogArchive : track.historyArchive
@@ -38,13 +38,22 @@ struct ProviderRequest: Decodable {
             let url: URL
             if operation == .history {
                 guard cursor == nil || (!direct && (cursor ?? 0) > 0) else { throw ArchiveError.format }
-                url = direct ? TimingRoutes.kartChronoArchive : TimingArchiveParser.historyURL(for: track, before: cursor)
+                switch archive {
+                case .kartChrono: url = TimingRoutes.kartChronoArchive
+                case .kartCenter: url = PrimoArchiveParser.historyURL(before: cursor)
+                case .timing: url = TimingArchiveParser.historyURL(for: track, before: cursor)
+                }
             } else {
                 guard let id, id > 0 else { throw ArchiveError.format }
-                url = direct ? TimingRoutes.kartChronoResults(id) : TimingRoutes.results(on: track, id: id)
+                switch archive {
+                case .kartChrono: url = TimingRoutes.kartChronoResults(id)
+                case .kartCenter: url = PrimoArchiveParser.url.appending(path: String(id))
+                case .timing: url = TimingRoutes.results(on: track, id: id)
+                }
             }
             return try encoder.encode(Route(url: url, kartChrono: direct))
         case .profile:
+            guard track != .primo else { throw ArchiveError.format }
             guard let id, let reference = TimingProfileReference(track: track, kind: karts == true ? .kart : .driver, id: id) else {
                 throw ArchiveError.format
             }
@@ -54,6 +63,7 @@ struct ProviderRequest: Decodable {
             }
             return try encoder.encode(Route(url: reference.url))
         case .ranking:
+            guard track != .primo else { throw ArchiveError.format }
             guard let period = TimingPeriod.allCases.first(where: { $0.days == days }) else { throw ArchiveError.format }
             let scope = TimingRankingScope(track: track, period: period)
             return try encoder.encode(Route(url: TimingProfileParser.rankingURL(for: scope, kind: karts == true ? .kart : .driver)))

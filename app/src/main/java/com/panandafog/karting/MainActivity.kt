@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                 val results = model.results
                 val race = model.race
                 LaunchedEffect(book, race, results) {
-                    if (race != null && results is Load.Ready) {
+                    if (model.club != Club.PRIMO && race != null && results is Load.Ready) {
                         book.observe(race, results.items)
                         if (book.signedIn) book.load()
                     }
@@ -167,9 +167,13 @@ private fun ArchiveScreen(model: RacesModel, tab: Int, select: (Int) -> Unit, co
             }
             when {
                 tab == 1 -> if (!covered) LivePanel(model.club, openPilot)
+                tab == 2 && model.club == Club.PRIMO -> PrimoRankings(refresh)
                 tab == 2 -> RankingPanel(model.club, refresh, openPilot)
                 driver != null -> LapTable(driver, openPilot)
                 race != null -> Results(model.results, resultScroll, model::reload) { drivers ->
+                    if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() }) {
+                        item { Caption(stringResource(R.string.no_replay)) }
+                    }
                     driverRows(drivers, profile = openPilot, open = model::laps)
                 }
                 else -> Results(model.history, historyScroll, model::reload) { races ->
@@ -178,6 +182,7 @@ private fun ArchiveScreen(model: RacesModel, tab: Int, select: (Int) -> Unit, co
                         item { Text(day, Modifier.padding(top = 12.dp, bottom = 4.dp), color = colors.primary) }
                         items(rows, key = { it.id }) { row ->
                             Entry(row.name, row.time, {}, {
+                                row.configuration?.let { Caption(it) }
                                 row.count?.let { Caption(stringResource(R.string.drivers, it)) }
                             }) {
                                 resultScroll.requestScrollToItem(0)
@@ -198,17 +203,26 @@ private fun ArchiveScreen(model: RacesModel, tab: Int, select: (Int) -> Unit, co
 }
 
 @Composable
+private fun clubName(club: Club) = if (club == Club.PRIMO) stringResource(club.title)
+    else stringResource(R.string.club, stringResource(club.title))
+
+@Composable
 private fun ClubMenu(club: Club, tab: Int, select: (Club) -> Unit, modifier: Modifier) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
         Column(Modifier.fillMaxWidth().clickable { expanded = true }.padding(8.dp)) {
             Caption(when {
+                club == Club.PRIMO -> when (tab) {
+                    0 -> "Kart-Center"
+                    1 -> "Apex Timing"
+                    else -> "Apex Timing · Kart-Center"
+                }
                 tab == 1 -> stringResource(R.string.live)
                 club == Club.DRIVE && tab == 0 -> "Kart Chrono"
                 else -> stringResource(R.string.public_archive)
             })
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.club, stringResource(club.title)),
+                Text(clubName(club),
                     Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(" ▾", color = colors.primary)
@@ -216,7 +230,7 @@ private fun ClubMenu(club: Club, tab: Int, select: (Club) -> Unit, modifier: Mod
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             Club.entries.forEach { option ->
-                DropdownMenuItem(text = { Text(stringResource(R.string.club, stringResource(option.title))) },
+                DropdownMenuItem(text = { Text(clubName(option)) },
                     trailingIcon = { if (option == club) Text("✓", color = colors.primary) },
                     onClick = { expanded = false; select(option) })
             }
@@ -311,6 +325,11 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null) {
             }
             LapRow(lap.number.toString(), lap.position ?: "–", lap.time + if (lap.pace) "" else "*",
                 lap.average ?: "–", color)
+            if (lap.sectors.any { it != null }) {
+                Caption(lap.sectors.mapIndexedNotNull { i, ms ->
+                    ms?.let { "S${i + 1} · ${lapTime(it)}" }
+                }.joinToString("   "))
+            }
         }
         if (driver.laps.any { !it.pace }) item { Caption(stringResource(R.string.omitted)) }
     }
