@@ -1,45 +1,81 @@
 # Karting SPb for Android
 
-Local Android prototype for Drive (Kart Chrono) and the Premium, Narvskaya, Pulkovo and Revo public timing archives. Select a club from the title above the races. The selection persists across launches. Kotlin handles HTTPS, navigation and Material 3 screens. KartingCore handles authentication requests, account and license decoding, public archives, Activity Box history and protocols, pilot matching, live snapshots, incremental timing updates and lap calculations. Kotlin owns the network connections and closes each native stream when collection stops. JNI passes UTF-8 bytes between the two runtimes.
+Karting SPb is a native Android app for following kart races in Saint Petersburg, Russia. The prototype uses Kotlin and Jetpack Compose for the interface and shares timing and account logic with the iOS app through Swift.
 
-The Live tab uses the Activity Box feed where available, with public timing as a fallback. Drive uses public timing. The feed can include finished races. Rankings show the best laps for drivers or karts over 1, 7 or 14 days. Activity Box profiles include My races, race results and lap times when published.
+[iOS app](https://github.com/panandafog/KartingSPb) · [Shared Swift package](https://github.com/panandafog/KartingCore) · [Project issues](https://github.com/panandafog/KartingSPb/issues)
 
-## Build on this Mac
+## Features
 
-Open this directory in Android Studio or run
+- Select a club from the title above the races. The selection persists across launches.
+- Browse recent races, driver profiles, lap charts, and results. Drive uses Kart Chrono for race history. Premium, Narvskaya, Pulkovo, and Revo use the public timing archive.
+- Follow live timing through Activity Box where available, with public timing as a fallback. Drive uses public timing. A board can still show a finished race.
+- Compare the best laps for drivers or karts over 1, 7, or 14 days.
 
-```sh
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-./gradlew :app:assembleDebug
-```
+## Build on macOS
 
-The APK is at `app/build/outputs/apk/debug/app-debug.apk`. Requires Android 9+ on arm64-v8a. Compile and target SDK 37.
+The APK targets Android 9 or later on ARM64 devices (`arm64-v8a`). The project uses Android SDK 37. You need this repository and KartingCore. The iOS checkout is optional.
 
-Clone [KartingCore](https://github.com/panandafog/KartingCore) next to this checkout before building. Run the following in the Android project directory if the package is missing.
+### Shared package
+
+From the Android repository root, clone [KartingCore 0.1.0](https://github.com/panandafog/KartingCore/tree/0.1.0) if the sibling checkout is missing.
 
 ```sh
 git clone --branch 0.1.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
 ```
 
-Keep the shared Swift package at `../KartingCore`. Android builds independently of the iOS checkout. `core/Sources/KartingAndroid` exports the shared models to Kotlin through the C bridge in `core/Sources/Bridge`. Change parsing and calculations in the shared package and run `swift test --package-path ../KartingCore`.
+If you already work on iOS, reuse the existing `../KartingCore` checkout. Both apps build against its current files. This repository's [core/](core) directory contains the Android bridge.
 
-The Android build uses the local Swift.org 6.4.4 macOS toolchain, matching Swift Android SDK and NDK r30 in `.tools`. See `scripts/env.sh` for paths. Gradle invokes swiftc directly for ARM64. The host unit and smoke tests use SwiftPM and a full JDK with JNI headers (override with `JNI_JDK`). The local toolchains and SDK path are ignored. They need separate setup on another machine.
+### Toolchains
 
-## Smoke checks
+Install Android SDK 37 and set `ANDROID_HOME` or configure `sdk.dir` in `local.properties`. The current [build environment](scripts/env.sh) also expects three unpacked toolchains under the ignored `.tools/` directory. Gradle does not download them.
+
+| Component | Expected path relative to the Android repository |
+| --- | --- |
+| Swift 6.4.4 for macOS | `.tools/swift-dist/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/bin/swiftc` |
+| Swift SDK for Android 6.4.4 | `.tools/sdks/swift-6.4.4-RELEASE_android.artifactbundle/swift-android/` |
+| Android NDK r30 | `.tools/android-ndk-r30/` |
+
+Open the project in Android Studio or build with the Gradle wrapper. The following commands assume a standard Android Studio installation on macOS.
 
 ```sh
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+./gradlew :app:assembleDebug
+```
+
+The APK is at `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Verification
+
+The host tests use SwiftPM and a full JDK with `include/jni.h` and `include/darwin/jni_md.h`. The runtime bundled with Android Studio may lack these headers. Set `JNI_JDK` to your full JDK if its location differs from the default in [build-host.sh](scripts/build-host.sh).
+
+```sh
+export JNI_JDK="/Library/Java/JavaVirtualMachines/openjdk.jdk/Contents/Home"
 ./gradlew :app:lintDebug :app:testDebugUnitTest
+swift test --package-path ../KartingCore
+```
+
+The default unit tests use local fixtures. To exercise public races, rankings, and timing feeds for all five clubs, run the optional network checks. They use guest sessions for the four Activity Box clubs.
+
+```sh
 ./gradlew :app:testDebugUnitTest -PliveSmoke
 ```
 
-The opt-in test fetches public races from all five clubs through Kotlin and calls the macOS build of the Swift parser through JNI. It does not execute Android binaries or test Compose. Without the flag, local fixtures still exercise the JNI bridge and the network tests are skipped.
+Host tests load a macOS build of the JNI bridge. Use an ARM64 Android device to verify the APK and Compose screens. For an offline Kart Chrono check, run `scripts/smoke.sh history.html results.html RUN_ID` with saved pages for a race with timed laps.
 
-For an offline check with saved HTML, run `scripts/smoke.sh history.html results.html RUN_ID` for a race with timed laps.
+## How the projects fit together
+
+| Location | Responsibility |
+| --- | --- |
+| [app/src/main](app/src/main) | Kotlin UI, HTTP and WebSocket connections, Android Keystore, and JNI entry points |
+| [core/Sources/Bridge](core/Sources/Bridge) | C bindings between Java and Swift |
+| [core/Sources/KartingAndroid](core/Sources/KartingAndroid) | Swift adapters for Android requests, responses, and timing streams |
+| [KartingCore](https://github.com/panandafog/KartingCore) | Shared provider formats, accounts, timing state, pilot matching, and lap calculations |
+
+Gradle builds the ARM64 library through [build-core.sh](scripts/build-core.sh) and bundles the club configuration from `../KartingCore/Resources`. The host build uses [core/Package.swift](core/Package.swift). See [AGENTS.md](AGENTS.md) for the workflow when changing both repositories.
 
 ## Activity Box
 
-Choose an Activity Box club in the race list, use the profile icon and scan your own race license from another phone. The license must match the selected club. If the license tag differs from the sign-in code, open the sign-in QR on the source phone. The QR contains a reusable credential. Keep it private.
+Select a supported club, open the profile screen, and scan your own race license from another phone. The license must match the selected club. If the license tag differs from the sign-in code, open the sign-in QR on the source phone. Keep both codes private.
 
-The app can reopen existing Android sessions. A failed authenticated read with HTTP 401 triggers one renewal attempt if the session has a sign-in code. Network errors and HTTP 403 do not trigger sign-in.
-
-The app reads the club configuration from `../KartingCore/Resources`. With Remember sign-in enabled, Android encrypts each club session using Android Keystore and stores it in the app's no-backup directory. Sign out to remove it. With the switch off, the session stays in memory. The optional live smoke checks also open guest sessions for all four Activity Box clubs without submitting a login code and check public rankings and timing feeds.
+With **Remember sign-in** enabled, the app encrypts each club session using Android Keystore and stores it in the app's no-backup directory. Sign out to remove it. With the switch off, the session stays in memory. An authenticated read that returns HTTP 401 triggers one renewal attempt if the session has a sign-in code. Network errors and HTTP 403 do not trigger sign-in.
