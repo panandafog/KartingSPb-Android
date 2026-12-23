@@ -21,7 +21,7 @@ private val graphite = darkColorScheme(
     surfaceContainer = Color(0xFF202125), surfaceContainerHigh = Color(0xFF2A2B30),
     surfaceContainerHighest = Color(0xFF35363B), surfaceDim = Color(0xFF141518),
     surfaceBright = Color(0xFF414247), outlineVariant = Color(0xFF4A4948), outline = Color(0xFF98958F),
-    primary = Color(0xFFFF983F), onPrimary = Color(0xFF271300),
+    primary = Color(0xFFF7821B), onPrimary = Color(0xFF271300),
     primaryContainer = Color(0xFF553015), onPrimaryContainer = Color(0xFFFFDABE),
     secondary = Color(0xFFFFBD88), onSecondary = Color(0xFF432000),
     secondaryContainer = Color(0xFF493223), onSecondaryContainer = Color(0xFFFFDABE),
