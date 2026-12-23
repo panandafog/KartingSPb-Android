@@ -3,7 +3,12 @@ package com.panandafog.karting
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -17,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -120,7 +127,6 @@ private fun DockTabs(tab: MainTab, select: (MainTab) -> Unit) {
     val radius = 24.dp
     val inset = 4.dp
     val itemShape = RoundedCornerShape(radius - inset)
-    val feedback = ripple(focusRingShape = itemShape, enablePressIndication = false)
     val position = animateFloatAsState(
         targetValue = tab.ordinal.toFloat(), animationSpec = tween(320), label = "Club tab"
     )
@@ -147,22 +153,43 @@ private fun DockTabs(tab: MainTab, select: (MainTab) -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             MainTab.entries.forEach { item ->
-                Column(
-                    Modifier.weight(1f).clip(itemShape)
-                        .selectable(
-                            selected = tab == item, role = Role.Tab, onClick = { select(item) },
-                            interactionSource = null, indication = feedback
-                        )
-                        .heightIn(min = 56.dp).padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
-                ) {
-                    Icon(painterResource(item.icon), null, Modifier.size(24.dp))
-                    Text(stringResource(item.label), style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                DockItem(item, tab == item, itemShape, Modifier.weight(1f)) { select(item) }
             }
         }
+    }
+}
+
+@Composable
+private fun DockItem(item: MainTab, selected: Boolean, shape: RoundedCornerShape, modifier: Modifier, onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val focused by interactions.collectIsFocusedAsState()
+    val hovered by interactions.collectIsHoveredAsState()
+    val scale = animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = tween(if (pressed) 75 else 150),
+        label = "Tab press"
+    )
+    val outline = when {
+        focused -> Modifier.border(2.dp, LocalContentColor.current, shape)
+        hovered -> Modifier.border(1.dp, LocalContentColor.current.copy(alpha = 0.5f), shape)
+        else -> Modifier
+    }
+    Column(
+        modifier.then(outline)
+            .selectable(
+                selected = selected, role = Role.Tab, onClick = onClick,
+                interactionSource = interactions, indication = null
+            )
+            // Only the artwork scales. The tap target and sliding indicator stay full-size.
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+            .heightIn(min = 56.dp).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+    ) {
+        Icon(painterResource(item.icon), null, Modifier.size(24.dp))
+        Text(stringResource(item.label), style = MaterialTheme.typography.labelMedium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
