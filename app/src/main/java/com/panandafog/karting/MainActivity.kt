@@ -215,11 +215,10 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                 }
                 if (race == null) {
                     ClubHeading(model.club, if (inArchive) R.string.full_archive else tab.label,
-                        openActions, Modifier.weight(1f), showFlag = tab != MainTab.PROFILE)
-                    if (tab == MainTab.PROFILE) {
-                        IconButton(onClick = settings) {
-                            Icon(painterResource(R.drawable.settings), stringResource(R.string.radio_menu), tint = colors.primary)
-                        }
+                        openActions, Modifier.weight(1f))
+                    IconButton(onClick = settings) {
+                        Icon(painterResource(R.drawable.settings), stringResource(R.string.radio_menu),
+                            Modifier.size(26.dp), tint = colors.onSurfaceVariant)
                     }
                 } else {
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
@@ -230,11 +229,11 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                 }
                 if (race != null && driver == null) {
                     IconButton(onClick = model::reload) {
-                        Icon(painterResource(R.drawable.refresh), stringResource(R.string.refresh), tint = colors.primary)
+                        Icon(painterResource(R.drawable.refresh), stringResource(R.string.refresh), tint = colors.onSurfaceVariant)
                     }
                 }
             }
-            HeaderDivider()
+            if (race != null || tab != MainTab.RANKINGS) HeaderDivider()
             if (race == null && (tab == MainTab.LIVE || tab == MainTab.RANKINGS)) {
                 Spacer(Modifier.height(10.dp))
             }
@@ -342,7 +341,7 @@ internal fun Entry(title: String, value: String?, leading: @Composable () -> Uni
         }
         if (value != null) Text(value, Modifier.padding(start = 8.dp), color = tint,
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
-        if (open != null) Text("›", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleLarge, color = colors.primary)
+        if (open != null) Chevron(Modifier.padding(start = 4.dp), ChevronDirection.FORWARD)
     }
 }
 
@@ -423,7 +422,7 @@ internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? =
     if (drivers.any { it.laps.size > 1 }) item {
         var expanded by rememberSaveable { mutableStateOf(false) }
         TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.charts) + if (expanded) " ▴" else " ▾")
+            DisclosureLabel(stringResource(R.string.charts), expanded)
         }
         if (expanded) LapChart(drivers)
     }
@@ -433,7 +432,7 @@ internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? =
     if (comparison.size > 1) item {
         var expanded by rememberSaveable { mutableStateOf(false) }
         TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.comparison) + if (expanded) " ▴" else " ▾")
+            DisclosureLabel(stringResource(R.string.comparison), expanded)
         }
         if (expanded) {
             Caption(stringResource(R.string.comparison_hint))

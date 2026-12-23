@@ -25,7 +25,7 @@ internal fun PilotShortcuts(open: (PilotList) -> Unit) {
                 onClick = { open(page) }, modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 4.dp)
             ) {
-                Icon(painterResource(page.icon), null, Modifier.size(19.dp))
+                Icon(painterResource(page.icon), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(7.dp))
                 Text(stringResource(page.title), color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelLarge)
@@ -66,8 +66,7 @@ internal fun <T> RowScope.RankingMenu(
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(label(selected), modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-                Icon(painterResource(R.drawable.expand), null, Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary)
+                Chevron(expanded = expanded)
             }
         }
         DropdownMenu(expanded, { expanded = false }) {

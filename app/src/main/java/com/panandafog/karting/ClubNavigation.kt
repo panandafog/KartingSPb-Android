@@ -1,10 +1,8 @@
 package com.panandafog.karting
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -18,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,37 +47,16 @@ private fun clubName(club: Club) = if (club == Club.PRIMO) stringResource(club.t
     else stringResource(R.string.club, stringResource(club.title))
 
 @Composable
-internal fun ClubHeading(club: Club, label: Int, menu: () -> Unit, modifier: Modifier = Modifier,
-                         showFlag: Boolean = true) {
-    Row(modifier.clip(MaterialTheme.shapes.medium)
+internal fun ClubHeading(club: Club, label: Int, menu: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.clip(MaterialTheme.shapes.medium)
         .clickable(onClickLabel = stringResource(R.string.club_picker), onClick = menu)
-        .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f, fill = false)) {
-                Text(stringResource(label), style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary)
-                Text(clubName(club), style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Icon(painterResource(R.drawable.expand), null, Modifier.padding(start = 6.dp).size(20.dp),
-                tint = MaterialTheme.colorScheme.primary)
-        }
-        if (showFlag && LocalDensity.current.fontScale <= 1.2f) FlagPattern()
-    }
-}
-
-@Composable
-private fun FlagPattern() {
-    val ink = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(68.dp, 40.dp)) {
-        val cell = 10.dp.toPx()
-        rotate(-10f) {
-            for (row in 0..2) for (column in 0..5) {
-                if ((row + column) % 2 == 0) {
-                    drawRect(ink.copy(alpha = 0.12f + column * 0.14f),
-                        Offset((column + 0.7f - row * 0.25f) * cell, (row + 0.5f) * cell), Size(cell, cell))
-                }
-            }
+        .padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Text(stringResource(label), style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(clubName(club), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineSmall,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Chevron(Modifier.padding(start = 10.dp).size(26.dp))
         }
     }
 }

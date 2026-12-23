@@ -48,7 +48,7 @@ internal fun ProgressCard(club: Club, runs: List<ProgressRun>, total: Int? = nul
                 if (runs.any { it.date != null }) Box {
                     var expanded by remember { mutableStateOf(false) }
                     TextButton({ expanded = true }) {
-                        Text(stringResource(periods.first { it.first == period }.second) + " ▾")
+                        DisclosureLabel(stringResource(periods.first { it.first == period }.second), expanded)
                     }
                     DropdownMenu(expanded, { expanded = false }) {
                         for ((value, title) in periods) {
@@ -70,12 +70,18 @@ internal fun ProgressCard(club: Club, runs: List<ProgressRun>, total: Int? = nul
                     if (result.start != null && result.end != null) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton({ start = result.previous }, enabled = result.previous != null) { Text("‹") }
+                            IconButton({ start = result.previous }, enabled = result.previous != null) {
+                                Chevron(direction = ChevronDirection.BACK, description = stringResource(R.string.previous_period),
+                                    tint = LocalContentColor.current)
+                            }
                             val format = DateTimeFormatter.ofPattern("dd.MM.yyyy").withZone(ProgressRun.moscow)
                             val days = listOf(result.start, result.end - 1).map { format.format(Instant.ofEpochSecond(it)) }
                             Text(days.distinct().joinToString(" – "), Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 style = MaterialTheme.typography.bodyMedium)
-                            TextButton({ start = result.next }, enabled = result.next != null) { Text("›") }
+                            IconButton({ start = result.next }, enabled = result.next != null) {
+                                Chevron(direction = ChevronDirection.FORWARD, description = stringResource(R.string.next_period),
+                                    tint = LocalContentColor.current)
+                            }
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

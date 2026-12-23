@@ -123,7 +123,8 @@ private fun FilterMenu(title: Int, options: List<JSONObject>, selected: String, 
     Row(Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { Caption(stringResource(title)) }
-        Text(selectedLabel.orEmpty() + " ▾", color = MaterialTheme.colorScheme.primary)
+        Text(selectedLabel.orEmpty())
+        Chevron(Modifier.padding(start = 6.dp), expanded = open)
     }
     if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(title)) },
         confirmButton = { TextButton({ open = false }) { Text(stringResource(android.R.string.cancel)) } },

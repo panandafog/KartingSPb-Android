@@ -83,6 +83,8 @@
     <string name="directory">Каталог пилотов</string>
     <string name="empty_favorites">Здесь появятся избранные пилоты. Откройте профиль пилота и нажмите «Добавить в избранное».</string>
     <string name="box_ranking">Рейтинг Activity Box</string>
+    <string name="previous_period">Предыдущий период</string>
+    <string name="next_period">Следующий период</string>
     <string name="progress">Лучшие круги по заездам</string>
     <string name="by_day">День</string>
     <string name="by_week">Неделя</string>

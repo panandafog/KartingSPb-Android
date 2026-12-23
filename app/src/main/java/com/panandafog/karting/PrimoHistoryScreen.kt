@@ -33,7 +33,7 @@ internal fun PrimoProgress(account: PrimoAccount) {
         if (series.size > 1) {
             var expanded by remember { mutableStateOf(false) }
             Box {
-                OutlinedButton({ expanded = true }) { Text(selected.title + " ▾") }
+                OutlinedButton({ expanded = true }) { DisclosureLabel(selected.title, expanded) }
                 DropdownMenu(expanded, { expanded = false }) {
                     series.forEach { item ->
                         DropdownMenuItem(text = { Text(item.title) }, onClick = { selection = item.title; expanded = false })

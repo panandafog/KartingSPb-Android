@@ -69,7 +69,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
             }
             if (available.size > 1) item {
                 OutlinedButton({ compare = !compare }, Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.primo_all_laps) + if (compare) " ▴" else " ▾")
+                    DisclosureLabel(stringResource(R.string.primo_all_laps), compare)
                 }
                 if (compare) {
                     val drivers = available.mapNotNull { results[it.id] }

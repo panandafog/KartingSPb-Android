@@ -159,7 +159,7 @@ internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Stri
             LapChart(listOf(Driver("", data.value("nickname") ?: fallback.orEmpty(), null, best, laps.size, null, null, laps)))
             var expanded by remember { mutableStateOf(false) }
             TextButton({ expanded = !expanded }) {
-                Text(stringResource(R.string.laps, laps.size) + if (expanded) " ▴" else " ▾")
+                DisclosureLabel(stringResource(R.string.laps, laps.size), expanded)
             }
             if (expanded) for (lap in laps) PrimoStat(R.string.lap, lap.time, lap.number)
         }

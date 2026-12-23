@@ -83,6 +83,8 @@
     <string name="directory">Driver directory</string>
     <string name="empty_favorites">No favorites yet. Open a driver profile and tap “Add to favorites”.</string>
     <string name="box_ranking">Activity Box rankings</string>
+    <string name="previous_period">Previous period</string>
+    <string name="next_period">Next period</string>
     <string name="progress">Best laps by race</string>
     <string name="by_day">Day</string>
     <string name="by_week">Week</string>

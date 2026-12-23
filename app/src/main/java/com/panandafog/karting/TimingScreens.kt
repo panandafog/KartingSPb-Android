@@ -293,7 +293,7 @@ private fun PersonalWinners(winners: List<PilotRow>, selected: String?, select: 
     Column(Modifier.fillMaxWidth()) {
         val active = winners.firstOrNull { it.person == selected }
         TextButton({ expanded = !expanded }, Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.club_winners) + if (expanded) "  ▴" else "  ▾")
+            DisclosureLabel(stringResource(R.string.club_winners), expanded)
         }
         if (active != null) {
             FilterChip(true, { select(null) }, label = { Text(active.name + "  ×") })

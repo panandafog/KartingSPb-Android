@@ -67,7 +67,7 @@ private fun ClubCard(club: Club, days: List<ClubDay>) {
                 Text(stringResource(if (today != null) R.string.today_hours else R.string.regular_hours),
                     Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(if (today == null) location.hours else today.hours ?: "—")
-                if (days.isNotEmpty()) Text(if (expanded) "  ▴" else "  ▾", color = MaterialTheme.colorScheme.primary)
+                if (days.isNotEmpty()) Chevron(Modifier.padding(start = 6.dp), expanded = expanded)
             }
             if (expanded) for (day in days) {
                 Row(Modifier.fillMaxWidth()) {

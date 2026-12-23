@@ -68,8 +68,9 @@ internal fun EngineerBar(club: Club) {
                 RaceAssistant.configure(options.copy(enabled = it))
             })
         }
-        FilledTonalIconButton({ show = true }) {
-            Icon(painterResource(R.drawable.settings), stringResource(R.string.radio_title))
+        IconButton({ show = true }) {
+            Icon(painterResource(R.drawable.voice_controls), stringResource(R.string.radio_title),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (show) RadioSettings { show = false }

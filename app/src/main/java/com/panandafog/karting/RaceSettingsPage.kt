@@ -12,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 
 @Composable
@@ -68,7 +67,7 @@ private fun SettingsLink(label: Int, value: String? = null, open: () -> Unit) {
             Text(stringResource(label))
             if (value != null) Caption(value)
         }
-        Text("›", fontSize = 24.sp, color = MaterialTheme.colorScheme.primary)
+        Chevron(direction = ChevronDirection.FORWARD)
     }
 }
 
@@ -119,7 +118,7 @@ private fun <T> Choice(title: String, current: T, options: List<T>, label: (T) -
                     Caption(title)
                     Text(stringResource(label(current)), style = MaterialTheme.typography.titleMedium)
                 }
-                Text("▾", color = MaterialTheme.colorScheme.primary)
+                Chevron(expanded = show)
             }
         }
         DropdownMenu(show, { show = false }) {
