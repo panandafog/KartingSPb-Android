@@ -65,12 +65,13 @@ internal class TimingStream(private val track: String, private val direct: Boole
                 it.optLong("publicID").takeIf { id -> id > 0 }, it.value("person"),
                 it.positive("gapLaps"), it.number("interval"), it.positive("average"), it.number("delta"),
                 it.optLong("lapStart").takeIf { start -> start > 0 }, it.optLong("duration").takeIf { ms -> ms > 0 },
-                it.optLong("passing").takeIf { ms -> ms > 0 }, !it.isNull("laps"))
+                it.optLong("passing").takeIf { ms -> ms > 0 }, !it.isNull("laps"),
+                it.positive("previous"), it.number("pits"), it.positive("intervalLaps"))
         }
         return Board(frame.getString("title"), rows, frame.optLong("lastPassing").takeIf { it > 0 },
             phase = phase, raceID = frame.value("raceID"), expiresAt = frame.optLong("expiresAt").takeIf { it > 0 },
             started = frame.optLong("started").takeIf { it > 0 }, fastest = frame.positive("fastest"),
-            remaining = frame.number("remaining"), seconds = frame.number("seconds"),
+            remaining = frame.number("remaining"), seconds = frame.number("seconds"), elapsed = frame.number("elapsed"),
             state = BoxPhase.entries.firstOrNull { it.name == frame.value("state") })
     }
 
@@ -90,14 +91,14 @@ internal class TimingStream(private val track: String, private val direct: Boole
 }
 
 // An empty Activity Box frame is a valid waiting state. Don't replace it with an older heat.
-internal fun LiveHub.liveBoards(club: Club): Flow<Board> {
+internal fun LiveHub.liveBoards(club: Club, direct: Boolean = club.requests.directLive): Flow<Board> {
     if (club == Club.PRIMO) {
         return PublicTiming.boards(club).withFirstFrameTimeout(club.requests.timeoutMillis).catch {
             currentCoroutineContext().ensureActive()
             emitAll(Primo.polling())
         }
     }
-    if (!club.requests.directLive) return PublicTiming.boards(club)
+    if (!direct) return PublicTiming.boards(club)
     return flow { emitAll(liveEndpoint(club).boards()) }
         .withFirstFrameTimeout(club.requests.timeoutMillis)
         .catch { failure ->
@@ -132,19 +133,33 @@ internal object LiveHub {
     private val revisions = Club.entries.associateWith { MutableStateFlow(0) }
     private val streams = mutableMapOf<Club, SharedFlow<Board>>()
 
-    fun init(context: android.content.Context) {
+    private var preferBox = true
+
+    fun init(context: android.content.Context, preferActivityBox: Boolean) {
         if (!::api.isInitialized) api = ActivityBox(context.applicationContext)
+        chooseSource(preferActivityBox)
+    }
+
+    fun chooseSource(preferActivityBox: Boolean) {
+        if (preferBox == preferActivityBox) return
+        preferBox = preferActivityBox
+        streams.keys.filter { it.requests.directLive }.forEach(::retry)
     }
 
     fun retry(club: Club) { revisions.getValue(club).value++ }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun boards(club: Club) = streams.getOrPut(club) {
+        var lastSource: Boolean? = null
         revisions.getValue(club).flatMapLatest {
             flow {
+                // Invalidate the previous feed and driver identity before accepting a new source.
+                val direct = club.requests.directLive(preferBox)
+                if (lastSource != null && lastSource != direct) emit(Board("", emptyList(), null))
+                lastSource = direct
                 while (currentCoroutineContext().isActive) {
                     try {
-                        val upstream = liveBoards(club)
+                        val upstream = liveBoards(club, direct)
                         emitAll(upstream.withFirstFrameTimeout(if (club == Club.PRIMO) 35_000 else 15_000))
                     } catch (e: CancellationException) {
                         throw e

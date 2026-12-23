@@ -24,7 +24,9 @@ internal class ProviderRequests(private val track: String) {
     val location by lazy { ClubLocation(plan("location")) }
     private val config by lazy { plan("configuration") }
     val usesBox get() = config.getBoolean("usesBox")
-    val directLive get() = config.getBoolean("directLive")
+    private val publicConfig by lazy { plan("configuration") { put("preferActivityBox", false) } }
+    val directLive get() = directLive(true)
+    fun directLive(preferBox: Boolean) = (if (preferBox) config else publicConfig).getBoolean("directLive")
     val publicFallback get() = config.getBoolean("publicFallback")
     val timeoutMillis get() = config.getLong("timeoutMillis")
     val subscription get() = config.getString("subscription")

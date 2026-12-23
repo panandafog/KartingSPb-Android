@@ -21,8 +21,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
-import java.util.Locale
-import kotlin.math.abs
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import com.panandafog.karting.DisplayField.*
 
 @Composable
 internal fun timingClock(period: Long = 1000): Long {
@@ -74,88 +77,140 @@ internal fun LapProgress(row: LiveRow, now: Long) {
 }
 
 @Composable
-internal fun DriverDisplay(activity: Activity, target: DisplayTarget, feed: ClubFeed, close: () -> Unit) {
+internal fun DriverDisplay(activity: Activity, settings: RaceSettings, target: DisplayTarget, feed: ClubFeed,
+                           close: () -> Unit) {
+    val now = timingClock(200)
+    val board = feed.board ?: target.initial
+    DisplayWindow(activity, settings, board, target.resolve(board), now, close)
+}
+
+@Composable
+internal fun DisplayWindow(activity: Activity, settings: RaceSettings, board: Board, row: LiveRow?, now: Long,
+                           close: () -> Unit) {
     BackHandler(onBack = close)
-    DisposableEffect(activity) {
+    DisposableEffect(activity, settings.landscape) {
         val orientation = activity.requestedOrientation
         val window = activity.window
         val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         val keepOn = window.attributes.flags and flag != 0
         window.addFlags(flag)
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (settings.landscape) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose {
             if (!keepOn) window.clearFlags(flag)
-            activity.requestedOrientation = orientation
+            if (activity.requestedOrientation != orientation) activity.requestedOrientation = orientation
         }
     }
-    val now = timingClock(200)
-    val board = feed.board ?: target.initial
-    val row = target.resolve(board)
     Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
-            if (row == null) {
-                Text(stringResource(R.string.driver_missing), Modifier.align(Alignment.Center))
-            } else {
-                val finish = board.state == BoxPhase.FINISHED
-                val current = board.fresh(now)
-                Column(Modifier.fillMaxSize().padding(top = 8.dp, bottom = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
-                    Row(Modifier.fillMaxWidth().padding(end = 64.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        row.kart?.let { Text(stringResource(R.string.kart, it), color = MaterialTheme.colorScheme.primary) }
-                        if (row.hasLapCount) Text(stringResource(R.string.laps, row.laps))
-                        val status = when {
-                            finish -> null
-                            board.disconnected -> R.string.reconnect
-                            !current -> R.string.stale
-                            board.state == BoxPhase.PAUSED -> R.string.paused
-                            board.state == BoxPhase.STOPPED -> R.string.stopped
-                            else -> null
-                        }
-                        if (status != null) Text(stringResource(status), color = MaterialTheme.colorScheme.error)
-                    }
-                    Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly) {
-                        row.position?.let { Metric(R.string.position, "P$it", 54, MaterialTheme.colorScheme.primary) }
-                        val lap = if (finish) row.best else row.last
-                        Metric(if (finish) R.string.best else R.string.last_lap, lap?.let(::lapTime) ?: "–", 64)
-                        if (!finish && current) {
-                            board.remaining?.let { Metric(R.string.laps_left, it.toString(), 40) }
-                            if (board.remaining == null) board.seconds?.let {
-                                val elapsed = if (board.state == BoxPhase.RUNNING) (now - board.received).coerceAtLeast(0) / 1000 else 0L
-                                val left = (it - elapsed).coerceAtLeast(0)
-                                Metric(R.string.time_left, String.format(Locale.ROOT, "%d:%02d", left / 60, left % 60), 30)
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 10.dp)) {
+            val readings = row?.let { DisplayReadings(board, it, now) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val status = readings?.status
+                val info = listOfNotNull(row?.kart?.let { stringResource(R.string.kart, it) },
+                    row?.takeIf { it.hasLapCount }?.let { stringResource(R.string.laps, it.laps) })
+                BasicText(if (status != null) stringResource(status) else info.joinToString("    "),
+                    Modifier.weight(1f).padding(start = 8.dp), maxLines = 1,
+                    style = TextStyle(color = if (status != null) Color(0xFFFF9687) else MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold), autoSize = TextAutoSize.StepBased(10.sp, 18.sp))
+                TextButton(close) { Text(stringResource(R.string.back)) }
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (readings == null) {
+                    Text(stringResource(R.string.driver_missing))
+                } else {
+                    val layout = if (readings.finished) DisplayLayout.FINISH else settings.layout
+                    val vertical = maxWidth < maxHeight
+                    val cells = readings.visible(settings.fields(layout))
+                    when {
+                        layout == DisplayLayout.CLASSIC -> ClassicPanel(readings, vertical)
+                        cells.isEmpty() -> Text(if (readings.finished) row.name else stringResource(R.string.waiting))
+                        cells.size <= 2 -> Metrics(cells, vertical)
+                        layout == DisplayLayout.GRID || layout == DisplayLayout.FINISH -> Grid(cells, vertical)
+                        !vertical && (layout == DisplayLayout.CHASE || layout == DisplayLayout.QUALIFYING) ->
+                            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Metric(cells.first(), Modifier.weight(1.25f).fillMaxHeight())
+                                Box(Modifier.weight(1f)) { Metrics(cells.drop(1), true) }
+                            }
+                        else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Metric(cells.first(), Modifier.weight(if (vertical) 0.8f else 1.3f).fillMaxWidth())
+                            Box(Modifier.weight(1f)) {
+                                if (vertical && cells.size > 3) Grid(cells.drop(1), true)
+                                else Metrics(cells.drop(1), vertical)
                             }
                         }
                     }
-                    if (current && !finish) LapProgress(row, now)
-                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        if (finish) {
-                            row.average?.let { Metric(R.string.average, lapTime(it)) }
-                            board.fastest?.let { Metric(R.string.race_fastest, lapTime(it)) }
-                            row.last?.let { Metric(R.string.last_lap, lapTime(it)) }
-                        } else {
-                            row.best?.let { Metric(R.string.best, lapTime(it)) }
-                            row.delta?.let {
-                                val sign = if (it < 0) "−" else "+"
-                                Metric(R.string.lap_delta, sign + lapTime(abs(it)), color =
-                                    if (it < 0) Color(0xFF81ED93) else if (it > 0) Color(0xFFFF867F) else Color.White)
-                            }
-                            if (row.interval != null) Metric(R.string.to_ahead, "+" + lapTime(row.interval))
-                            else row.gapLabel()?.let { Metric(R.string.to_leader, it) }
-                        }
-                    }
-                    if (finish) Text(stringResource(R.string.finished), color = MaterialTheme.colorScheme.primary)
                 }
             }
-            TextButton(close, Modifier.align(Alignment.TopEnd)) { Text(stringResource(R.string.back)) }
+            if (readings?.finished == true) {
+                Text(stringResource(R.string.finished).uppercase(), Modifier.align(Alignment.CenterHorizontally)
+                    .padding(vertical = 8.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.sp)
+            } else if (readings?.current == true) {
+                Box(Modifier.padding(vertical = 8.dp)) { LapProgress(row, now) }
+            }
         }
     }
 }
 
 @Composable
-private fun Metric(label: Int, value: String, size: Int = 24, color: Color = Color.White) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = Color.LightGray, maxLines = 1)
-        Text(value, fontSize = size.sp, lineHeight = (size + 4).sp, fontWeight = FontWeight.Bold, maxLines = 1, color = color)
+private fun ClassicPanel(readings: DisplayReadings, vertical: Boolean) {
+    val main = readings.visible(listOf(POSITION, LAST, PROGRESS))
+    val other = listOfNotNull(readings.read(BEST), readings.read(DELTA), readings.read(AHEAD) ?: readings.read(LEADER))
+    if (main.isEmpty() && other.isEmpty()) {
+        Text(stringResource(R.string.waiting))
+    } else if (vertical) {
+        Grid(main + other, true)
+    } else {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (main.isNotEmpty()) Box(Modifier.weight(1.7f)) { Metrics(main, false, classic = true) }
+            if (other.isNotEmpty()) Box(Modifier.weight(1f)) { Metrics(other, false) }
+        }
+    }
+}
+
+@Composable
+private fun Grid(cells: List<Reading>, vertical: Boolean) {
+    val columns = if (vertical) 2 else (cells.size + 1) / 2
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        cells.chunked(columns).forEach { group ->
+            Box(Modifier.weight(1f)) { Metrics(group, false) }
+        }
+    }
+}
+
+@Composable
+private fun Metrics(cells: List<Reading>, vertical: Boolean, classic: Boolean = false) {
+    if (vertical) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (cell in cells) Metric(cell, Modifier.weight(1f).fillMaxWidth())
+        }
+    } else {
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (cell in cells) {
+                val weight = if (classic && cell.field == LAST) 1.9f else 1f
+                Metric(cell, Modifier.weight(weight).fillMaxHeight())
+            }
+        }
+    }
+}
+
+@Composable
+private fun Metric(cell: Reading, modifier: Modifier) {
+    val color = when (cell.tint) {
+        Tint.ACCENT -> MaterialTheme.colorScheme.primary
+        Tint.FASTER -> Color(0xFF81ED93)
+        Tint.SLOWER -> Color(0xFFFF867F)
+        Tint.NORMAL -> Color.White
+    }
+    val text = cell.gapLaps?.let { pluralStringResource(R.plurals.gap_laps, it, it) } ?: cell.value
+    Surface(modifier, color = Color(0xFF141516), shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            BasicText(stringResource(cell.label), Modifier.weight(1f, fill = false), maxLines = 1,
+                style = TextStyle(color = Color.LightGray, fontWeight = FontWeight.Medium),
+                autoSize = TextAutoSize.StepBased(8.sp, 26.sp))
+            BasicText(text, Modifier.weight(3f, fill = false), maxLines = 1,
+                style = TextStyle(color = color, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    fontFeatureSettings = "tnum"), autoSize = TextAutoSize.StepBased(9.sp, 240.sp, 1.sp))
+        }
     }
 }

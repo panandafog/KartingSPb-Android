@@ -9,6 +9,8 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -68,7 +70,7 @@ internal fun EngineerBar(club: Club) {
 }
 
 @Composable
-private fun RadioSettings(close: () -> Unit) {
+internal fun RadioSettings(close: () -> Unit) {
     val context = LocalContext.current
     val options = RaceAssistant.options
     val speech = RaceAssistant.speech
@@ -141,9 +143,10 @@ private fun RadioSettings(close: () -> Unit) {
 }
 
 @Composable
-private fun Toggle(label: Int, checked: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+internal fun Toggle(label: Int, checked: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change)
+        .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(label), Modifier.weight(1f))
-        Switch(checked, change)
+        Switch(checked, null)
     }
 }

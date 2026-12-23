@@ -52,7 +52,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        LiveHub.init(applicationContext)
+        val raceSettings = RaceSettings(getSharedPreferences("raceSettings", MODE_PRIVATE), LiveHub::chooseSource)
+        LiveHub.init(applicationContext, raceSettings.preferBox)
         RaceAssistant.init(application)
         if (savedInstanceState == null) handle(intent)
         enableEdgeToEdge()
@@ -60,6 +61,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colors) {
                 var tab by rememberSaveable { mutableStateOf(MainTab.CLUB) }
                 var history by rememberSaveable(model.club) { mutableStateOf(false) }
+                var settings by rememberSaveable { mutableStateOf(false) }
                 var accountOverRace by remember(model.club) { mutableStateOf(false) }
                 val books = remember(account.sessionRevision) {
                     Club.entries.associateWith { PilotBook(applicationContext, it, account) }
@@ -68,6 +70,7 @@ class MainActivity : ComponentActivity() {
                 val monitor = remember(books) { RaceMonitor() }
                 var pilotId by rememberSaveable(model.club) { mutableStateOf<Long?>(null) }
                 fun openLive(club: Club) {
+                    settings = false
                     monitor.display = null
                     accountOverRace = false
                     history = false
@@ -104,7 +107,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             ArchiveScreen(model, account, primo, tab, { tab = it }, pilotId != null || history,
-                                { pilotId = it }, ::personalRaces) {
+                                { pilotId = it }, ::personalRaces, { settings = true }) {
                                 if (race != null) accountOverRace = true else tab = MainTab.PROFILE
                             }
                             if (accountOverRace && race != null) {
@@ -122,12 +125,15 @@ class MainActivity : ComponentActivity() {
                                 PilotPanel(model.club, id) { pilotId = null }
                             }
                         }
-                        if (monitor.display == null && !account.busy) {
+                        if (settings) RaceSettingsPage(this@MainActivity, raceSettings) { settings = false }
+                        if (monitor.display == null && !settings && raceSettings.banner && !account.busy) {
                             val inset = if (race == null && pilotId == null && !history) 80.dp else 0.dp
                             RaceBanner(monitor, live, Modifier.align(Alignment.BottomCenter).padding(bottom = inset), ::openLive)
                         }
                         monitor.display?.let {
-                            DriverDisplay(this@MainActivity, it, monitor.feeds.getValue(it.club)) { monitor.display = null }
+                            DriverDisplay(this@MainActivity, raceSettings, it, monitor.feeds.getValue(it.club)) {
+                                monitor.display = null
+                            }
                         }
                     }
                 }
@@ -146,7 +152,7 @@ private enum class MainTab(val label: Int, val icon: Int) {
 @Composable
 private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAccount, tab: MainTab,
                           select: (MainTab) -> Unit, covered: Boolean, openPilot: (Long) -> Unit,
-                          mine: () -> Unit, profile: () -> Unit) {
+                          mine: () -> Unit, settings: () -> Unit, profile: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var archive by rememberSaveable { mutableStateOf(false) }
     val race = model.race
@@ -190,6 +196,11 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                         Caption("${stringResource(model.club.title)}  ·  ${race.date}  ·  ${race.time}")
                         Text(driver?.name ?: race.name, style = MaterialTheme.typography.titleLarge,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (race == null && !inArchive) {
+                    IconButton(onClick = settings) {
+                        Icon(painterResource(R.drawable.settings), stringResource(R.string.radio_menu), tint = colors.primary)
                     }
                 }
                 if (driver == null && tab != MainTab.PROFILE) {

@@ -19,6 +19,9 @@ private struct Board: Encodable {
         let gap: Int?
         let gapLaps: Int?
         let interval: Int?
+        let intervalLaps: Int?
+        let previous: Int?
+        let pits: Int?
         let average: Int?
         let delta: Int?
         let lapStart: Double?
@@ -39,6 +42,7 @@ private struct Board: Encodable {
     let fastest: Int?
     var remaining: Int?
     var seconds: Int?
+    var elapsed: Int?
 
     init(race: LiveRace, track: RaceTrack, direct: Bool, metrics: inout Metrics, now: Date) {
         let heat = LiveHeat(race)
@@ -53,7 +57,8 @@ private struct Board: Encodable {
         switch race.progress(at: now) {
         case .remainingLaps(let count, _): remaining = count
         case .remainingTime(let value): seconds = value
-        default: break
+        case .elapsed(let value): elapsed = value
+        case nil: break
         }
         raceID = race.id
         title = race.name
@@ -65,13 +70,16 @@ private struct Board: Encodable {
             var gap: Int?
             var gapLaps: Int?
             var interval: Int?
+            var intervalLaps: Int?
             if case .milliseconds(let value) = driver.leaderGap { gap = value }
             if case .laps(let count) = driver.leaderGap { gapLaps = count }
             if case .milliseconds(let value) = driver.interval { interval = value }
+            if case .laps(let count) = driver.interval { intervalLaps = count }
             let start = driver.lapStartedAt ?? metrics.estimates.initialLapStarts[driver.id]
             let duration = driver.estimatedLapDuration ?? metrics.estimates.typicalLapDuration
             return Row(id: driver.id, position: driver.position, name: driver.name, kart: driver.kart, laps: driver.laps,
                        best: driver.bestLap, last: driver.lastLap, gap: gap, gapLaps: gapLaps, interval: interval,
+                       intervalLaps: intervalLaps, previous: metrics.laps[driver.id]?.previous, pits: driver.pitCount,
                        average: driver.averageLap, delta: metrics.laps[driver.id]?.delta,
                        lapStart: progressing ? start.map { $0.timeIntervalSince1970 * 1000 } : nil,
                        passing: driver.lapStartedAt.map { $0.timeIntervalSince1970 * 1000 },

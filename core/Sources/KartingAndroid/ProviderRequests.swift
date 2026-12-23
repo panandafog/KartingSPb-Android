@@ -10,6 +10,7 @@ struct ProviderRequest: Decodable {
     let operation: Operation
     let id: Int?
     let cursor: Int?
+    let preferActivityBox: Bool?
     let publicCatalog: Bool?
     let days: Int?
     let karts: Bool?
@@ -27,7 +28,8 @@ struct ProviderRequest: Decodable {
                                        "yandex": track.yandexDirections.absoluteString,
                                        "twoGIS": track.twoGISDirections.absoluteString])
         case .configuration:
-            let plan = LiveFeedPlan(track: track, preferActivityBox: true, supportsKartChronoLive: false)
+            let plan = LiveFeedPlan(track: track, preferActivityBox: preferActivityBox ?? true,
+                                    supportsKartChronoLive: false)
             return try encoder.encode(Configuration(
                 usesBox: track.usesActivityBox,
                 directLive: plan.primary == .activityBox,
