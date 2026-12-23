@@ -1,0 +1,207 @@
+package com.panandafog.karting
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.runtime.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+internal fun Club.directory(input: JSONObject): String =
+    NativeArchive.directory(input.toString().encodeToByteArray(), key)?.decodeToString()
+        ?: throw IOException("Invalid directory data")
+
+internal data class PilotRow(
+    val id: Long?, val person: String?, val name: String, val alias: String? = null,
+    val best: Int? = null, val wins: Int? = null, val me: Boolean = false, val favorite: Boolean = false
+) {
+    val key get() = id?.let { "a:$it" } ?: "b:$person"
+    fun json() = JSONObject().put("id", id).put("person", person).put("name", name)
+        .put("alias", alias).put("favorite", favorite)
+
+    fun same(other: PilotRow) = (id != null && id == other.id) || (person != null && person == other.person)
+
+    companion object {
+        fun decode(o: JSONObject) = PilotRow(o.optLong("id").takeIf { it > 0 }, o.value("person"),
+            o.optString("name"), o.value("alias"), o.positive("best"), o.positive("wins"),
+            o.optBoolean("me"), o.optBoolean("favorite"))
+    }
+}
+
+internal val LocalPilots = staticCompositionLocalOf<PilotBook> { error("No active club") }
+
+// Recreated on a club or account change. Only favorites and the manual self-selection persist.
+internal class PilotBook(context: Context, val club: Club, private val account: BoxAccount) {
+    private val prefs = context.getSharedPreferences("pilots-" + club.key, Context.MODE_PRIVATE)
+    private var favorites = runCatching {
+        JSONArray(prefs.getString("favorites", "[]")).objects().map(PilotRow::decode)
+    }.getOrDefault(emptyList())
+    private var selected = prefs.getString("me", null)?.let { runCatching { PilotRow.decode(JSONObject(it)) }.getOrNull() }
+    private val seeds = linkedMapOf<Long, PilotRow>()
+    private val facts = linkedMapOf<Pair<Long, Long>, JSONObject>()
+    private val lock = Mutex()
+    private val loadLock = Mutex()
+    private val target = account.signedIn(club)
+    val signedIn = target != null
+    private var owner: PilotRow? = null
+    private var records: String? = null
+    private val raceRecords = linkedMapOf<Long, List<String>>()
+    private var history: String? = null
+    private var loaded = false
+    var rows by mutableStateOf(favorites)
+        private set
+    var next by mutableStateOf<Long?>(null)
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var unavailable by mutableStateOf(emptySet<Int>())
+        private set
+
+    private suspend fun <T> optional(source: Int, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        unavailable = unavailable + source
+        null
+    }
+
+    suspend fun load(older: Boolean = false, refresh: Boolean = false, ranking: List<Record>? = null) = loadLock.withLock {
+        if (loaded && !older && !refresh) return@withLock
+        val cursor = if (older) next ?: return@withLock else null
+        loading = true
+        unavailable = emptySet()
+        try {
+            optional(R.string.public_archive) {
+                val page = withContext(Dispatchers.IO) {
+                    val url = club.requests.archive(0, cursor, publicCatalog = true).url
+                    val html = PublicReads.load(club, url).decodeToString()
+                    JSONObject(club.directory(JSONObject().put("operation", "recent").put("html", html).put("cursor", cursor)))
+                }
+                page.getJSONArray("rows").objects().map(PilotRow::decode).forEach { add(it) }
+                next = page.optLong("next").takeIf { it > 0 }
+            }
+            if (!older) {
+                optional(R.string.rankings) {
+                    (ranking ?: PublicTiming.ranking(club, false, 14)).forEach { add(PilotRow(it.id, null, it.name)) }
+                }
+                lock.withLock { rebuild() }
+                if (target != null) {
+                    optional(R.string.profile) { account.member(target) }?.let { owner = PilotRow(null, it.personId, it.name, it.alias) }
+                    optional(R.string.box_ranking) { account.rankings(target) }?.let { records = it }
+                    optional(R.string.mine) { account.personalHistory(target) }?.let { history = it }
+                }
+            }
+            lock.withLock { rebuild() }
+            loaded = unavailable.isEmpty()
+        } finally { loading = false }
+    }
+
+    private fun add(row: PilotRow) {
+        val id = row.id ?: return
+        val previous = seeds[id]
+        seeds[id] = row.copy(alias = row.alias ?: previous?.alias ?: previous?.name?.takeIf { it != row.name })
+    }
+
+    private fun fact(id: Long, heat: Long, name: String, kart: String?, best: String, time: Long) {
+        facts[id to heat] = JSONObject().put("id", id).put("heat", heat).put("name", name)
+            .put("kart", kart).put("best", best).put("time", time)
+        if (facts.size > 1500) facts.remove(facts.keys.first())
+    }
+
+    suspend fun observe(id: Long, profile: PilotProfile) = lock.withLock {
+        add(PilotRow(id, null, profile.name))
+        for (heat in profile.heats) heat.timestamp?.let { fact(id, heat.id, profile.name, heat.kart, heat.best, it) }
+        rebuild()
+    }
+
+    suspend fun observe(race: Race, drivers: List<Driver>) = lock.withLock {
+        val timestamp = runCatching {
+            LocalDateTime.parse(race.date + " " + race.time, DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+                .atZone(ZoneId.of("Europe/Moscow")).toEpochSecond()
+        }.getOrNull()
+        for (driver in drivers) {
+            val id = driver.publicId ?: continue
+            add(PilotRow(id, null, driver.name, driver.nickname))
+            if (driver.best != null && timestamp != null) {
+                fact(id, race.id, driver.nickname ?: driver.name, driver.bestKart ?: driver.kart, driver.best, timestamp)
+            }
+        }
+        rebuild()
+        timestamp
+    }?.let { started ->
+        val session = target ?: return@let
+        if (started in raceRecords || drivers.none { it.publicId != null && it.best != null }) return@let
+        val rankings = optional(R.string.box_ranking) { account.raceRankings(session, started) } ?: return@let
+        lock.withLock {
+            raceRecords[started] = rankings
+            if (raceRecords.size > 8) raceRecords.remove(raceRecords.keys.first())
+            rebuild()
+        }
+    }
+
+    private suspend fun rebuild() {
+        val input = JSONObject().put("operation", "directory").put("signedIn", signedIn)
+            .put("rows", JSONArray((seeds.values + favorites + listOfNotNull(selected)).map { it.json() }))
+            .put("raceRecords", JSONArray(raceRecords.values.flatten()))
+            .put("facts", JSONArray(facts.values.toList())).put("owner", owner?.json())
+            .put("selected", selected?.json()).put("records", records).put("history", history)
+        rows = withContext(Dispatchers.Default) { JSONArray(club.directory(input)).objects().map(PilotRow::decode) }
+    }
+
+    suspend fun search(all: List<PilotRow>, query: String) = withContext(Dispatchers.Default) {
+        if (query.isBlank()) return@withContext all
+        val input = JSONObject().put("operation", "filter").put("rows", JSONArray(all.map { it.json() })).put("query", query)
+        val indices = JSONArray(club.directory(input))
+        List(indices.length()) { all[indices.getInt(it)] }
+    }
+
+    suspend fun toggleFavorite(row: PilotRow) = lock.withLock {
+        val current = rows.firstOrNull { it.same(row) } ?: row
+        val rest = favorites.filterNot { it.same(current) }
+        favorites = if (rest.size == favorites.size) rest + current.copy(favorite = true) else rest
+        prefs.edit().putString("favorites", JSONArray(favorites.map { it.json() }).toString()).apply()
+        rebuild()
+    }
+
+    suspend fun toggleMe(row: PilotRow) = lock.withLock {
+        if (signedIn || row.id == null) return@withLock
+        selected = if (selected?.id == row.id) null else PilotRow(row.id, null, row.name)
+        prefs.edit().putString("me", selected?.json()?.toString()).apply()
+        rebuild()
+    }
+
+    private val missingPhotos = LruCache<String, Long>(128)
+    private val photos = object : LruCache<String, Bitmap>(4 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+
+    suspend fun portrait(person: String): Bitmap? {
+        val session = target ?: return null
+        photos.get(person)?.let { return it }
+        if ((missingPhotos.get(person) ?: 0L) > android.os.SystemClock.elapsedRealtime()) return null
+        val result = try {
+            val bytes = account.portrait(session, person)
+            val photo = withContext(Dispatchers.Default) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth in 1..2048 && bounds.outHeight in 1..2048)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
+            }
+            if (photo != null) photos.put(person, photo)
+            photo
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) { null }
+        if (result == null) missingPhotos.put(person, android.os.SystemClock.elapsedRealtime() + 60_000)
+        return result
+    }
+}

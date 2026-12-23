@@ -11,7 +11,7 @@ data class Race(val id: Long, val name: String, val date: String, val time: Stri
 data class Driver(
     val position: String, val name: String, val kart: String?, val best: String?,
     val count: Int?, val gap: String?, val average: String?, val laps: List<Lap>, val publicId: Long? = null,
-    val bestKart: String? = null, val nickname: String? = null, val personal: Boolean = false
+    val bestKart: String? = null, val nickname: String? = null, val personal: Boolean = false, val person: String? = null
 )
 data class Lap(val number: Int, val time: String, val position: String?, val average: String?, val pace: Boolean, val milliseconds: Int, val counted: Boolean = true)
 
@@ -62,7 +62,7 @@ object Archive {
             }
             Driver(row.optString("position", "–"), row.getString("name"), row.text("kart"),
                 row.text("best"), row.count(), row.text("gap"), row.text("average"), laps, row.optLong("publicID").takeIf { it > 0 },
-                row.text("bestKart"), row.text("nickname"), row.optBoolean("personal"))
+                row.text("bestKart"), row.text("nickname"), row.optBoolean("personal"), row.value("person"))
         }
 
     private class InvalidArchive : IOException("Invalid archive")

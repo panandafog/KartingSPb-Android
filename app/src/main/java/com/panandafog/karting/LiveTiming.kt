@@ -60,7 +60,7 @@ internal class TimingStream(private val track: String, private val direct: Boole
         val rows = frame.getJSONArray("rows").objects().map {
             LiveRow(it.getString("id"), it.value("name") ?: "–", it.value("kart"), it.positive("position"),
                 it.optInt("laps", 0), it.positive("best"), it.positive("last"), it.value("gap"),
-                it.optLong("publicID").takeIf { id -> id > 0 })
+                it.optLong("publicID").takeIf { id -> id > 0 }, it.value("person"))
         }
         return Board(frame.getString("title"), rows, frame.optLong("lastPassing").takeIf { it > 0 },
             phase = phase, raceID = frame.value("raceID"), expiresAt = frame.optLong("expiresAt").takeIf { it > 0 })

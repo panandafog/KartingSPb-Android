@@ -2,7 +2,7 @@ package com.panandafog.karting
 
 import org.json.JSONObject
 
-data class PilotHeat(val id: Long, val name: String, val date: String, val kart: String?, val best: String)
+data class PilotHeat(val id: Long, val name: String, val date: String, val kart: String?, val best: String, val timestamp: Long? = null)
 
 data class PilotProfile(val name: String, val races: Int?, val laps: Int?, val heats: List<PilotHeat>) {
     companion object {
@@ -10,7 +10,7 @@ data class PilotProfile(val name: String, val races: Int?, val laps: Int?, val h
             fun count(key: String) = data.optInt(key, -1).takeIf { it >= 0 }
             val heats = data.getJSONArray("heats").objects().map {
                 PilotHeat(it.getLong("id"), it.getString("name"), it.getString("date"),
-                    it.value("kart"), lapTime(it.getInt("milliseconds")))
+                    it.value("kart"), lapTime(it.getInt("milliseconds")), it.optLong("timestamp").takeIf { value -> value > 0 })
             }.distinctBy { it.id }
             return PilotProfile(data.getString("name"), count("races"), count("laps"), heats)
         }

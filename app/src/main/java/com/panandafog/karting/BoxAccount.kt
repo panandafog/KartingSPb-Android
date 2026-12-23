@@ -8,6 +8,8 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -60,6 +62,13 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     private val api = ActivityBox(app)
     private val store = SessionStore(app)
     private val sessions = mutableMapOf<BoxClub, BoxSession>()
+    private val sessionLocks = api.clubs.associateWith { Mutex() }
+    private var challenge by mutableStateOf<EmailChallenge?>(null)
+    val awaitingCode get() = challenge != null
+    var email by mutableStateOf("")
+    var emailCode by mutableStateOf("")
+    var sessionRevision by mutableIntStateOf(0)
+        private set
     var saved by mutableStateOf(api.clubs.filter(store::exists))
         private set
     var club by mutableStateOf<BoxClub?>(null)
@@ -86,6 +95,29 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         if (target in saved) connect(target)
     }
 
+    fun requestCode(target: BoxClub) {
+        if (busy || target != club || email.isBlank()) return
+        val address = email.trim()
+        busy = true
+        error = null
+        viewModelScope.launch {
+            try {
+                challenge = withContext(Dispatchers.IO) { api.requestCode(target, address) }
+                emailCode = ""
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                error = R.string.email_failed
+            } finally { busy = false }
+        }
+    }
+
+    fun changeEmail() {
+        challenge = null
+        emailCode = ""
+        error = null
+    }
+
     fun cancelScan() { pending = null }
 
     fun cameraDenied() { error = R.string.camera_denied }
@@ -110,36 +142,40 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     fun close() {
         if (busy) return
         club = null
+        changeEmail()
         profile = null
         pending = null
         error = null
     }
 
-    fun connect(target: BoxClub, qr: License? = null) {
+    fun connect(target: BoxClub, qr: License? = null, confirmEmail: Boolean = false) {
         if (busy || target != club || (qr != null && qr.venue != target.venue)) return
+        val sent = if (confirmEmail) challenge?.takeIf { it.session.club == target } ?: return else null
         busy = true
         pending = null
         error = null
+        val input = emailCode
         val persist = remember
-        val previous = sessions[target]
         viewModelScope.launch {
             try {
-                val (session, info) = withContext(Dispatchers.IO) {
-                    if (qr != null) {
-                        val active = api.login(target, qr)
+                if (qr == null && sent == null) {
+                    profile = member(target)
+                    return@launch
+                }
+                sessionLocks.getValue(target).withLock {
+                    val (session, info) = withContext(Dispatchers.IO) {
+                        val active = if (sent != null) api.confirmEmail(target, sent, input)
+                            else api.login(target, checkNotNull(qr))
                         val result = api.profile(active)
                         if (persist) store.save(target, active.data) else store.remove(target)
                         active to result
-                    } else {
-                        val savedSession = previous ?: BoxSession.restore(target, store.load(target))
-                        val result = api.withRenewal(savedSession, api::profile)
-                        if (result.first !== savedSession && store.exists(target)) store.save(target, result.first.data)
-                        result
                     }
+                    sessions[target] = session
+                    changeEmail()
+                    sessionRevision++
+                    if (target !in saved) saved = saved + target
+                    profile = info
                 }
-                sessions[target] = session
-                if (target !in saved) saved = saved + target
-                profile = info
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Rejected) {
@@ -164,15 +200,25 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     internal fun invalidateLive(club: Club) { endpoints.remove(club) }
 
     private suspend fun <T> read(target: BoxClub, fetch: (BoxSession) -> T): T {
-        val session = checkNotNull(sessions[target])
-        val (active, value) = withContext(Dispatchers.IO) { api.withRenewal(session, fetch) }
-        if (sessions[target] !== session) throw CancellationException()
-        if (active !== session) {
+        return sessionLocks.getValue(target).withLock {
+            check(target in saved)
+            val revision = sessionRevision
+            val session = sessions[target] ?: withContext(Dispatchers.IO) { BoxSession.restore(target, store.load(target)) }
+            if (revision != sessionRevision) throw CancellationException()
+            val (active, value) = withContext(Dispatchers.IO) { api.withRenewal(session, fetch) }
+            if (revision != sessionRevision) throw CancellationException()
             sessions[target] = active
-            if (store.exists(target)) store.save(target, active.data)
+            if (active !== session && store.exists(target)) store.save(target, active.data)
+            value
         }
-        return value
     }
+
+    internal fun signedIn(track: Club) = saved.firstOrNull { it.key == track.key }
+    internal suspend fun member(target: BoxClub) = read(target, api::profile)
+    internal suspend fun rankings(target: BoxClub) = read(target) { api.pilotRecords(it).single() }
+    internal suspend fun raceRankings(target: BoxClub, started: Long) = read(target) { api.pilotRecords(it, started) }
+    internal suspend fun personalHistory(target: BoxClub) = read(target, api::rawHistory)
+    internal suspend fun portrait(target: BoxClub, person: String) = read(target) { api.portrait(it, person) }
 
     suspend fun history(target: BoxClub) = read(target, api::history)
 
@@ -183,6 +229,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         store.remove(target)
         sessions.remove(target)
         saved = saved - target
+        sessionRevision++
         close()
     }
 }

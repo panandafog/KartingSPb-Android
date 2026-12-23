@@ -12,6 +12,7 @@ private struct Board: Encodable {
         let last: Int?
         let gap: String?
         let publicID: Int?
+        let person: String?
     }
 
     let raceID: String?
@@ -35,7 +36,8 @@ private struct Board: Encodable {
             }
             return Row(id: driver.id, position: driver.position, name: driver.name, kart: driver.kart, laps: driver.laps,
                        best: driver.bestLap, last: driver.lastLap, gap: gap,
-                       publicID: direct ? nil : driver.archiveReference(on: track)?.id)
+                       publicID: direct ? nil : driver.archiveReference(on: track)?.id,
+                       person: direct ? ActivityBoxPilotIdentity.id(driver.activityBoxPersonID) : nil)
         }
     }
 }

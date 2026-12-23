@@ -41,17 +41,28 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colors) {
                 var tab by rememberSaveable { mutableIntStateOf(0) }
                 var inAccount by rememberSaveable { mutableStateOf(false) }
-                Box {
-                    key(model.club) {
-                        var pilotId by rememberSaveable { mutableStateOf<Long?>(null) }
-                        ArchiveScreen(model, account, tab, { tab = it }, inAccount || pilotId != null,
-                            { pilotId = it }) { inAccount = true }
-                        pilotId?.let { id ->
-                            PilotPanel(model.club, id) { pilotId = null }
-                        }
+                val book = remember(model.club, account.sessionRevision) { PilotBook(applicationContext, model.club, account) }
+                val results = model.results
+                val race = model.race
+                LaunchedEffect(book, race, results) {
+                    if (race != null && results is Load.Ready) {
+                        book.observe(race, results.items)
+                        if (book.signedIn) book.load()
                     }
-                    if (inAccount && model.club.usesBox) {
-                        BoxScreen(account, model.club) { inAccount = false }
+                }
+                CompositionLocalProvider(LocalPilots provides book) {
+                    Box {
+                        key(model.club) {
+                            var pilotId by rememberSaveable { mutableStateOf<Long?>(null) }
+                            ArchiveScreen(model, account, tab, { tab = it }, inAccount || pilotId != null,
+                                { pilotId = it }) { inAccount = true }
+                            pilotId?.let { id ->
+                                PilotPanel(model.club, id) { pilotId = null }
+                            }
+                        }
+                        if (inAccount && model.club.usesBox) {
+                            BoxScreen(account, model.club) { inAccount = false }
+                        }
                     }
                 }
             }
@@ -272,6 +283,7 @@ internal fun LazyListScope.driverRows(drivers: List<Driver>, personal: Driver? =
         Entry(title, driver.best, {
             Text(driver.position, color = colors.primary, fontWeight = FontWeight.Bold,
                 modifier = Modifier.widthIn(min = 32.dp))
+            PublicAvatar(driver.publicId, driver.name, driver.person)
         }, {
             val kart = driver.kart?.let { stringResource(R.string.kart, it) }
             val count = driver.count?.let { stringResource(R.string.laps, it) }

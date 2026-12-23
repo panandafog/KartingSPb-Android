@@ -6,6 +6,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -64,8 +67,13 @@ fun BoxScreen(account: BoxAccount, selected: Club, exit: () -> Unit) {
             if (account.busy || account.club != club) {
                 CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             } else if (profile != null) {
-                Text(profile.name, style = MaterialTheme.typography.headlineSmall)
-                profile.alias?.let { Text(it) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PilotAvatar(PilotRow(null, profile.personId, profile.name), large = true)
+                    Column {
+                        Text(profile.name, style = MaterialTheme.typography.headlineSmall)
+                        profile.alias?.let { Text(it) }
+                    }
+                }
                 profile.races?.let { Text(stringResource(R.string.race_count, it)) }
                 profile.best?.let { Text(stringResource(R.string.best) + " · " + it) }
                 val license = account.license
@@ -80,12 +88,31 @@ fun BoxScreen(account: BoxAccount, selected: Club, exit: () -> Unit) {
                 }
                 TextButton(onClick = { account.forget(club); exit() }) { Text(stringResource(R.string.logout)) }
             } else {
-                Text(prompt)
+                OutlinedTextField(account.email, { account.email = it }, label = { Text(stringResource(R.string.email)) },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, readOnly = account.awaitingCode,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                if (account.awaitingCode) {
+                    OutlinedTextField(account.emailCode, { account.emailCode = it }, singleLine = true,
+                        label = { Text(stringResource(R.string.email_code)) }, modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        visualTransformation = PasswordVisualTransformation())
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.remember), Modifier.weight(1f))
                     Switch(account.remember, { account.remember = it })
                 }
-                Button(onClick = {
+                if (account.awaitingCode) {
+                    Button(onClick = { account.connect(club, confirmEmail = true) }, enabled = account.emailCode.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.login)) }
+                    TextButton(onClick = account::changeEmail) { Text(stringResource(R.string.change_email)) }
+                }
+                OutlinedButton(onClick = { account.requestCode(club) }, enabled = account.email.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(if (account.awaitingCode) R.string.resend else R.string.request_code))
+                }
+                HorizontalDivider()
+                Text(prompt)
+                OutlinedButton(onClick = {
                     camera.launch(Manifest.permission.CAMERA)
                 }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan, title)) }
                 account.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }

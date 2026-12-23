@@ -16,7 +16,10 @@ class BoxAccountTest {
         {"version":"1","features":[
          {"name":"device","actions":[{"name":"token","method":"GET","url":"api/device/{clientKey}"}]},
          {"name":"login","actions":[{"name":"basicLogin","method":"POST","url":"api/login/{clientKey}"}]},
-         {"name":"person","actions":[{"name":"profile","method":"GET","url":"api/profile/{clientKey}"}]}]}
+         {"name":"ranking","actions":[{"name":"settingsV2","method":"GET","url":"api/settings/{clientKey}"},
+            {"name":"recordsV2","method":"GET","url":"api/records/{clientKey}"}]},
+         {"name":"person","actions":[{"name":"profile","method":"GET","url":"api/profile/{clientKey}"},
+            {"name":"picture","method":"GET","url":"api/picture/{clientKey}"}]}]}
     """
     private var logins = 0
     private var accepted = true
@@ -36,8 +39,19 @@ class BoxAccountTest {
                 logins++
                 check(call.getString("method") == "POST")
                 check(call.getJSONObject("headers").getString("X-Fast-DeviceToken") == "device")
-                check(JSONObject(call.getString("body")).getString("userInput") == "sample11")
-                """{"loggedIn":$accepted,"tag":"test0001"}"""
+                val input = JSONObject(call.getString("body")).getString("userInput")
+                if (input == "driver@example.org") {
+                    check(url.query.contains("locale=ru"))
+                    """{"loggedIn":false}"""
+                } else {
+                    check(input == "sample11" && url.query.contains("defaultTemplate=true"))
+                    """{"loggedIn":$accepted,"tag":"test0001"}"""
+                }
+            }
+            "/api/settings/premium" -> """{"resources":[{"id":"race","scoregroups":[{"id":"group"}]}]}"""
+            "/api/records/premium" -> {
+                check(url.query.contains("rscId=race") && url.query.contains("scgId=group"))
+                url.query
             }
             "/api/profile/premium" -> """{"personId":63000000000000001,"name":"Lee Test","firstName":"Lee","alias":"R","finishedRaces":7}"""
             else -> error("Unexpected call")
@@ -45,6 +59,32 @@ class BoxAccountTest {
     }
     private val club = api.clubs.first { it.key == "premium" }
     private val qr = checkNotNull(License.parse("KartingSPb:login:1:premium:SAMPLE11", club.key))
+
+    @Test fun raceAndPortraitRequests() {
+        val session = api.login(club, qr)
+        val requests = api.pilotRecords(session, 7200)
+        check(requests[0].contains("startDate=1970-01-01T01:59:00"))
+        check(requests[1].contains("startDate=1970-01-01T00:59:00"))
+        val photo = club.step("portrait", session.data, person = "63000000000000001")
+        check(URI(photo.getString("url")).query.contains("personId=63000000000000001"))
+        check(runCatching { club.step("portrait", session.data, person = "0") }.isFailure)
+    }
+
+    @Test fun emailChallengeAndRenewalStayInClub() {
+        val sent = api.requestCode(club, " DRIVER@example.org ")
+        val other = api.clubs.first { it.key == "revo" }
+        check(runCatching { api.confirmEmail(other, sent, "sample11") }.isFailure && logins == 1)
+        val session = api.confirmEmail(club, sent, " SAMPLE11 ")
+        check(logins == 2 && !session.data.has("scannedCode"))
+        val restored = BoxSession.restore(club, JSONObject(session.data.toString()))
+        check(restored.code == qr.code && restored.transfer == "KartingSPb:login:1:premium:sample11")
+        val (fresh, _) = api.withRenewal(restored) {
+            if (it === restored) throw Rejected(401)
+            api.profile(it)
+        }
+        check(logins == 3 && fresh.code == restored.code)
+        check(fresh.data.getJSONObject("signInAddress").getString("email") == "driver@example.org")
+    }
 
     @Test fun loginRestoreAndClubIsolation() {
         val other = api.clubs.first { it.key == "revo" }

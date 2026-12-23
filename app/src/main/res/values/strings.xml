@@ -50,7 +50,7 @@
     <string name="fortnight">14 days</string>
     <string name="waiting">Waiting for timing data</string>
     <string name="reconnect">Connection lost. Reconnecting…</string>
-    <string name="stale">No new laps for over 2 minutes</string>
+    <string name="stale">No recent timing updates</string>
     <string name="passing">Last crossing · %1$s MSK</string>
     <string name="you">You</string>
     <string name="last_lap">Last lap</string>
@@ -65,4 +65,21 @@
     <string name="all">All</string>
     <string name="chart_hint">Tap the chart to see lap details</string>
     <string name="no_profile">No confirmed match in the public archive</string>
+    <string name="email">Email</string>
+    <string name="request_code">Send code</string>
+    <string name="resend">Resend code</string>
+    <string name="change_email">Change email</string>
+    <string name="email_code">Code from your email</string>
+    <string name="email_failed">Check your email address and try again.</string>
+    <string name="wins_in_mine">Wins in your races · %1$d</string>
+    <string name="favorites">Favorites</string>
+    <string name="add_favorite">Add to favorites</string>
+    <string name="remove_favorite">Remove from favorites</string>
+    <string name="this_is_me">This is me</string>
+    <string name="not_me">Unmark as me</string>
+    <string name="find_pilot">Name, nickname or ID</string>
+    <string name="partial_directory">Unavailable — %1$s. Retry</string>
+    <string name="older_pilots">Load drivers from older races</string>
+    <string name="directory">Driver directory and favorites</string>
+    <string name="box_ranking">Activity Box rankings</string>
 </resources>

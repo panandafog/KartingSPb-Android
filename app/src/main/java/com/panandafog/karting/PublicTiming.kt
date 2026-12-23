@@ -9,7 +9,7 @@ import java.io.IOException
 data class Record(val name: String, val time: String, val kart: Boolean, val id: Long)
 data class LiveRow(val id: String, val name: String = "–", val kart: String? = null, val position: Int? = null,
                    val laps: Int = 0, val best: Int? = null, val last: Int? = null, val gap: String? = null,
-                   val publicId: Long? = null)
+                   val publicId: Long? = null, val person: String? = null)
 data class Board(val title: String, val rows: List<LiveRow>, val lastPassing: Long?, val disconnected: Boolean = false,
                  val phase: BoxPhase? = null, val raceID: String? = null, val expiresAt: Long? = null)
 

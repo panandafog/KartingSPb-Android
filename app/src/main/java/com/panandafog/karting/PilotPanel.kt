@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun PilotPanel(club: Club, id: Long, exit: () -> Unit) {
+    val book = LocalPilots.current
     var profile by remember { mutableStateOf<Load<PilotProfile>>(Load.Loading) }
     var protocol by remember { mutableStateOf<Load<Driver>>(Load.Loading) }
     var race by remember { mutableStateOf<PilotHeat?>(null) }
@@ -24,6 +25,11 @@ internal fun PilotPanel(club: Club, id: Long, exit: () -> Unit) {
     LaunchedEffect(club, id, refresh) {
         profile = Load.Loading
         profile = read { listOf(PublicTiming.profile(club, id)) }
+    }
+    LaunchedEffect(profile, book) {
+        val value = (profile as? Load.Ready)?.items?.firstOrNull() ?: return@LaunchedEffect
+        book.observe(id, value)
+        if (book.signedIn) book.load()
     }
     LaunchedEffect(race, retry) {
         val selected = race ?: return@LaunchedEffect
@@ -58,7 +64,7 @@ internal fun PilotPanel(club: Club, id: Long, exit: () -> Unit) {
                 else -> Results(profile, historyScroll, { refresh++ }) { data ->
                     val pilot = data.single()
                     item {
-                        Text(pilot.name, style = MaterialTheme.typography.headlineMedium)
+                        PilotSummary(book.rows.firstOrNull { it.id == id } ?: PilotRow(id, null, pilot.name))
                         val races = pilot.races?.let { stringResource(R.string.race_count, it) }
                         val laps = pilot.laps?.let { stringResource(R.string.laps, it) }
                         Caption(listOfNotNull(races, laps).joinToString("  ·  "))

@@ -9,6 +9,8 @@ import java.net.URL
 class BoxProfile(val name: String, val alias: String?, val races: Int?, val best: String?, val personId: String)
 class Rejected(val status: Int? = null) : IOException()
 
+internal class EmailChallenge(val session: BoxSession, val email: String)
+
 internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject) -> String = ::sendRequest) {
     constructor(context: Context) : this(context.assets.open("ActivityBoxVenues.json").bufferedReader().use { JSONObject(it.readText()) })
     val clubs = Club.entries.filter { it.usesBox }.map { BoxClub(it.key, it.title, catalog.getJSONObject(it.key)) }
@@ -18,10 +20,24 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         return confirm(club, qr.code)
     }
 
-    private fun confirm(club: BoxClub, code: String, previous: BoxSession? = null): BoxSession {
+    fun requestCode(club: BoxClub, email: String): EmailChallenge {
         val session = start(club)
+        val response = request(club.step("email", session.data, email = email))
+        club.step("sent", response = response)
+        return EmailChallenge(session, email)
+    }
+
+    fun confirmEmail(club: BoxClub, challenge: EmailChallenge, code: String): BoxSession {
+        require(challenge.session.club == club)
+        return confirm(club, code.trim().lowercase(), challenge = challenge)
+    }
+
+    private fun confirm(club: BoxClub, code: String, previous: BoxSession? = null,
+                        challenge: EmailChallenge? = null): BoxSession {
+        val session = challenge?.session ?: start(club)
         val response = request(club.step("login", session.data, code = code))
-        return BoxSession(club, club.step("confirm", session.data, response, code = code, previous = previous?.data))
+        return BoxSession(club, club.step("confirm", session.data, response, code = code,
+            previous = previous?.data, email = challenge?.email), code)
     }
 
     // A GET may renew once. A failed login, forbidden route or transport error never replays credentials.
@@ -48,7 +64,11 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
     private fun BoxSession.withRoute(route: String): BoxSession {
         if (has(route)) return this
         val catalogue = request(club.step("catalogue", data))
-        return BoxSession(club, club.step("routes", data, catalogue))
+        val refreshed = club.step("routes", data, catalogue).getJSONObject("session")
+        // Older installations may predate the directory and image routes.
+        data.put("routes", refreshed.getJSONObject("routes"))
+        data.put("version", refreshed.getString("version"))
+        return this
     }
 
     private fun BoxSession.read(action: String, race: String? = null) =
@@ -60,7 +80,7 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
     }
 
     fun history(session: BoxSession): List<PersonalRace> {
-        val raw = session.withRoute("activity-history.list").read("activity-history.list")
+        val raw = rawHistory(session)
         return PersonalResults.history(session.club.key, raw)
     }
 
@@ -78,6 +98,22 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
             fetch("activity-history.details"), fetch("racestatistics.laps"))
     }
 
+    fun pilotRecords(session: BoxSession, started: Long? = null): List<String> {
+        val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
+        val settings = current.read("ranking.settingsV2")
+        val windows = if (started == null) listOf(false) else listOf(false, true)
+        return windows.map { earlier ->
+            request(current.club.step("ranking", current.data, settings, started = started, earlier = earlier))
+        }
+    }
+
+    fun rawHistory(session: BoxSession) = session.withRoute("activity-history.list").read("activity-history.list")
+
+    fun portrait(session: BoxSession, person: String): ByteArray {
+        val current = session.withRoute("person.picture")
+        return sendBytes(current.club.step("portrait", current.data, person = person), image = true)
+    }
+
     fun profile(session: BoxSession): BoxProfile {
         val data = session.club.step("profile", response = session.read("profile"))
         return BoxProfile(data.getString("name"), data.value("alias"), data.optInt("races", -1).takeIf { it >= 0 },
@@ -85,7 +121,9 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
     }
 }
 
-private fun sendRequest(call: JSONObject): String {
+private fun sendRequest(call: JSONObject) = sendBytes(call).decodeToString()
+
+private fun sendBytes(call: JSONObject, image: Boolean = false): ByteArray {
     val connection = URL(call.getString("url")).openConnection() as HttpURLConnection
     try {
         connection.instanceFollowRedirects = false
@@ -102,6 +140,18 @@ private fun sendRequest(call: JSONObject): String {
         val status = connection.responseCode
         if (status == 401 || status == 403 || (call.has("body") && status == 400)) throw Rejected(status)
         if (status !in 200..299) throw IOException()
-        return connection.inputStream.bufferedReader().use { it.readText() }
+        return connection.inputStream.use { input ->
+            if (!image) return@use input.readBytes()
+            if (connection.contentLength > 5_000_000) throw IOException()
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (out.size() + count > 5_000_000) throw IOException()
+                out.write(buffer, 0, count)
+            }
+            out.toByteArray()
+        }
     } finally { connection.disconnect() }
 }

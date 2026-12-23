@@ -50,7 +50,7 @@
     <string name="fortnight">14 дней</string>
     <string name="waiting">Ожидание данных табло</string>
     <string name="reconnect">Связь потеряна. Переподключение…</string>
-    <string name="stale">Новых кругов нет больше 2 минут</string>
+    <string name="stale">Нет свежих данных табло</string>
     <string name="passing">Последняя отсечка · %1$s МСК</string>
     <string name="you">Вы</string>
     <string name="last_lap">Последний круг</string>
@@ -65,4 +65,21 @@
     <string name="all">Все</string>
     <string name="chart_hint">Коснитесь графика, чтобы посмотреть данные круга</string>
     <string name="no_profile">Не удалось подтвердить профиль в публичном архиве</string>
+    <string name="email">Электронная почта</string>
+    <string name="request_code">Получить код</string>
+    <string name="resend">Запросить код повторно</string>
+    <string name="change_email">Изменить почту</string>
+    <string name="email_code">Код из письма</string>
+    <string name="email_failed">Проверьте адрес почты и повторите попытку.</string>
+    <string name="wins_in_mine">Победы в ваших заездах · %1$d</string>
+    <string name="favorites">Избранное</string>
+    <string name="add_favorite">Добавить в избранное</string>
+    <string name="remove_favorite">Убрать из избранного</string>
+    <string name="this_is_me">Это я</string>
+    <string name="not_me">Снять отметку «Это я»</string>
+    <string name="find_pilot">Имя, ник или ID</string>
+    <string name="partial_directory">Недоступно — %1$s. Повторить</string>
+    <string name="older_pilots">Загрузить пилотов из более ранних заездов</string>
+    <string name="directory">Каталог пилотов и избранное</string>
+    <string name="box_ranking">Рейтинг Activity Box</string>
 </resources>

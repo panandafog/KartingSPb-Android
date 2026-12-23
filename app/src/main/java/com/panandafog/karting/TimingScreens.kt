@@ -97,6 +97,8 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit) {
 
 @Composable
 fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
+    val book = LocalPilots.current
+    var directory by rememberSaveable { mutableStateOf(false) }
     var karts by rememberSaveable { mutableStateOf(false) }
     var days by rememberSaveable { mutableIntStateOf(14) }
     var retry by remember { mutableIntStateOf(0) }
@@ -104,6 +106,16 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
     LaunchedEffect(club, karts, days, refresh, retry) {
         records = Load.Loading
         records = read { PublicTiming.ranking(club, karts, days) }
+    }
+    LaunchedEffect(book, refresh, records) {
+        if (records !is Load.Loading) {
+            val seed = if (!karts && days == 14) (records as? Load.Ready)?.items else null
+            book.load(refresh = refresh > 0, ranking = seed)
+        }
+    }
+    if (directory) {
+        PilotDirectory(openPilot) { directory = false }
+        return
     }
     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(!karts, { karts = false }, { Text(stringResource(R.string.pilots)) })
@@ -119,12 +131,17 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
             }
         }
     }
+    TextButton(onClick = { directory = true }, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.directory) + "  ›")
+    }
     key(karts, days) {
         Results(records, rememberLazyListState(), { retry++ }) { list ->
             itemsIndexed(list) { index, record ->
                 val label = if (record.kart) stringResource(R.string.kart, record.name) else record.name
                 Entry(label, record.time, { Text("${index + 1}", Modifier.width(42.dp),
-                    color = MaterialTheme.colorScheme.primary) }, {}, if (record.kart) null else ({ openPilot(record.id) }))
+                    color = MaterialTheme.colorScheme.primary)
+                    if (!record.kart) PublicAvatar(record.id, record.name)
+                }, {}, if (record.kart) null else ({ openPilot(record.id) }))
             }
         }
     }
@@ -213,6 +230,7 @@ fun LivePanel(account: BoxAccount, club: Club, refresh: Int, openPilot: (Long) -
         items(data?.rows.orEmpty(), key = { it.id }) { row ->
             Entry(row.name, row.last?.let(::lapTime), {
                 Text(row.position?.toString() ?: "–", Modifier.width(32.dp), color = MaterialTheme.colorScheme.primary)
+                PublicAvatar(row.publicId, row.name, row.person)
             }, {
                 val kart = row.kart?.let { stringResource(R.string.kart, it) }
                 val laps = stringResource(R.string.laps, row.laps)

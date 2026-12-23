@@ -3,8 +3,24 @@ package com.panandafog.karting
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import org.json.JSONObject
 
 class ArchiveSmokeTest {
+    @Test fun loadPublicDirectory() {
+        assumeTrue(java.lang.Boolean.getBoolean("liveSmoke"))
+        runBlocking {
+            for (club in Club.entries) {
+                val url = club.requests.archive(0, publicCatalog = true).url
+                val html = PublicReads.load(club, url).decodeToString()
+                val request = JSONObject().put("operation", "recent").put("html", html)
+                val page = JSONObject(club.directory(request))
+                val pilots = page.getJSONArray("rows").objects().map(PilotRow::decode)
+                println("$club pilots=${pilots.size} next=${page.has("next")}")
+                check(pilots.isNotEmpty() && pilots.all { it.id != null })
+            }
+        }
+    }
+
     @Test fun loadPublicRaces() {
         assumeTrue(java.lang.Boolean.getBoolean("liveSmoke"))
         runBlocking {

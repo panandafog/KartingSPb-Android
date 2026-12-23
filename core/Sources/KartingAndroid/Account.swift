@@ -4,7 +4,7 @@ import KartingCore
 // The bridge has no account state. Only the platform keeps sessions and performs HTTP calls.
 private struct AccountInput: Decodable {
     enum Step: String, Decodable {
-        case connect, catalogue, routes, device, register, login, confirm, restore, read, profile
+        case connect, catalogue, routes, device, register, email, sent, login, confirm, restore, read, profile, portrait, ranking
     }
     let step: Step
     let club: ActivityBoxVenue
@@ -15,6 +15,10 @@ private struct AccountInput: Decodable {
     let action: String?
     let race: String?
     let code: String?
+    let email: String?
+    let person: String?
+    let started: Double?
+    let earlier: Bool?
 
     private func required<T>(_ value: T?) throws -> T {
         guard let value else { throw ArchiveError.format }
@@ -48,8 +52,9 @@ private struct AccountInput: Decodable {
                 let transfer: String?
             }
             let license = value.raceLicenseQR
+            let credential = value.scannedCode ?? (value.signInAddress == nil ? nil : code)
             let transfer = license.flatMap { payload in
-                value.scannedCode.flatMap { LicenseScan.transferPayload(license: payload, code: $0) }
+                credential.flatMap { LicenseScan.transferPayload(license: payload, code: $0) }
             }
             return try encoder.encode(Output(session: value, license: license, transfer: transfer))
         }
@@ -64,12 +69,28 @@ private struct AccountInput: Decodable {
             return try call(required(session).deviceCall(.phone, platform: .android))
         case .register:
             return try save(required(session).registering(device: .phone, response: Data(required(response).utf8)))
+        case .email:
+            return try call(required(session).loginCall(.email(required(email))))
+        case .sent:
+            try ActivityBoxSession.verifyCodeRequest(Data(required(response).utf8))
+            return Data("{}".utf8)
+        case .portrait:
+            let query = try ActivityBoxPilotIdentity.portraitQuery(for: required(person))
+            return try call(required(session).call("person.picture", method: "GET", query: query, accept: "image/*"))
+        case .ranking:
+            let settings = try JSONDecoder().decode(RankingSettings.self, from: Data(required(response).utf8))
+            var query = try settings.defaultQuery() + [URLQueryItem(name: "sorting", value: "0")]
+            if let started {
+                let window = ActivityBoxRacePortraits.window(around: Date(timeIntervalSince1970: started))
+                query += RankingSettings.dateParameters(earlier == true ? ActivityBoxRankingTime.earlier(window) : window)
+            }
+            return try call(required(session).call("ranking.recordsV2", method: "GET", query: query))
         case .login:
             return try call(required(session).loginCall(.code(required(code))))
         case .confirm:
             do {
                 let result = try required(session).authorized(response: Data(required(response).utf8), code: required(code),
-                                                             email: nil, renewing: previous)
+                                                             email: email ?? previous?.signInAddress?.email, renewing: previous)
                 return try save(result)
             } catch ActivityBoxAccountError.invalidCode {
                 return Data(#"{"rejected":true}"#.utf8)

@@ -12,6 +12,7 @@ struct Driver: Encodable {
     let bestKart: String?
     let nickname: String?
     var personal = false
+    let person: String?
     let publicID: Int?
     let position: String?
     let name: String
@@ -46,7 +47,8 @@ func result(_ driver: DriverResult) -> Driver {
         return Lap(number: number, milliseconds: time, position: lap.position, time: ArchiveTime.formatted(time),
                    counted: lap.countsForRace, pace: lap.isPaceLap, average: byID[String(lap.id)].map(ArchiveTime.formatted))
     }
-    return Driver(bestKart: driver.kartForBestLap, nickname: driver.nickname, publicID: driver.profile?.id, position: driver.position, name: driver.name, kart: driver.kart, best: driver.bestLap,
+    return Driver(bestKart: driver.kartForBestLap, nickname: driver.nickname,
+                  person: ActivityBoxPilotIdentity.id(driver.activityBoxPersonID), publicID: driver.profile?.id, position: driver.position, name: driver.name, kart: driver.kart, best: driver.bestLap,
                   count: driver.laps, gap: driver.leaderGap,
                   average: (averages.last ?? points.first).map { ArchiveTime.formatted($0.milliseconds) }, laps: laps)
 }
@@ -85,7 +87,7 @@ private func parse(_ html: String, track: RaceTrack, id: Int, cursor: Int?, kart
 enum Input: Int32 {
     case archive = 0, kartChrono = 1, profile = 2, drivers = 3, karts = 4
     case boxHistory = 5, boxResults = 6, protocolLinks = 7, liveLinks = 8, liveConfiguration = 9
-    case publicFrame = 10, boxFrame = 11, account = 12, license = 13, provider = 14
+    case publicFrame = 10, boxFrame = 11, account = 12, license = 13, provider = 14, directory = 15
 }
 
 private struct Record: Encodable {
@@ -101,6 +103,7 @@ private struct Profile: Encodable {
         let date: String
         let kart: String?
         let milliseconds: Int
+        let timestamp: Double?
     }
     let name: String
     let races: Int?
@@ -115,13 +118,15 @@ private struct Profile: Encodable {
             let heat = result.heat
             let date = heat.time.isEmpty ? result.when : heat.date + "  " + heat.time
             return Heat(id: heat.id, name: heat.name, date: date,
-                        kart: result.counterpartName, milliseconds: result.lapTime)
+                        kart: result.counterpartName, milliseconds: result.lapTime, timestamp: result.date?.timeIntervalSince1970)
         }
     }
 }
 
 private func decode(_ html: String, kind: Input, track: RaceTrack, id: Int, cursor: Int?) throws -> Data {
     switch kind {
+    case .directory:
+        return try JSONDecoder().decode(DirectoryInput.self, from: Data(html.utf8)).run(track: track)
     case .provider:
         return try JSONDecoder().decode(ProviderRequest.self, from: Data(html.utf8)).response(for: track)
     case .account:

@@ -10,6 +10,8 @@ Karting SPb is a native Android app for following kart races in Saint Petersburg
 - Browse recent races, driver profiles, lap charts, and results. Drive uses Kart Chrono for race history. Premium, Narvskaya, Pulkovo, and Revo use the public timing archive.
 - Follow live timing through Activity Box where available, with public timing as a fallback. Drive uses public timing. A board can still show a finished race.
 - Compare the best laps for drivers or karts over 1, 7, or 14 days.
+- Open the driver directory from Rankings, search the loaded entries by name or ID, and load earlier races. Favorites and manual profile selections are stored per club.
+- Sign in to Activity Box by email and code or by scanning your own QR code. A signed-in account takes precedence over a manual selection. Photos appear when the club provides an identifiable profile and image.
 
 ## Build on macOS
 
@@ -17,10 +19,10 @@ The APK targets Android 9 or later on ARM64 devices (`arm64-v8a`). The project u
 
 ### Shared package
 
-From the Android repository root, clone [KartingCore 0.2.0](https://github.com/panandafog/KartingCore/tree/0.2.0) if the sibling checkout is missing.
+From the Android repository root, clone [KartingCore 0.3.0](https://github.com/panandafog/KartingCore/tree/0.3.0) if the sibling checkout is missing.
 
 ```sh
-git clone --branch 0.2.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
+git clone --branch 0.3.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
 ```
 
 If you already work on iOS, reuse the existing `../KartingCore` checkout. Both apps build against its current files. This repository's [core/](core) directory contains the Android bridge.
@@ -71,7 +73,7 @@ Host tests load a macOS build of the JNI bridge. Use an ARM64 Android device to 
 
 ### GitHub Actions
 
-The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.2.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.3.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
 
 ## How the projects fit together
 

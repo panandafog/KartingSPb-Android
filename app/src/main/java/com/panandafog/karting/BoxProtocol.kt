@@ -20,10 +20,12 @@ class BoxClub(val key: String, val title: Int, internal val config: JSONObject) 
     internal fun step(
         step: String, session: JSONObject? = null, response: String? = null,
         guest: String? = null, code: String? = null, action: String? = null, race: String? = null,
-        previous: JSONObject? = null
+        previous: JSONObject? = null, email: String? = null, person: String? = null,
+        started: Long? = null, earlier: Boolean = false
     ): JSONObject {
         val input = JSONObject().put("step", step).put("club", config).put("previous", previous).put("session", session)
-            .put("response", response).put("guest", guest).put("code", code).put("action", action).put("race", race)
+            .put("started", started).put("earlier", earlier)
+            .put("email", email).put("person", person).put("response", response).put("guest", guest).put("code", code).put("action", action).put("race", race)
         val output = NativeArchive.account(input.toString().encodeToByteArray(), key)
             ?: throw IOException("Invalid Activity Box response")
         val data = JSONObject(output.decodeToString())
@@ -32,9 +34,11 @@ class BoxClub(val key: String, val title: Int, internal val config: JSONObject) 
     }
 }
 
-internal class BoxSession(val club: BoxClub, output: JSONObject) {
+internal class BoxSession(val club: BoxClub, output: JSONObject, emailCode: String? = null) {
     val data = output.getJSONObject("session")
-    val code = data.value("scannedCode")
+    // The session envelope is encrypted as a whole when Remember sign-in is enabled.
+    val code = data.value("scannedCode") ?: emailCode?.takeIf { data.has("signInAddress") }
+    init { if (data.has("signInAddress") && code != null) data.put("emailCode", code) }
     val license = output.value("license")
     val transfer = output.value("transfer")
     fun has(route: String) = data.getJSONObject("routes").has(route)
@@ -42,7 +46,8 @@ internal class BoxSession(val club: BoxClub, output: JSONObject) {
     companion object {
         fun restore(club: BoxClub, saved: JSONObject): BoxSession {
             val data = if (saved.has("routes")) saved else migrate(club, saved)
-            return BoxSession(club, club.step("restore", data))
+            val code = data.value("emailCode")
+            return BoxSession(club, club.step("restore", data, code = code), code)
         }
 
         // Older Android builds stored resolved paths alongside the encrypted tokens.
