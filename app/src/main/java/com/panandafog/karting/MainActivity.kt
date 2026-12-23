@@ -173,7 +173,7 @@ private fun ArchiveScreen(model: RacesModel, primo: PrimoAccount, tab: Int, sele
                 }
             }
             when {
-                tab == 1 -> if (!covered) LivePanel(model.club, openPilot)
+                tab == 1 -> if (!covered) LivePanel(model.club, primo, account, openPilot)
                 tab == 2 && model.club == Club.PRIMO -> PrimoRankings(refresh, primo, account, covered)
                 tab == 2 -> RankingPanel(model.club, refresh, openPilot)
                 driver != null -> LapTable(driver, openPilot, links)

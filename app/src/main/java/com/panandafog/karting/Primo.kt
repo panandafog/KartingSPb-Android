@@ -14,7 +14,7 @@ internal data class PrimoKart(val number: Int, val best: Int, val average: Int, 
 internal object Primo {
     private val club = Club.PRIMO
 
-    private fun call(operation: String, data: JSONObject = JSONObject()): String {
+    fun call(operation: String, data: JSONObject = JSONObject()): String {
         val request = data.put("operation", operation).toString().encodeToByteArray()
         return NativeArchive.primo(request)?.decodeToString() ?: throw IOException("Invalid Primo response")
     }

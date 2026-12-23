@@ -2,7 +2,7 @@ import Foundation
 import KartingCore
 
 struct PrimoInput: Decodable {
-    enum Operation: String, Decodable { case sources, results, records, kartPage }
+    enum Operation: String, Decodable { case sources, results, records, kartPage, liveRequest, liveDetails }
     let operation: Operation
     let heat: Int?
     let html: String?
@@ -11,6 +11,11 @@ struct PrimoInput: Decodable {
     let start: Double?
     let cursor: Int?
     let samples: [Sample]?
+    let raceID: String?
+    let driverID: String?
+    let limit: Int?
+    let laps: String?
+    let info: String?
 
     struct Sample: Codable {
         let kart: Int
@@ -28,6 +33,14 @@ struct PrimoInput: Decodable {
     func response() throws -> Data {
         let encoder = JSONEncoder()
         switch operation {
+        case .liveRequest, .liveDetails:
+            guard let driverID, let ref = PrimoLiveDriverReference(raceID: raceID, driverID: driverID),
+                  !ref.raceID.isEmpty else { throw ArchiveError.format }
+            if operation == .liveRequest {
+                guard let limit else { throw ArchiveError.format }
+                return try encoder.encode(PrimoLiveDetailsRequest(reference: ref, lapLimit: limit))
+            }
+            return try liveDetails(ref)
         case .sources:
             var sources = ["widget": PrimoRecordsParser.widget, "archive": PrimoArchiveParser.url]
             if let heat, heat > 0 { sources["replay"] = PrimoArchiveParser.replayURL(heat) }
@@ -46,6 +59,26 @@ struct PrimoInput: Decodable {
         case .kartPage:
             return try kartPage()
         }
+    }
+
+    private func liveDetails(_ ref: PrimoLiveDriverReference) throws -> Data {
+        struct Output: Encodable {
+            let rows: [Driver]
+            let pits: [PrimoLiveDriverDetails.PitStop]
+            let member: String?
+            let lapsAvailable: Bool
+            let infoAvailable: Bool
+        }
+        let lapText = laps.flatMap { try? PrimoLiveDetailsRequest.response($0) }
+        let infoText = info.flatMap { try? PrimoLiveDetailsRequest.response($0) }
+        guard lapText != nil || infoText != nil else { throw ArchiveError.format }
+        let data = PrimoLiveDriverDetails.parse(laps: lapText ?? "", info: infoText, reference: ref)
+        let best = data.laps.compactMap(\.time).min().map(ArchiveTime.formatted)
+        let result = DriverResult(id: 0, position: nil, name: "", kart: nil, laps: data.laps.count,
+                                  bestLap: best, lapResults: data.laps)
+        return try JSONEncoder().encode(Output(rows: resultsForDisplay([result]), pits: data.pits,
+                                               member: data.memberID, lapsAvailable: lapText != nil,
+                                               infoAvailable: data.infoAvailable))
     }
 
     private func kartPage() throws -> Data {

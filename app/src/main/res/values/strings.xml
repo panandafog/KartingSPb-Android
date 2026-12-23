@@ -182,4 +182,9 @@
     <string name="primo_all_laps">Compare all drivers</string>
     <string name="primo_unavailable">Lap times are unavailable for this driver.</string>
     <string name="primo_laps_loaded">Lap data · %1$d of %2$d</string>
+    <string name="primo_live_changed">This driver is no longer on the current board.</string>
+    <string name="primo_live_empty">No timed laps yet</string>
+    <string name="primo_live_more">Load earlier laps</string>
+    <string name="primo_live_pits">Pit stops</string>
+    <string name="primo_live_partial">Some timing data could not be updated.</string>
 </resources>

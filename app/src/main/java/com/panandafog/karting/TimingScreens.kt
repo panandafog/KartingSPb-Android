@@ -156,7 +156,7 @@ internal fun period(days: Int) = stringResource(when (days) {
 })
 
 @Composable
-fun LivePanel(club: Club, openPilot: (Long) -> Unit) {
+internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, openPilot: (Long) -> Unit) {
     val monitor = LocalMonitor.current
     val feed = monitor.feeds.getValue(club)
     val data = feed.board
@@ -165,7 +165,10 @@ fun LivePanel(club: Club, openPilot: (Long) -> Unit) {
     if (club != Club.PRIMO) EngineerBar(club)
     var selected by remember { mutableStateOf<Pair<Board, LiveRow>?>(null) }
     selected?.let { (snapshot, row) ->
-        LiveDriverInfo(club, snapshot, row, { selected = null }) { id ->
+        if (club == Club.PRIMO) {
+            val target = remember(snapshot, row) { PrimoLiveTarget(snapshot, row) }
+            PrimoLiveScreen(target, feed, primo, { selected = null }, account)
+        } else LiveDriverInfo(club, snapshot, row, { selected = null }) { id ->
             selected = null
             openPilot(id)
         }
@@ -235,7 +238,7 @@ private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -
     var id by remember(row) { mutableStateOf(row.publicId) }
     LaunchedEffect(club, row) {
         try {
-            if (club != Club.PRIMO && id == null && row.best != null && row.kart != null) {
+            if (id == null && row.best != null && row.kart != null) {
                 val snapshot = withTimeoutOrNull(4500) { PublicTiming.boards(club).first() }
                 id = PilotLinks.liveId(club, row, primary, snapshot)
             }
@@ -254,7 +257,7 @@ private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -
             Button({ close(); monitor.display = DisplayTarget(club, primary, row) }, Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.driver_display))
             }
-            if (club != Club.PRIMO) Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
                 when {
                     loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     id == null -> Caption(stringResource(R.string.no_profile))
@@ -263,6 +266,6 @@ private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -
             }
         }
     }, confirmButton = {
-        if (club != Club.PRIMO) TextButton({ id?.let(open) }, enabled = id != null) { Text(stringResource(R.string.pilot_profile)) }
+        TextButton({ id?.let(open) }, enabled = id != null) { Text(stringResource(R.string.pilot_profile)) }
     }, dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } })
 }

@@ -26,10 +26,10 @@ The APK targets Android 9 or later on ARM64 devices (`arm64-v8a`). The project u
 
 ### Shared package
 
-From the Android repository root, clone [KartingCore 0.10.0](https://github.com/panandafog/KartingCore/tree/0.10.0) if the sibling checkout is missing.
+From the Android repository root, clone [KartingCore 0.11.0](https://github.com/panandafog/KartingCore/tree/0.11.0) if the sibling checkout is missing.
 
 ```sh
-git clone --branch 0.10.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
+git clone --branch 0.11.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
 ```
 
 If you already work on iOS, reuse the existing `../KartingCore` checkout. Both apps build against its current files. This repository's [core/](core) directory contains the Android bridge.
@@ -80,9 +80,9 @@ Host tests load a macOS build of the JNI bridge. Use an ARM64 Android device to 
 
 ### GitHub Actions
 
-The `PrimoStorageTest` device checks cover encrypted storage, club isolation, published profile matching, mobile lap splits and progress dates using synthetic fixtures. The optional `RaceServiceTest` device tests simulate a personal race and check system speech without playing audio. The service test requires notifications, background tracking on, and voice off. The speech tests require a working engine and a voice for the device language.
+The `PrimoStorageTest` device checks cover encrypted storage, club isolation, live driver details across heat changes, published profile matching, mobile lap splits and progress dates using synthetic fixtures. The optional `RaceServiceTest` device tests simulate a personal race and check system speech without playing audio. The service test requires notifications, background tracking on, and voice off. The speech tests require a working engine and a voice for the device language.
 
-The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.10.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.11.0, prepares the toolchains, runs offline JNI unit tests and lint, and builds the ARM64 debug APK. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
 
 ## How the projects fit together
 
@@ -106,6 +106,8 @@ With **Remember sign-in** enabled, the app encrypts each club session using Andr
 Select Primo Karting and open Profile to sign in with your email or nickname and password. Profile shows your photo, membership QR, statistics and latest race when available. Rankings opens Best times after sign-in. Choose a category, period, gender and weight, or search for a driver. Scroll for more results. Tap a linked participant to open a published profile.
 
 Open **My races** for the session history and standings. Select a driver for lap times and sector splits or compare all drivers on one chart. The progress chart groups results by track and kart category. The latest race links to the first history entry only when position and best lap agree.
+
+Tap a driver on the Primo live board to view recent lap times, a chart, sector splits and pit stops. The window starts at 30 laps and refreshes after each crossing. Load earlier laps in batches of 30. A published member ID opens the driver's profile after sign-in. If the board switches heats, the previous results stay visible and stop updating.
 
 When signed in, the public archive marks your races after checking your finish against the cabinet standings. Tap a linked portrait or the profile button in the results to see a driver's profile. In other races, Best Times must provide a unique link and the profile must confirm the finish. Names alone never establish a match. Thumbnail and search caches are bounded, live in memory and clear on sign-out.
 
