@@ -151,7 +151,7 @@ internal fun KartCard(entry: KartEntry, days: Int, pending: Boolean, retry: () -
                         val origin = if (heat.finish != null) R.string.kart_live else R.string.public_archive
                         Caption(listOfNotNull(heat.date?.rankDate() ?: heat.label, heat.driver,
                             stringResource(origin)).joinToString(" · "))
-                    }, tint[heat.ms]) { selected = heat }
+                    }, tint = tint[heat.ms]) { selected = heat }
                 }
             }
             selected?.let { heat ->

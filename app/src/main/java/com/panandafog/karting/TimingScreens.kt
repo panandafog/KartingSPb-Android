@@ -193,6 +193,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
         LoadingRows(6, inset = true)
         return
     }
+    val lapClock = if (data.fresh(now)) rememberLapClock(data.rows) else null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding(),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -250,10 +251,9 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
                 val laps = if (row.hasLapCount) stringResource(R.string.laps, row.laps) else null
                 Caption(listOfNotNull(kart, laps, row.gapLabel()).joinToString(" · "))
                 row.best?.let { Caption(stringResource(R.string.best) + " · " + lapTime(it)) }
-            }, colors[row.last]) {
+            }, modifier = Modifier.lapFill(row, lapClock, now), tint = colors[row.last]) {
                 selected = data to row
             }
-            if (data.fresh(now)) LapProgress(row, now)
         }
     }
 }

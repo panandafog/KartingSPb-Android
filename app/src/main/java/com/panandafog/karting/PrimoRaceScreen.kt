@@ -100,7 +100,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
                     Caption(listOfNotNull(kart, laps).joinToString(" · "))
                     if (!pilot.available || (pilot.id in results && loaded == null)) Caption(stringResource(R.string.primo_unavailable))
                     if (web != null) TextButton({ linked = web }) { Text(stringResource(R.string.pilot_profile)) }
-                }, colors[pilot.best ?: web?.best], if (pilot.available) ({ selected = pilot }) else null)
+                }, tint = colors[pilot.best ?: web?.best], open = if (pilot.available) ({ selected = pilot }) else null)
             }
             // Keep the full web classification when the mobile roster cannot be linked reliably.
             if (rows.any { row -> row.link == null || mobile.none { it.member == row.link } }) {
@@ -112,7 +112,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
                         PrimoAvatar(account.directory, row.link, row.name)
                     },
                         { row.kart?.let { Caption(stringResource(R.string.kart, it)) } },
-                        colors[row.best], if (row.link != null) ({ linked = row }) else null)
+                        tint = colors[row.best], open = if (row.link != null) ({ linked = row }) else null)
                 }
             }
         }

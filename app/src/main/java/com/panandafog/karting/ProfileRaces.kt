@@ -56,7 +56,7 @@ internal fun BoxRaceHistory(account: BoxAccount, club: BoxClub, races: List<Pers
 internal fun PersonalRaceRow(row: PersonalRace, colors: PaceColors, open: () -> Unit) {
     Entry(row.name ?: stringResource(R.string.race), row.best, {}, {
         Caption(listOfNotNull(row.date, row.position?.let { "P$it" }).joinToString(" · "))
-    }, colors[row.best], open)
+    }, tint = colors[row.best], open = open)
 }
 
 @Composable
@@ -66,12 +66,12 @@ internal fun PrimoRaceRow(race: PrimoHeat, colors: PaceColors, open: () -> Unit)
     }, {
         val kart = race.kart?.let { stringResource(R.string.kart, it) }
         Caption(listOfNotNull(race.date, race.track, kart).joinToString(" · "))
-    }, colors[race.best], open)
+    }, tint = colors[race.best], open = open)
 }
 
 @Composable
 internal fun ArchiveRaceRow(row: PilotHeat, colors: PaceColors, open: () -> Unit) {
     Entry(row.name.ifBlank { stringResource(R.string.race) }, row.best, {}, {
         Caption(listOfNotNull(row.date, row.kart?.let { stringResource(R.string.kart, it) }).joinToString(" · "))
-    }, colors[row.best], open)
+    }, tint = colors[row.best], open = open)
 }

@@ -104,7 +104,7 @@ internal fun PaceList(
                 val delta = pace.median - requireNotNull(drivers.first().pace).median
                 val gap = if (delta > 0) "+" + lapTime(delta) else null
                 Caption(listOfNotNull(gap, stringResource(R.string.laps, pace.count)).joinToString(" · "))
-            }, colors[pace.median]) { open(driver) }
+            }, tint = colors[pace.median]) { open(driver) }
         }
     }
 }
@@ -183,7 +183,7 @@ internal fun LazyListScope.driverRows(
             if (primo != null && showProfile != null && driver.laps.isNotEmpty()) {
                 TextButton(showProfile) { Text(stringResource(R.string.pilot_profile)) }
             }
-        }, bestColors[driver.best], action(driver))
+        }, tint = bestColors[driver.best], open = action(driver))
     }
     drivers.firstOrNull()?.details?.report?.source?.let { url ->
         item {

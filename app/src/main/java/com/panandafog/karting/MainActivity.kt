@@ -337,8 +337,10 @@ internal fun <T> Results(
 
 @Composable
 internal fun Entry(title: String, value: String?, leading: @Composable () -> Unit,
-                  detail: @Composable () -> Unit, tint: Color = Color.Unspecified, open: (() -> Unit)? = null) {
+                  detail: @Composable () -> Unit, modifier: Modifier = Modifier,
+                  tint: Color = Color.Unspecified, open: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surface)
+        .then(modifier)
         .then(if (open == null) Modifier else Modifier.clickable(onClick = open))
         .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         leading()

@@ -73,12 +73,8 @@ internal fun LiveRow.gapLabel() = gap?.let { "+" + lapTime(it) }
 
 @Composable
 internal fun LapProgress(row: LiveRow, now: Long) {
-    val start = row.lapStart ?: return
-    val duration = row.duration ?: return
-    if (duration > 0) LinearProgressIndicator(
-        progress = { ((now - start).toFloat() / duration).coerceIn(0f, 1f) },
-        modifier = Modifier.fillMaxWidth()
-    )
+    val fraction = row.lapFraction(now) ?: return
+    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
 }
 
 @Composable
