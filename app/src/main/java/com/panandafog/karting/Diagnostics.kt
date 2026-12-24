@@ -12,12 +12,13 @@ internal interface Diagnostics {
     val spinner: Boolean
     val banner: Club?
     fun dismiss()
+    // Keep arguments explicit. Default masks on composable overrides can break JVM dispatch.
     @Composable fun Settings(club: Club, close: () -> Unit)
     @Composable fun Source(source: Provider)
-    @Composable fun Account(club: Club, signedIn: Boolean, loaded: Boolean, license: Boolean? = null)
+    @Composable fun Account(club: Club, signedIn: Boolean, loaded: Boolean, license: Boolean?)
     @Composable fun Pilot(row: PilotRow)
     @Composable fun Results(club: Club, source: Provider, drivers: List<Driver>)
-    @Composable fun Live(club: Club, board: Board?, display: Boolean = false)
+    @Composable fun Live(club: Club, board: Board?, display: Boolean)
 }
 
 internal enum class Provider {

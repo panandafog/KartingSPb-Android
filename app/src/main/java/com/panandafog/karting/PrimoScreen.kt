@@ -21,7 +21,7 @@ internal fun PrimoScreen(account: PrimoAccount) {
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(pagePadding()),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val config = account.ranking
-            if (config == null) diagnostics()?.Account(Club.PRIMO, false, false)
+            if (config == null) diagnostics()?.Account(Club.PRIMO, false, false, license = null)
             if (account.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             account.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             when {

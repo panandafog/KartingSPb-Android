@@ -188,7 +188,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
         EngineerBar(matchingRun, personal && RaceAssistant.isStopped(club, data)) { radioSettings = true }
     }
     if (radioSettings) RadioSettings { radioSettings = false }
-    debug?.Live(club, data)
+    debug?.Live(club, data, display = false)
     var selected by remember { mutableStateOf<Pair<Board, LiveRow>?>(null) }
     selected?.let { (snapshot, row) ->
         if (club == Club.PRIMO) {
