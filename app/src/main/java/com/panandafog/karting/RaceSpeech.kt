@@ -93,7 +93,7 @@ internal class RaceSpeech(private val context: android.app.Application) {
         settings = voice
         locale = requested
         if (tts != null && (initialized || status == R.string.radio_starting)) {
-            if (initialized && changed) applyVoice(checkNotNull(tts)) else refresh()
+            if (initialized && (changed || !ready || fallback)) applyVoice(checkNotNull(tts)) else refresh()
             return
         }
         close()

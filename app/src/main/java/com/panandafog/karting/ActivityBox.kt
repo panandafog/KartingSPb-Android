@@ -39,9 +39,9 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
             previous = previous?.data, email = challenge?.email), code)
     }
 
-    fun signInSaved(club: BoxClub, saved: SavedBoxLogin): BoxSession {
-        require(saved.venue == club.venue)
-        return confirmEmail(club, EmailChallenge(start(club), saved.email), saved.code)
+    fun signInSaved(club: BoxClub, saved: SavedBoxLogin, input: String = saved.code): BoxSession {
+        require(saved.venue == club.venue && input.isNotBlank())
+        return confirmEmail(club, EmailChallenge(start(club), saved.email), input)
     }
 
     // A read may renew once. A failed login, forbidden route or transport error never replays credentials.

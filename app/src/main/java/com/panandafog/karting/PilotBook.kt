@@ -297,8 +297,8 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         val session = target ?: return
         val previous = prefs.getLong("indexCheck", 0)
         if (now - previous in 0 until 86_400_000L) return
-        // Reserve the daily run before suspending so background/foreground changes don't repeat it.
-        prefs.edit { putLong("indexCheck", now) }
+        // A cancelled or failed pass should only consume one refresh interval.
+        prefs.edit { putLong("indexCheck", now - 86_400_000L + 900_000L) }
         load(refresh = true)
         val plan = prefs.getInt("indexPlan", 0)
         optional(R.string.box_ranking) { account.indexRankings(session, now / 1000, plan) }?.let { slices ->
@@ -327,9 +327,10 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
                 processed += "b${race.id}"
             }
         }
-        if (processed.isEmpty() && unavailable.isNotEmpty()) {
-            prefs.edit { putLong("indexCheck", now - 86_400_000L + 900_000L) }
-        } else prefs.edit { putString("reviewed", (processed + done).take(32).joinToString(",")) }
+        if (processed.isNotEmpty() || unavailable.isEmpty()) prefs.edit {
+            putLong("indexCheck", now)
+            putString("reviewed", (processed + done).take(32).joinToString(","))
+        }
     }
 
     suspend fun search(all: List<PilotRow>, query: String) = withContext(Dispatchers.Default) {

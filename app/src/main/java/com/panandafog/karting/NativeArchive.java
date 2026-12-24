@@ -58,6 +58,10 @@ final class NativeArchive {
         return decode(input, 0, track, 0, 15);
     }
 
+    static byte[] observedPace(byte[] input, String track) {
+        return decode(input, 0, track, 0, 24);
+    }
+
     static byte[] progress(byte[] input, String track) {
         return decode(input, 0, track, 0, 16);
     }

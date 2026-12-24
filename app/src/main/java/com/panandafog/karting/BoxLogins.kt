@@ -5,6 +5,11 @@ import org.json.JSONObject
 
 // Kept separately from the active session so signing out and forgetting a code are distinct.
 internal class SavedBoxLogin(val venue: String, val email: String, val code: String, val confirmed: Long) {
+    fun canSubmit(input: String, rejected: String?): Boolean {
+        val candidate = input.trim().lowercase()
+        return candidate.isNotEmpty() && candidate != rejected
+    }
+
     companion object {
         fun fromSession(club: BoxClub, data: JSONObject): SavedBoxLogin? {
             if (data.value("venue") != club.venue) return null

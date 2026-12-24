@@ -17,11 +17,13 @@ Android 9 or later on ARM64. For iPhone, see [Karting SPb on the App Store](http
 - At Primo Karting, browse Kart-Center results, replay laps and sectors, and compare the best or average of each kart’s best laps per race. The public leaderboards combine Apex Timing categories and Kart-Center records.
 - Follow live timing through Activity Box where available, with public timing as a fallback. Drive uses public timing. Primo uses the Apex Timing socket with HTTP polling as a fallback. A board can still show a finished race.
 - While the app is open, it checks live boards at clubs where you signed in or selected your profile. Tap the banner to switch to your race. If the feed provides enough evidence, Live offers a shortcut to your kart.
+- At Activity Box clubs, **Club → Saved live results** shows finishes observed on this device. Each club keeps up to 40 finishes within a 1.5 MiB limit. Charts and median pace use only recorded laps. Gaps in coverage can make these summaries differ from the official results.
 - Tap a driver to open Driver Display. In Settings, choose one of eight layouts, configure the finish screen separately, and preview both with sample data. Classic has fixed metrics. The other layouts remember your choices individually. Landscape is on by default.
 - In Settings, you can hide the personal race banner or switch Activity Box clubs to public live timing only. Switching restarts detection. Public feeds may lack identifiers needed to recognize your race. This preference does not change sign-in or race history.
 - Turn on Race engineer from Live or Settings for spoken updates. Choose Russian or English independently of the interface, an installed voice, speech rate, announcement interval and which results to announce. Voice starts off, with headphones selected by default. Test the voice before racing.
 - Enable notifications to keep following a detected personal race when the screen is locked. Background tracking starts automatically by default. Tap the notification to return to Live or stop tracking for this heat. The app ends tracking on a heat or driver change, shortly after the finish, after two minutes without fresh data, or at the two-hour limit.
 - Compare the best laps for drivers or karts over 1, 7, or 14 days. For karts, switch to average or driver-adjusted pace to load individual kart histories from the public archive. Negative percentages indicate a faster kart within its comparison group.
+- Open a kart to see the races behind its results. An Activity Box record can improve the best time. The average uses one best lap per confirmed race, including observed laps with a known kart.
 - Recent club results, profiles, rankings and history use bounded in-memory snapshots for up to ten minutes. Screens refresh in the background and mark previously loaded results when a refresh fails. Kart analysis can reuse a matching sample for 90 seconds. Private snapshots are scoped to a signed-in club account. Live timing and QR codes bypass the snapshot cache.
 - Tap or drag across a lap chart to see each driver’s time and gap to the fastest driver on that lap. Short result lists use green for quicker laps and red for slower laps. Unavailable times stay neutral.
 - Open a race to compare median pace. Select a driver to check their three-lap average and how often they came within half a second of their fastest lap.
@@ -101,11 +103,15 @@ The default unit tests use local fixtures. To exercise public races, rankings, a
 
 Host tests load a macOS build of the JNI bridge. Use an ARM64 Android device to verify the APK and Compose screens. For an offline Kart Chrono check, run `scripts/smoke.sh history.html results.html RUN_ID` with saved pages for a race with timed laps.
 
-### GitHub Actions
+### Device tests
+
+`AccountFeaturesTest` checks saved sign-in codes, local race history, pace calculations, PDF sharing and announcement language with synthetic data. `SettingsTest` checks the debug implementation and both translations of the privacy controls.
 
 The `BoxProfileTest` device checks use a synthetic portrait. Passing `-e boxReads true` to the instrumentation runner also checks profile, opening hours, membership and inbox reads for the signed-in clubs on that device. The test never submits profile edits.
 
 The `PrimoStorageTest` device checks cover encrypted storage, club isolation, live driver details across heat changes, published profile matching, mobile lap splits and progress dates using synthetic fixtures. `DriverSettingsTest` verifies that display and live preferences survive reloading in isolated test storage. The optional `RaceServiceTest` device tests simulate a personal race and check system speech without playing audio. The service test requires notifications, background tracking on, and voice off. The speech tests require a working engine and a voice for the device language.
+
+### GitHub Actions
 
 The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main`, `dev` and `feature/**`, pull requests into `main` or `dev`, and manual runs. It uses the same locked KartingCore revision as Gradle, prepares the toolchains, runs offline JNI unit tests and lint, builds the ARM64 debug and test APKs, and validates the release APK and Android App Bundle. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
 

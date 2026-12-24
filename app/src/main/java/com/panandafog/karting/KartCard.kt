@@ -188,7 +188,7 @@ private fun ArchiveKartRace(heat: KartHeat, close: () -> Unit) {
     }
     DetailPage(heat.title.ifBlank { stringResource(R.string.race) }, close) {
         Results(results, rememberLazyListState(), { retry++ }) { roster ->
-            driverRows(roster, profile = open) { driver = it }
+            driverRows(roster, profile = open, book = book) { driver = it }
         }
         driver?.let { row -> DetailPage(row.name, { driver = null }) { LapTable(row, open) } }
         pilot?.let { PilotWindow(it) { pilot = null } }

@@ -66,7 +66,8 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = back) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
                 Column(Modifier.weight(1f)) {
-                    Caption("Activity Box · " + stringResource(club.title))
+                    Caption(stringResource(club.title))
+                    if (race == null || driver != null) diagnostics()?.Source(Provider.ACTIVITY_BOX)
                     Text(driver?.name ?: race?.name ?: stringResource(R.string.mine), style = MaterialTheme.typography.titleLarge)
                     race?.let { Caption(it.date) }
                 }
@@ -78,7 +79,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
                 race != null -> Results(protocol, rosterScroll, { retry++ }) { items ->
                     val personal = items.singleOrNull { it.personal }
                     race?.let { selected -> item { RaceCardsLink(account, club, selected) } }
-                    driverRows(items, personal, openPilot, source = Provider.ACTIVITY_BOX) { driver = it }
+                    driverRows(items, personal, openPilot, book = book, source = Provider.ACTIVITY_BOX) { driver = it }
                 }
                 else -> Results(history, historyScroll, { refresh++ }) { list ->
                     val winners = listOfWinners(list)
@@ -202,12 +203,9 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
                 BoxPhase.FINISHED -> R.string.finished
                 else -> null
             }
-            val source = when {
-                club == Club.PRIMO -> "Apex Timing"
-                data.phase != null -> "Activity Box"
-                else -> stringResource(R.string.public_archive)
-            }
-            Caption(listOfNotNull(source, phase?.let { stringResource(it) }).joinToString(" · "))
+            val status = listOfNotNull(phase?.let { stringResource(it) },
+                data.actualStart?.let { stringResource(R.string.live_start, it.rankDate()) })
+            if (status.isNotEmpty()) Caption(status.joinToString(" · "))
             if (data.disconnected) {
                 Text(stringResource(R.string.reconnect), color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { LiveHub.retry(club) }) { Text(stringResource(R.string.retry)) }
@@ -241,11 +239,11 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
             item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Caption(stringResource(R.string.last_lap)) } }
         }
         items(data.rows, key = { it.id }) { row ->
-            val personal = club == Club.PRIMO && mine?.id == row.id
+            val personal = mine === row
             val name = if (personal) row.name + " · " + stringResource(R.string.you) else row.name
             Entry(name, row.last?.let(::lapTime), {
                 Text(row.position?.toString() ?: "–", Modifier.width(32.dp), color = MaterialTheme.colorScheme.primary)
-                if (personal) PrimoAvatar(primo.directory, primo.pilot?.member, row.name)
+                if (personal && club == Club.PRIMO) PrimoAvatar(primo.directory, primo.pilot?.member, row.name)
                 else PublicAvatar(row.publicId, row.name, row.person)
             }, {
                 val kart = row.kart?.let { stringResource(R.string.kart, it) }
@@ -263,22 +261,24 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
 @Composable
 private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -> Unit, open: (Long) -> Unit) {
     val book = LocalPilots.current
-    val linked = row.person?.let { person -> book.rows.firstOrNull { it.person == person } }
+    val linked = row.person?.let { person -> book.rows.singleOrNull { it.person == person && it.id != null } }
     var showMember by remember(row) { mutableStateOf(false) }
     var loading by remember(row) { mutableStateOf(true) }
     val monitor = LocalMonitor.current
-    var id by remember(row) { mutableStateOf(row.publicId ?: linked?.id) }
-    LaunchedEffect(club, row) {
+    var inferredId by remember(book, row) { mutableStateOf<Long?>(null) }
+    val id = row.publicId ?: linked?.id ?: inferredId
+    LaunchedEffect(book, row) {
         try {
             if (id == null && row.best != null && row.kart != null) {
                 val snapshot = withTimeoutOrNull(4500) { PublicTiming.boards(club).first() }
-                id = PilotLinks.liveId(club, row, primary, snapshot)
-                if (id != null && row.person != null) book.rememberLive(id!!, row)
+                val match = PilotLinks.liveId(club, row, primary, snapshot)
+                if (match != null && row.person != null) book.rememberLive(match, row)
+                else inferredId = match
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            id = null
+            inferredId = null
         } finally { loading = false }
     }
     AlertDialog(onDismissRequest = close, title = { Text(row.name) }, text = {
@@ -290,19 +290,16 @@ private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -
             Button({ close(); monitor.display = DisplayTarget(club, primary, row) }, Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.driver_display))
             }
-            Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
-                when {
-                    loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    id == null && row.person != null -> Caption("Activity Box")
-                    id == null -> Caption(stringResource(R.string.no_profile))
-                    else -> Caption(stringResource(R.string.public_archive))
-                }
+            when {
+                loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                id != null -> diagnostics()?.Source(Provider.ARCHIVE)
+                row.person != null -> diagnostics()?.Source(Provider.ACTIVITY_BOX)
+                else -> Caption(stringResource(R.string.no_profile))
             }
         }
     }, confirmButton = {
         TextButton({
-            val archive = id ?: linked?.id
-            if (archive != null) open(archive) else showMember = true
+            if (id != null) open(id) else showMember = true
         }, enabled = id != null || row.person != null) { Text(stringResource(R.string.pilot_profile)) }
     }, dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } })
     if (showMember) MemberDialog(PilotRow(null, row.person, row.name), open) { showMember = false }

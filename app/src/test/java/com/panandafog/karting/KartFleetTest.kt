@@ -56,6 +56,14 @@ class KartFleetTest {
         check(row.missing && row.best == 28000 && row.average == null)
     }
 
+    @Test fun partialRefreshRetainsOnlyMissingMembersOfTheSameFleet() {
+        val old = listOf(KartPage(1, "old"), KartPage(2, "kept"), KartPage(4, "retired"))
+        val fresh = listOf(KartPage(1, "new"), KartPage(3, "new"))
+        check(KartAnalysis.refreshedPages(setOf(1, 2, 3), old, fresh) == fresh + old[1])
+        val records = listOf(Record("1", "28.001", true, 1), Record("1", "29.100", true, 1))
+        check(KartAnalysis.combine(records, emptyList(), emptyList(), emptySet()).single().best == 28001)
+    }
+
     @Test fun liveAdjustmentNeedsTheSameConfirmedDriver() {
         val live = listOf(saved(now - 1800, "11", 30000), saved(now - 1200, "12", 29000),
             saved(now - 600, "13", 24000, null))

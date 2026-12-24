@@ -19,6 +19,18 @@ class RadioTest {
     private val options = RadioOptions(enabled = true)
     private val target = DisplayTarget(Club.PREMIUM, board, driver)
 
+    @Test fun aReusedHeatNumberDoesNotKeepTheOldDisplayOrBannerDismissal() {
+        val first = board.copy(actualStart = 1000)
+        val second = board.copy(actualStart = 2000)
+        val old = target.copy(initial = first)
+        check(old.resolve(board) == driver && old.resolve(second) == null)
+        val feed = ClubFeed()
+        feed.board = second
+        feed.mine = target.copy(initial = second)
+        feed.dismissed = old
+        check(feed.offersBanner(second.received))
+    }
+
     @Test fun noComparisonsOrPersonalBestAnnouncementsByDefault() {
         check(options.position && options.time && !options.delta && !options.records)
         val radio = LapRadio(Club.PREMIUM)

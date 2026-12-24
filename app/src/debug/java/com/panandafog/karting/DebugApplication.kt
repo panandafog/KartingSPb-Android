@@ -145,6 +145,7 @@ internal class DebugApplication : Application(), Diagnostics {
 
     @Composable
     override fun Live(club: Club, board: Board?, display: Boolean) {
+        if (!display && board != null) Source(liveSource(club, board))
         if (!enabled) return
         val feed = LocalMonitor.current.feeds.getValue(club)
         Copy {

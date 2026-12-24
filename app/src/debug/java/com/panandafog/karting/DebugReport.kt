@@ -30,8 +30,13 @@ internal class DebugReport(private val sdk: Int) {
         appendLine("Loaded drivers: " + drivers.size + ", laps: " + drivers.sumOf { it.laps.size })
         appendLine("With public ID: " + drivers.count { it.publicId != null } +
             ", with provider ID: " + drivers.count { !it.person.isNullOrBlank() })
-        append("With sector data: " + drivers.count { d -> d.laps.any { lap -> lap.sectors.any { it != null } } })
+        appendLine("With pace: " + drivers.count { it.pace != null } + ", observed laps: " +
+            drivers.sumOf { d -> d.laps.count { it.live != null } })
+        append("With sector data: " + drivers.count { d -> d.laps.any { lap -> lap.sectors.any { (it ?: 0) > 0 } } ||
+            d.details.facts.any { it.label in sectorLabels && displayedLap(it.value) != null } })
     }
+
+    private val sectorLabels = (1..5).map { "S$it" }.toSet()
 
     fun account(club: Club, signedIn: Boolean, loaded: Boolean, license: Boolean?) = buildString {
         appendLine(header(club))

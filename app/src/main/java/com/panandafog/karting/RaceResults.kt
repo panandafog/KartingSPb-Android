@@ -115,11 +115,22 @@ internal fun DriverAvatar(driver: Driver, modifier: Modifier) {
     PublicAvatar(driver.publicId, driver.name, person, modifier)
 }
 
+internal fun personalResult(drivers: List<Driver>, person: String?, archive: Long?): Driver? {
+    if (drivers.any { it.personal }) return drivers.singleOrNull { it.personal }
+    return drivers.singleOrNull {
+        when {
+            person != null && it.person != null -> person == it.person
+            else -> archive != null && archive == it.publicId
+        }
+    }
+}
+
 internal fun LazyListScope.driverRows(
     drivers: List<Driver>, personal: Driver? = null, profile: ((Long) -> Unit)? = null,
-    primo: PrimoLinks? = null, source: Provider = Provider.ARCHIVE, open: (Driver) -> Unit
+    primo: PrimoLinks? = null, source: Provider = Provider.ARCHIVE, book: PilotBook? = null, open: (Driver) -> Unit
 ) {
-    fun mine(driver: Driver) = driver === personal || primo?.mine(driver) == true
+    val owner = personal ?: book?.let { personalResult(drivers, it.ownerPerson, it.myArchiveId) }
+    fun mine(driver: Driver) = driver === owner || primo?.mine(driver) == true
     fun openProfile(driver: Driver): (() -> Unit)? =
         if (profile != null && driver.publicId != null) ({ profile(driver.publicId) }) else primo?.open(driver)
     fun action(driver: Driver): (() -> Unit)? =

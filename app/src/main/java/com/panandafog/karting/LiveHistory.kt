@@ -82,6 +82,7 @@ internal class FinishRecorder {
     private val laps = mutableMapOf<String, MutableList<Lap>>()
     private val bestKarts = mutableMapOf<String, String?>()
     private val people = mutableMapOf<String, String>()
+    private val lastSeen = mutableMapOf<String, LiveRow>()
     private val conflicts = mutableSetOf<String>()
 
     private fun reset() {
@@ -91,6 +92,7 @@ internal class FinishRecorder {
         laps.clear()
         bestKarts.clear()
         people.clear()
+        lastSeen.clear()
         conflicts.clear()
     }
 
@@ -124,8 +126,10 @@ internal class FinishRecorder {
             row.person?.let { person ->
                 if (people.getOrPut(id) { person } != person) conflicts.add(id)
             }
-            if (old != null && (old.laps > row.laps ||
-                    (old.name != "–" && row.name != "–" && old.name != row.name))) conflicts.add(id)
+            // A slot can disappear for a few frames and return with another driver.
+            val known = lastSeen.put(id, row)
+            if (known != null && (known.laps > row.laps ||
+                    (known.name != "–" && row.name != "–" && known.name != row.name))) conflicts.add(id)
             if (id in conflicts) {
                 laps.remove(id)
                 bestKarts.remove(id)
@@ -171,7 +175,7 @@ internal class FinishStore(directory: File, club: Club) {
             if (loaded) return@withLock
             saved.value = runCatching {
                 if (file.baseFile.length() !in 1..BYTE_LIMIT.toLong()) emptyList()
-                else JSONArray(file.readFully().decodeToString()).objects().take(LIMIT).map(LiveFinish::decode)
+                else decodeHistory(JSONArray(file.readFully().decodeToString()))
             }.getOrDefault(emptyList())
             loaded = true
         }
@@ -203,11 +207,21 @@ internal class FinishStore(directory: File, club: Club) {
     companion object {
         const val LIMIT = 40
         const val BYTE_LIMIT = 1536 * 1024
+        fun decodeHistory(entries: JSONArray) = (0 until minOf(entries.length(), LIMIT)).mapNotNull { i ->
+            runCatching { LiveFinish.decode(entries.getJSONObject(i)).also { it.date } }.getOrNull()
+        }
+
         fun bounded(new: LiveFinish, older: List<LiveFinish>): List<LiveFinish> {
             var bytes = 2
-            val unique = older.filterNot { it.heat == new.heat && (it.start != null && it.start == new.start ||
-                kotlin.math.abs(it.end - new.end) < 90) }
-            return (listOf(new) + unique).take(LIMIT).takeWhile {
+            val candidates = older.filter { it.heat == new.heat }
+            val exact = candidates.firstOrNull { new.start != null && it.start == new.start }
+            val duplicate = exact ?: candidates.singleOrNull {
+                (it.start == null || new.start == null) && kotlin.math.abs(it.end - new.end) < 90
+            }
+            val richest = listOfNotNull(new, duplicate).maxWith(compareBy<LiveFinish>(
+                { heat -> heat.drivers.sumOf { it.laps.size } }, { it.drivers.size },
+                { heat -> heat.drivers.count { it.person != null } }, { it.start != null }))
+            return (listOf(richest) + older.filterNot { it === duplicate }).take(LIMIT).takeWhile {
                 bytes += it.json().toString().encodeToByteArray().size + 1
                 bytes <= BYTE_LIMIT
             }.ifEmpty { older }

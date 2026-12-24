@@ -36,7 +36,7 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
     val archive = (records as? Load.Ready)?.items.orEmpty()
     val box = (published as? Load.Ready)?.items.orEmpty()
     val finishes = if (useBox) book.historyStore.races.collectAsState().value else emptyList()
-    val ids = remember(archive) { archive.map { it.id }.toSet() }
+    val ids = remember(archive) { archive.filter { it.kart }.map { it.id }.toSet() }
     var pages by remember(key, ids) {
         mutableStateOf(cache[key]?.filter { it.id in ids }.orEmpty())
     }
@@ -50,16 +50,17 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
         if (!needsPages || ids.isEmpty()) return@LaunchedEffect
         details = true
         val attempt = refresh to retry
-        if (previousAttempt == attempt && pages.size == ids.size && cache[key] != null) return@LaunchedEffect
+        if (previousAttempt == attempt && pages.size == ids.size && !incomplete && cache[key] != null) return@LaunchedEffect
         busy = true
         try {
             val result = read { request.duringRefresh { KartAnalysis.pages(club, days, archive) } }
             if (result is Load.Ready) {
-                pages = result.items
+                pages = KartAnalysis.refreshedPages(ids, pages, result.items)
+                // Cache only successful requests so failed pages can be retried on the next visit.
                 cache[key] = result.items
             }
             previousAttempt = attempt
-            incomplete = result !is Load.Ready || pages.size != ids.size
+            incomplete = result !is Load.Ready || result.items.size != ids.size
         } finally { busy = false }
     }
     val analysis by key(book, days, useBox) {

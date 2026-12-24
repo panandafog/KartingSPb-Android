@@ -177,6 +177,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
     var archive by rememberSaveable { mutableStateOf(false) }
     val race = model.race
     val driver = model.driver
+    val raceBook = if (model.club != Club.PRIMO) LocalPilots.current else null
     val rankingState = rememberSaveableStateHolder()
     val links = if (model.club == Club.PRIMO && (tab == MainTab.CLUB || race != null))
         primoArchiveLinks(model, primo, profile) else null
@@ -272,7 +273,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                                         drivers.firstOrNull()?.details?.report?.unavailable != true) {
                                         item { Caption(stringResource(R.string.no_replay)) }
                                     }
-                                    driverRows(drivers, profile = openPilot, primo = links,
+                                    driverRows(drivers, profile = openPilot, primo = links, book = raceBook,
                                         source = model.club.raceSource, open = model::laps)
                                 }
                                 tab == MainTab.LIVE -> if (!covered) LivePanel(model.club, primo, profile, openPilot)

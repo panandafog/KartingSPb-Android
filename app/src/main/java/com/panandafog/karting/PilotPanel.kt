@@ -49,7 +49,8 @@ internal fun PilotPanel(club: Club, id: Long, initialRace: PilotHeat? = null, ex
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = back) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
                 Column(Modifier.weight(1f)) {
-                    Caption(stringResource(R.string.public_archive) + " · " + stringResource(club.title))
+                    Caption(stringResource(club.title))
+                    if (driver != null) diagnostics()?.Source(Provider.ARCHIVE)
                     Text(driver?.name ?: race?.name ?: stringResource(R.string.pilot_profile),
                         style = MaterialTheme.typography.titleLarge)
                     race?.let { Caption(it.date) }
@@ -61,7 +62,7 @@ internal fun PilotPanel(club: Club, id: Long, initialRace: PilotHeat? = null, ex
             when {
                 person != null -> LapTable(person)
                 race != null -> Results(protocol, rosterScroll, { retry++ }) { items ->
-                    driverRows(items) { driver = it }
+                    driverRows(items, book = book) { driver = it }
                 }
                 profile == Load.Error && saved != null -> LazyColumn(contentPadding = PaddingValues(16.dp)) {
                     item { PilotSummary(saved) }

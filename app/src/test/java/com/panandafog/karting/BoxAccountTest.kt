@@ -231,6 +231,15 @@ class BoxAccountTest {
         check(RaceCards(JSONObject()).images.isEmpty())
     }
 
+    @Test fun editingAnOldCodeSendsOnlyTheReplacementToTheSameVenue() {
+        val saved = SavedBoxLogin(club.venue, "driver@example.org", "expired1", 1)
+        check(!saved.canSubmit("  ", null) && !saved.canSubmit(" EXPIRED1 ", "expired1"))
+        check(saved.canSubmit(" SAMPLE11 ", "expired1"))
+        val session = api.signInSaved(club, saved, " SAMPLE11 ")
+        check(session.code == "sample11" && logins == 1 && saved.code == "expired1")
+        check(SavedBoxLogin.fromSession(club, session.data)?.code == "sample11")
+    }
+
     @Test fun savedCodeOnlyMatchesTheConfirmedEmailAndVenue() {
         val sent = api.requestCode(club, " DRIVER@example.org ")
         val session = api.confirmEmail(club, sent, " SAMPLE11 ")

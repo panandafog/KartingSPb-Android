@@ -15,6 +15,8 @@ internal fun Board.fresh(now: Long) =
 internal data class DisplayTarget(val club: Club, val initial: Board, val driver: LiveRow, val primoOwner: PrimoPilot? = null) {
     fun resolve(board: Board): LiveRow? {
         if (initial.raceID != board.raceID || (initial.phase == null) != (board.phase == null)) return null
+        if (initial.phase != null && initial.actualStart != null && board.actualStart != null &&
+            initial.actualStart != board.actualStart) return null
         if (board.raceID == null && (initial.title != board.title || initial.started != board.started)) return null
         if (initial.state == BoxPhase.FINISHED && board.state != BoxPhase.FINISHED) return null
         val row = if (driver.id.startsWith("kart:")) {
@@ -101,7 +103,7 @@ internal fun MonitorClubs(books: Map<Club, PilotBook>, account: BoxAccount, prim
                 }
             }
         } else if (club != Club.PRIMO && book.identified) {
-            LaunchedEffect(feed, book.myArchiveId, lifecycle) {
+            LaunchedEffect(feed, book, book.myArchiveId, lifecycle) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     try {
                         detect(feed, book, account)
@@ -125,6 +127,7 @@ private suspend fun detect(feed: ClubFeed, book: PilotBook, account: BoxAccount)
     var person: String? = null
     var nextOwner = 0L
     var heat: String? = null
+    var started: Long? = null
     var nextLookup = 0L
     var records = emptyList<String>()
     var secondary: Board? = null
@@ -136,15 +139,19 @@ private suspend fun detect(feed: ClubFeed, book: PilotBook, account: BoxAccount)
             board.state == BoxPhase.WAITING || (board.state == BoxPhase.SNAPSHOT && board.lastPassing == null)) {
             feed.mine = null
             evaluated = null
+            heat = null
             delay(1000)
             continue
         }
-        if (heat != board.raceID || board.phase == null) {
+        if (heat != board.raceID || board.phase == null ||
+            (started != null && board.actualStart != null && started != board.actualStart)) {
             heat = board.raceID
+            started = null
             nextLookup = 0
             secondary = null
             records = emptyList()
         }
+        if (started == null) started = board.actualStart
         if (target != null && person == null && now >= nextOwner) {
             nextOwner = now + 60_000
             person = optionalEvidence { book.ownerId() }

@@ -34,7 +34,7 @@ private const val TIME = -2
 private const val POSITION = -1
 
 @Composable
-internal fun LapChart(drivers: List<Driver>, avatar: ChartAvatar? = null) {
+internal fun LapChart(drivers: List<Driver>, slots: List<Int> = drivers.indices.toList(), avatar: ChartAvatar? = null) {
     val metrics = remember(drivers) {
         buildList {
             if (drivers.any { d -> d.laps.any { it.counted && it.number > 0 && it.milliseconds > 0 } }) add(TIME)
@@ -53,12 +53,13 @@ internal fun LapChart(drivers: List<Driver>, avatar: ChartAvatar? = null) {
     }
     val clean = remember(all, marked) { if (marked) chartLines(drivers, false, sector) else all }
     var includeMarked by rememberSaveable { mutableStateOf(false) }
-    var selected by rememberSaveable(drivers.size) { mutableStateOf(intArrayOf()) }
+    // The full roster has stable slots even when individual lap requests complete out of order.
+    var selected by rememberSaveable { mutableStateOf(intArrayOf()) }
     var cursor by rememberSaveable { mutableStateOf<Int?>(null) }
     val lines = if (includeMarked || clean.isEmpty()) all else clean
-    val filtered = remember(lines, selected) { lines.filter { selected.isEmpty() || it.index in selected } }
+    val filtered = remember(lines, selected, slots) { lines.filter { selected.isEmpty() || slots[it.index] in selected } }
     val light = MaterialTheme.colorScheme.surface.luminance() > .5f
-    fun color(index: Int) = Color.hsv((29f + 137.508f * index) % 360, if (light) .85f else .62f, if (light) .62f else 1f)
+    fun color(index: Int) = Color.hsv((29f + 137.508f * slots[index]) % 360, if (light) .85f else .62f, if (light) .62f else 1f)
     val timeTitle = stringResource(R.string.lap_times)
     val positionTitle = stringResource(R.string.positions)
     fun title(id: Int) = when (id) {
@@ -87,9 +88,10 @@ internal fun LapChart(drivers: List<Driver>, avatar: ChartAvatar? = null) {
                     FilterChip(selected.isEmpty(), { selected = intArrayOf() }, { Text(stringResource(R.string.all)) })
                     drivers.forEachIndexed { index, driver ->
                         if (!canChart(driver) && published.none { (_, rows) -> rows.any { it.index == index } }) return@forEachIndexed
-                        val active = index in selected
+                        val slot = slots[index]
+                        val active = slot in selected
                         FilterChip(active, {
-                            selected = if (active) selected.filterNot { it == index }.toIntArray() else selected + index
+                            selected = if (active) selected.filterNot { it == slot }.toIntArray() else selected + slot
                         }, { Text(driver.chartLabel()) }, leadingIcon = {
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(10.dp).background(color(index), CircleShape))
@@ -107,7 +109,7 @@ internal fun LapChart(drivers: List<Driver>, avatar: ChartAvatar? = null) {
                 Text(stringResource(R.string.chart_results_sectors), style = MaterialTheme.typography.titleMedium)
                 Caption(stringResource(R.string.chart_no_lap))
                 published.forEach { (number, rows) ->
-                    val shown = rows.filter { selected.isEmpty() || it.index in selected }
+                    val shown = rows.filter { selected.isEmpty() || slots[it.index] in selected }
                     if (shown.isNotEmpty()) Comparison(stringResource(R.string.report_sector, number), drivers, shown, ::color)
                 }
             }
@@ -168,7 +170,8 @@ private fun ChartPlot(
             drawLine(grid, Offset(left, y(value)), Offset(right, y(value)))
         }
         for ((lap, label) in xLabels) {
-            drawText(label, topLeft = Offset(x(lap) - label.size.width / 2f, bottom + 6.dp.toPx()))
+            val labelX = (x(lap) - label.size.width / 2f).coerceIn(0f, (size.width - label.size.width).coerceAtLeast(0f))
+            drawText(label, topLeft = Offset(labelX, bottom + 6.dp.toPx()))
         }
         drawLine(marker, Offset(x(chosen), top), Offset(x(chosen), bottom), 1.dp.toPx())
         for (line in filtered) {

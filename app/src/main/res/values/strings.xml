@@ -53,6 +53,7 @@
     <string name="reconnect">Connection lost. Reconnecting…</string>
     <string name="stale">No recent timing updates</string>
     <string name="passing">Last crossing · %1$s MSK</string>
+    <string name="live_start">Start · %1$s MSK</string>
     <string name="you">You</string>
     <string name="last_lap">Last lap</string>
     <string name="running">On track</string>
@@ -320,7 +321,7 @@
     <string name="kart_published">Published records · Activity Box</string>
     <string name="kart_explanation">The average uses one best lap per race. A record without a confirmed race only affects the best lap.</string>
     <string name="kart_empty">No confirmed races for this kart in this period.</string>
-    <string name="kart_unavailable">Some kart histories are unavailable. Retry</string>
+    <string name="kart_unavailable">Some kart histories could not be refreshed. Retry</string>
     <string name="kart_adjustment">Difference from group median</string>
     <string name="kart_trend">Best lap in each race</string>
     <string name="kart_live">Live Timing · saved on device</string>
@@ -410,7 +411,7 @@
     <string name="box_storage_error">Could not access saved sign-ins on this device.</string>
     <string name="box_code_hint">Your last code for this club may still work. Try signing in before requesting a new email.</string>
     <string name="box_forget_code">Forget saved code</string>
-    <string name="box_remember_help">If enabled, your email code stays on this device after sign-out. You can delete it on this screen.</string>
+    <string name="box_remember_help">If enabled, your email code stays on this device after sign-out. You can delete it on the sign-in screen.</string>
     <string name="box_orders">Orders and receipts</string>
     <string name="box_no_orders">No orders</string>
     <string name="box_order">Order</string>

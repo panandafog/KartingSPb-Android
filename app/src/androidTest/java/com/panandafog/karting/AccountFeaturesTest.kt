@@ -16,6 +16,30 @@ import java.io.ByteArrayOutputStream
 class AccountFeaturesTest {
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
 
+    @Test fun liveHistoryKeepsClubsSeparateAndReconstructsPaceOnDevice() {
+        val directory = java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(), "fixture").toFile()
+        try {
+            val laps = listOf(31000, 32000).mapIndexed { i, ms ->
+                Lap(i + 1, lapTime(ms), "1", null, true, ms)
+            }
+            val row = Driver("1", "Fixture", "7", "31.000", 2, null, null, laps)
+            val heat = LiveFinish("test", "Race", 123L, 123L, 190L, listOf(row))
+            kotlinx.coroutines.runBlocking {
+                FinishStore(directory, Club.PREMIUM).save(heat)
+                val restored = FinishStore(directory, Club.PREMIUM)
+                restored.load()
+                val other = FinishStore(directory, Club.REVO)
+                other.load()
+                check(other.races.value.isEmpty())
+                val finish = restored.races.value.single()
+                check(finish == heat)
+                check(observedPace(Club.PREMIUM, finish.drivers).single().pace?.median == 31500)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun encryptedLoginIsIndependentOfSessionAndRemovable() {
         val club = BoxClub("fixture", 0, JSONObject().put("venue", "fixture"))
         val other = BoxClub("another-fixture", 0, JSONObject().put("venue", "another-fixture"))

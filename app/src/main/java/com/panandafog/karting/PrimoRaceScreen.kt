@@ -138,7 +138,8 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
             }
             when (page) {
                 RaceAnalysis.CHARTS -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    if (drivers.isNotEmpty()) LapChart(drivers) { index, modifier -> avatar(drivers[index], modifier) }
+                    val slots = available.indices.filter { results[available[it].id] != null }
+                    if (drivers.isNotEmpty()) LapChart(drivers, slots) { index, modifier -> avatar(drivers[index], modifier) }
                     else if (!loading) Caption(stringResource(R.string.primo_unavailable))
                 }
                 RaceAnalysis.PACE -> {

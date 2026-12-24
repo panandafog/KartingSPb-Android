@@ -46,10 +46,11 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         private set
     var emailCode by mutableStateOf("")
     private var hints by mutableStateOf<BoxLoginHints?>(null)
-    private var rejectedCode by mutableStateOf(false)
+    private var rejectedCode by mutableStateOf<String?>(null)
     private val login get() = club?.let { hints?.match(it, email) }
     val hasCode get() = login != null
-    val usingSavedCode get() = !awaitingCode && !rejectedCode && login?.code == emailCode.trim().lowercase()
+    val canSignIn get() = if (awaitingCode) emailCode.isNotBlank() else login?.canSubmit(emailCode, rejectedCode) == true
+    val usingSavedCode get() = !awaitingCode && canSignIn && login?.code == emailCode.trim().lowercase()
     private val sessionScopes = mutableStateMapOf<String, Any>()
     internal fun sessionScope(club: Club) = sessionScopes[club.key]
     var saved by mutableStateOf(api.clubs.filter(store::exists))
@@ -107,7 +108,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         if (awaitingCode) return
         email = value
         emailCode = login?.code.orEmpty()
-        rejectedCode = false
+        rejectedCode = null
         error = null
     }
 
@@ -151,7 +152,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
 
     fun changeEmail() {
         challenge = null
-        emailCode = if (rejectedCode) "" else login?.code.orEmpty()
+        emailCode = login?.code?.takeUnless { it == rejectedCode }.orEmpty()
         error = null
     }
 
@@ -182,7 +183,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         club = null
         hints = null
         email = ""
-        rejectedCode = false
+        rejectedCode = null
         changeEmail()
         profile = null
         pending = null
@@ -192,7 +193,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     fun connect(target: BoxClub, qr: License? = null, confirmEmail: Boolean = false) {
         if (busy || target != club || (qr != null && qr.venue != target.venue)) return
         val sent = if (confirmEmail) challenge?.takeIf { it.session.club == target } else null
-        val reuse = if (confirmEmail && sent == null) login?.takeIf { usingSavedCode } ?: return else null
+        val reuse = if (confirmEmail && sent == null) login?.takeIf { it.canSubmit(emailCode, rejectedCode) } ?: return else null
         busy = true
         pending = null
         error = null
@@ -209,7 +210,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
                     val (session, info) = withContext(Dispatchers.IO) {
                         val active = when {
                             sent != null -> api.confirmEmail(target, sent, input)
-                            reuse != null -> api.signInSaved(target, reuse)
+                            reuse != null -> api.signInSaved(target, reuse, input)
                             else -> api.login(target, checkNotNull(qr))
                         }
                         val result = api.profile(active)
@@ -235,7 +236,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (_: Rejected) {
                 if (qr == null && !confirmEmail) invalidate(target)
-                if (reuse != null) rejectedCode = true
+                if (reuse != null) rejectedCode = input.trim().lowercase()
                 error = R.string.rejected
             } catch (_: Exception) {
                 error = R.string.box_error

@@ -8,6 +8,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun SavedFinishesLink(person: String? = null) {
@@ -46,12 +48,14 @@ internal fun SavedFinishesLink(person: String? = null) {
 @Composable
 internal fun FinishDetails(heat: LiveFinish, close: () -> Unit) {
     val book = LocalPilots.current
-    var drivers by remember(heat) { mutableStateOf(heat.drivers) }
+    var drivers by remember(book, heat) { mutableStateOf(heat.drivers) }
     var selected by remember(heat) { mutableStateOf<Int?>(null) }
     var pilot by remember(heat) { mutableStateOf<Long?>(null) }
     val open: (Long) -> Unit = { pilot = it }
     LaunchedEffect(book, heat) {
-        drivers = book.identify(heat.summary(), heat.drivers)
+        val observed = withContext(Dispatchers.Default) { observedPace(book.club, heat.drivers) }
+        drivers = observed
+        drivers = book.identify(heat.summary(), observed)
     }
     DetailPage(heat.title.ifBlank { stringResource(R.string.race) }, close) {
         LazyColumn(contentPadding = PaddingValues(16.dp)) {
@@ -60,7 +64,7 @@ internal fun FinishDetails(heat: LiveFinish, close: () -> Unit) {
                 Caption(change.driver + " · " + stringResource(R.string.lap) + " " + change.lap + " · " +
                     stringResource(R.string.kart, change.from) + " → " + change.to)
             }
-            driverRows(drivers, profile = open, source = Provider.SAVED_LIVE) { row ->
+            driverRows(drivers, profile = open, book = book, source = Provider.SAVED_LIVE) { row ->
                 selected = drivers.indexOfFirst { it === row }.takeIf { it >= 0 }
             }
         }

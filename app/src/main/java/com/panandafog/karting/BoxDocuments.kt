@@ -125,18 +125,24 @@ private fun Receipt(document: ClubDocument) {
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ save.launch("Receipt.pdf") }) { Text(stringResource(R.string.box_save_pdf)) }
+            OutlinedButton({
+                try {
+                    save.launch("Receipt.pdf")
+                } catch (_: android.content.ActivityNotFoundException) {
+                    Toast.makeText(context, R.string.box_document_error, Toast.LENGTH_SHORT).show()
+                }
+            }) { Text(stringResource(R.string.box_save_pdf)) }
             ShareButton(R.string.box_share, file = document)
         }
-        key(index) {
+        key(document, index) {
             DocumentLoad(index, { withContext(Dispatchers.IO) { renderReceipt(context, document.bytes, index) } }) { page ->
                 val label = stringResource(R.string.box_page, index + 1, page.count)
                 if (page.count > 1) Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ index-- }, enabled = index > 0) {
+                    IconButton({ index = (index - 1).coerceAtLeast(0) }, enabled = index > 0) {
                         Chevron(direction = ChevronDirection.BACK, description = stringResource(R.string.box_page, index, page.count))
                     }
                     Text(label)
-                    IconButton({ index++ }, enabled = index < page.count - 1) {
+                    IconButton({ index = (index + 1).coerceAtMost(page.count - 1) }, enabled = index < page.count - 1) {
                         Chevron(direction = ChevronDirection.FORWARD, description = stringResource(R.string.box_page, index + 2, page.count))
                     }
                 }

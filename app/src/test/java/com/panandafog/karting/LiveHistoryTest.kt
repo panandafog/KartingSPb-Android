@@ -76,6 +76,54 @@ class LiveHistoryTest {
         check(match(12000, driver).isEmpty())
     }
 
+    @Test fun neverUseANameOrAnAmbiguousLinkToHighlightTheOwner() {
+        val driver = Driver("1", "Alex", "1", null, 0, null, null, emptyList(), publicId = 12L)
+        val other = driver.copy(person = "321", publicId = 23L)
+        val rows = listOf(driver, other)
+        check(personalResult(rows, null, null) == null)
+        check(personalResult(rows, member, 12L) === driver)
+        check(personalResult(rows, "321", 23L) === other)
+        check(personalResult(rows, member, 23L) == null)
+        check(personalResult(rows + driver.copy(kart = "2"), null, 12L) == null)
+        check(personalResult(rows + other.copy(personal = true), null, 12L)?.personal == true)
+    }
+
+    @Test fun aReusedSlotAfterMissingFramesDoesNotInheritLapsOrProfile() {
+        val recorder = FinishRecorder()
+        val stable = row.copy(id = "32", person = null, name = "Other")
+        for (i in 0..3) {
+            val roster = if (i == 3) emptyList() else board(i).rows
+            recorder.observe(board(i).copy(rows = roster + stable))
+        }
+        val end = board(4, BoxPhase.FINISHED, row.copy(name = "New", person = null))
+        val first = checkNotNull(recorder.observe(end.copy(rows = end.rows + stable))).drivers.first()
+        check(first.person == null && first.laps.isEmpty())
+    }
+
+    @Test fun keepDistinctStartsAndTheBestObservationEvenWithOneMalformedEntry() {
+        val recorder = FinishRecorder()
+        for (i in 0..2) recorder.observe(board(i))
+        val heat = checkNotNull(recorder.observe(board(3, BoxPhase.FINISHED)))
+        val partial = heat.copy(drivers = heat.drivers.map { it.copy(laps = it.laps.takeLast(1)) })
+        val nearby = heat.copy(start = 1010)
+        check(FinishStore.bounded(partial, listOf(heat, nearby)) == listOf(heat, nearby))
+        check(FinishStore.bounded(partial.copy(start = null), listOf(heat, nearby)).size == 3)
+        val entries = org.json.JSONArray().put(heat.json()).put(JSONObject()).put(nearby.json())
+        check(FinishStore.decodeHistory(entries) == listOf(heat, nearby))
+    }
+
+    @Test fun compareOnlyRecordedLapsUsingSharedPaceRules() {
+        val recorder = FinishRecorder()
+        for (i in 0..2) recorder.observe(board(i))
+        val saved = checkNotNull(recorder.observe(board(3, BoxPhase.FINISHED))).drivers.single()
+        val faster = saved.copy(laps = saved.laps.map { it.copy(milliseconds = 31000) })
+        val partial = saved.copy(laps = saved.laps.take(1))
+        val rows = observedPace(Club.PREMIUM, listOf(saved, faster, partial))
+        check(rows.first().pace == DriverPace(1, 1998, 32998, 3, 3, 32998))
+        check(rows[1].pace?.gap == 0 && rows.last().pace == null)
+        check(rows.first().laps == saved.laps)
+    }
+
     @Test fun trimOldestAndDeduplicate() {
         val recorder = FinishRecorder()
         recorder.observe(board(0))

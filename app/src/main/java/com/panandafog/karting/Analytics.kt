@@ -18,6 +18,19 @@ data class DriverPace(val order: Int, val gap: Int, val median: Int, val count: 
     }
 }
 
+internal fun observedPace(club: Club, drivers: List<Driver>): List<Driver> {
+    val laps = JSONArray(drivers.map { driver ->
+        JSONArray(driver.laps.filter { it.pace && it.counted }.map { it.milliseconds })
+    })
+    val bytes = NativeArchive.observedPace(laps.toString().encodeToByteArray(), club.key) ?: return drivers
+    val results = drivers.toMutableList()
+    for (row in JSONArray(bytes.decodeToString()).objects()) {
+        val index = row.getInt("index")
+        results[index] = drivers[index].copy(pace = DriverPace.from(row))
+    }
+    return results
+}
+
 internal data class ProgressRun(val id: String, val date: Long?, val time: String?, val label: String, val position: Int? = null) {
     constructor(race: PersonalRace) : this(race.id, race.start?.atZone(moscow)?.toEpochSecond(), race.best,
         listOfNotNull(race.name, race.date).joinToString(" · "), race.position)
@@ -113,7 +126,9 @@ internal object KartAnalysis {
     fun combine(archive: List<Record>, published: List<BoxRank>, metrics: List<KartMetrics>,
                 loaded: Set<Long>): List<KartEntry> {
         val profiles = metrics.associateBy { it.id }
-        val public = archive.filter { it.kart }.associateBy { it.id.toString() }
+        val public = archive.filter { it.kart }.groupBy { it.id.toString() }.mapValues { (_, rows) ->
+            rows.minBy { displayedLap(it.time) ?: Int.MAX_VALUE }
+        }
         val box = published.filter { it.kart != null }.groupBy { it.kart!! }
         return (public.keys + box.keys + profiles.keys).mapNotNull { number ->
             val page = profiles[number]
@@ -123,6 +138,10 @@ internal object KartAnalysis {
             KartEntry(number, fastest, records, best, page, public[number]?.id?.let { it !in loaded } == true)
         }.sortedWith(compareBy({ it.best }, { it.number.toLongOrNull() ?: Long.MAX_VALUE }, { it.number }))
     }
+
+    // Keep an older page on screen only for the same fleet and period if part of a refresh failed.
+    fun refreshedPages(ids: Set<Long>, previous: List<KartPage>, fresh: List<KartPage>): List<KartPage> =
+        (fresh + previous).filter { it.id in ids }.distinctBy { it.id }
 
     suspend fun pages(club: Club, days: Int, records: List<Record>): List<KartPage> = withContext(Dispatchers.IO) {
         val samples = records.filter { it.kart }.distinctBy { it.id }.map { record ->

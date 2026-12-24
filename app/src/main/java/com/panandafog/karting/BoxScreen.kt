@@ -99,7 +99,7 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                     Switch(account.remember, { account.remember = it })
                 }
                 Caption(stringResource(if (account.remember) R.string.box_remember_help else R.string.sign_in_temporary))
-                if ((account.awaitingCode && account.emailCode.isNotBlank()) || account.usingSavedCode) {
+                if (account.canSignIn) {
                     Button(onClick = { account.connect(club, confirmEmail = true) },
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.login)) }
                 }

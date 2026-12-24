@@ -38,6 +38,16 @@ class DebugReportTest {
         check("With sector data: 1" in info)
     }
 
+    @Test fun publishedSectorAndObservedPaceUseCountsOnly() {
+        val details = DriverDetails(facts = listOf(ResultFact("S1", "15.432", null)))
+        val lap = Lap(1, "31.000", null, null, true, 31000, live = LiveLapInfo("22", null, null, null, null))
+        val driver = Driver("1", "private", null, null, null, null, null, listOf(lap),
+            pace = DriverPace(0, 0, 31000, 2, 2, null), details = details)
+        val info = report.results(club, Provider.SAVED_LIVE, listOf(driver))
+        check("With pace: 1, observed laps: 1" in info && "With sector data: 1" in info)
+        check("private" !in info && "15.432" !in info && "31000" !in info)
+    }
+
     @Test fun profileLinksAreCountedWithoutPrintingIdentities() {
         val pilot = PilotRow(987654321, "private key", "private name", "private alias")
         val result = report.pilot(club, pilot, listOf(pilot, PilotRow(null, "private ID", "private name")))
