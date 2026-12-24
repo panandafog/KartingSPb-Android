@@ -173,7 +173,7 @@ private suspend fun detect(feed: ClubFeed, book: PilotBook, account: BoxAccount)
                 secondary = optionalEvidence { withTimeoutOrNull(4500) { PublicTiming.boards(club).first() } }
             }
             if (target != null && person != null && board.started != null && now / 1000 - board.started in -5..7200) {
-                records = optionalEvidence { account.raceRankings(target, board.started) }.orEmpty()
+                records = optionalEvidence { book.liveRankings(board) }.orEmpty()
             }
         }
         delay(1500)

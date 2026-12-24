@@ -40,6 +40,7 @@ struct DirectoryInput: Decodable {
 
     struct Standing: Decodable {
         let name: String
+        let nickname: String?
         let kart: String?
         let best, position: Int?
     }
@@ -62,6 +63,7 @@ struct DirectoryInput: Decodable {
     let selected: Person?
     let signedIn: Bool?
     let start: Double?
+    let end: Double?
     let title: String?
     let wide: Bool?
     let heats: [Heat]?
@@ -125,14 +127,16 @@ struct DirectoryInput: Decodable {
         case .portraits:
             guard track.usesActivityBox, let start, start > 0, start < 1e11, let standings else { throw ArchiveError.format }
             let date = Date(timeIntervalSince1970: start)
-            let window = ActivityBoxRacePortraits.window(around: date)
+            let windows = ActivityBoxRankingTime.raceWindows(start: date, end: Date(timeIntervalSince1970: end ?? start))
             let finishes = standings.compactMap {
                 PilotRaceMatch.Finish(name: $0.name, position: $0.position, bestLap: $0.best, kart: $0.kart)
             }
             let portraits = ActivityBoxRacePortraits(track: track, startedAt: date, records: rankings,
-                windows: [window, ActivityBoxRankingTime.earlier(window)], finishes: finishes)
-            return try encoder.encode(standings.map {
-                portraits.pilot(name: $0.name, kart: $0.kart, bestLap: $0.best)?.id
+                windows: windows, finishes: finishes)
+            return try encoder.encode(standings.map { row -> String? in
+                let names = [row.name, row.nickname].compactMap { $0 }
+                let ids = Set(names.compactMap { portraits.pilot(name: $0, kart: row.kart, bestLap: row.best)?.id })
+                return ids.count == 1 ? ids.first : nil
             })
         case .filter:
             let matches = (rows ?? []).enumerated().compactMap { offset, row in

@@ -4,7 +4,7 @@ import KartingCore
 // The bridge has no account state. Only the platform keeps sessions and performs HTTP calls.
 private struct AccountInput: Decodable {
     enum Step: String, Decodable {
-        case schedule, membership, messages, update, saved, orders, receipt, license
+        case raceQueries, schedule, membership, messages, update, saved, orders, receipt, license
         case connect, catalogue, routes, device, register, email, sent, login, confirm, restore, read, profile, portrait, ranking
     }
     let step: Step
@@ -43,17 +43,23 @@ private struct AccountInput: Decodable {
     func run() throws -> Data {
         guard session == nil || session?.venue == club.venue else { throw ArchiveError.format }
         let encoder = JSONEncoder()
-        func call(_ request: ActivityBoxCall, binary: Bool = false) throws -> Data {
-            struct Request: Encodable {
-                let url: URL
-                let headers: [String: String]
-                let method: String
-                let body: String?
-                let upload: Data?
+        struct Request: Encodable {
+            let url: URL
+            let headers: [String: String]
+            let method: String
+            let body: String?
+            let upload: Data?
+
+            init(_ request: ActivityBoxCall, binary: Bool = false) {
+                url = request.url
+                headers = request.headers
+                method = request.method
+                body = binary ? nil : request.body.map { String(decoding: $0, as: UTF8.self) }
+                upload = binary ? request.body : nil
             }
-            return try encoder.encode(Request(url: request.url, headers: request.headers, method: request.method,
-                                              body: binary ? nil : request.body.map { String(decoding: $0, as: UTF8.self) },
-                                              upload: binary ? request.body : nil))
+        }
+        func call(_ request: ActivityBoxCall, binary: Bool = false) throws -> Data {
+            try encoder.encode(Request(request, binary: binary))
         }
         func save(_ value: ActivityBoxSession) throws -> Data {
             struct Output: Encodable {
@@ -89,6 +95,25 @@ private struct AccountInput: Decodable {
         case .portrait:
             let query = try ActivityBoxPilotIdentity.portraitQuery(for: required(person))
             return try call(required(session).call("person.picture", method: "GET", query: query, accept: "image/*"))
+        case .raceQueries:
+            let current = try required(session)
+            let settings = try JSONDecoder().decode(RankingSettings.self, from: Data(required(response).utf8))
+            let start = Date(timeIntervalSince1970: try required(started))
+            let end = Date(timeIntervalSince1970: try required(periodEnd))
+            guard (0...1800).contains(end.timeIntervalSince(start)), let day = ArchiveTime.day(containing: start),
+                  let queries = settings.resource(matching: action)?.rankingQueries,
+                  queries.count <= 8 else { throw ArchiveError.format }
+            let windows = ActivityBoxRankingTime.raceWindows(start: start, end: end) + [day]
+            var calls: [Request] = []
+            for group in queries {
+                for window in windows {
+                    for order in ["0", "1"] {
+                        let query = group + [URLQueryItem(name: "sorting", value: order)] + RankingSettings.dateParameters(window)
+                        calls.append(Request(try current.call("ranking.recordsV2", method: "GET", query: query)))
+                    }
+                }
+            }
+            return try encoder.encode(["calls": calls])
         case .ranking:
             let settings = try JSONDecoder().decode(RankingSettings.self, from: Data(required(response).utf8))
             var query = try settings.defaultQuery() + [URLQueryItem(name: "sorting", value: points == true ? "1" : "0")]

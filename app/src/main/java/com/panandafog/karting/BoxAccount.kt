@@ -362,7 +362,28 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         read(target) { api.indexRecords(it, cutoff, plan) }
     internal suspend fun raceRankings(target: BoxClub, started: Long) = read(target) { api.pilotRecords(it, started) }
     internal suspend fun personalHistory(target: BoxClub) = read(target, api::rawHistory)
-    internal suspend fun portrait(target: BoxClub, person: String) = read(target) { api.portrait(it, person) }
+    internal suspend fun protocolRankings(target: BoxClub, start: Long, end: Long, race: String?) =
+        read(target) { api.raceRecords(it, start, end, race) }
+
+    // Serialize only session access. The prepared GET has no mutable session data.
+    internal suspend fun portrait(target: BoxClub, person: String): ByteArray {
+        val revision = sessionScopes[target.key]
+        fun checkAccount() {
+            if (target !in saved || revision !== sessionScopes[target.key]) throw CancellationException()
+        }
+        val call = read(target) { api.portraitRequest(it, person) }
+        checkAccount()
+        val bytes = try {
+            withContext(Dispatchers.IO) { api.portrait(call) }
+        } catch (e: Rejected) {
+            checkAccount()
+            if (e.status != 401) throw e
+            // Retry under the session lock so only one request can renew an expired session.
+            read(target) { api.portrait(api.portraitRequest(it, person)) }
+        }
+        checkAccount()
+        return bytes
+    }
 
     suspend fun history(target: BoxClub) = read(target, api::history)
 
