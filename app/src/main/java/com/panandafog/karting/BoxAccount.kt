@@ -266,6 +266,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     internal fun signedIn(track: Club) = saved.firstOrNull { it.key == track.key }
     internal suspend fun member(target: BoxClub) = profiles.refresh(target) { read(target, api::profile) }
     internal suspend fun rankings(target: BoxClub) = read(target) { api.pilotRecords(it).single() }
+    internal suspend fun rankings(target: BoxClub, days: Int) = read(target) { api.periodRecords(it, days) }
     internal suspend fun indexRankings(target: BoxClub, cutoff: Long, plan: Int) =
         read(target) { api.indexRecords(it, cutoff, plan) }
     internal suspend fun raceRankings(target: BoxClub, started: Long) = read(target) { api.pilotRecords(it, started) }

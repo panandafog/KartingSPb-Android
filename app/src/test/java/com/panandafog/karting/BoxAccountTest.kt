@@ -141,6 +141,11 @@ class BoxAccountTest {
 
     @Test fun raceAndPortraitRequests() {
         val session = api.login(club, qr)
+        val day = api.periodRecords(session, 1, 14 * 86400L)
+        check("sorting=0" in day && "startDate=1970-01-14T00:00:00" in day && "endDate=1970-01-15T00:00:00" in day)
+        check("startDate=1970-01-08T00:00:00" in api.periodRecords(session, 7, 14 * 86400L))
+        check("startDate=1970-01-01T00:00:00" in api.periodRecords(session, 14, 14 * 86400L))
+        check(runCatching { api.periodRecords(session, 30) }.isFailure)
         val requests = api.pilotRecords(session, 7200)
         check(requests[0].contains("startDate=1970-01-01T01:59:00"))
         check(requests[1].contains("startDate=1970-01-01T00:59:00"))

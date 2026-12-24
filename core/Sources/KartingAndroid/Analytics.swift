@@ -66,12 +66,20 @@ struct ProgressRequest: Decodable {
     }
 }
 
-// Reduce each HTML response before passing it back to the JVM. Keep only the evidence needed for a fleet comparison.
+// Reduce each archive page before returning it to the JVM. Keep the winning run per heat
+// for the card, but retain all confirmed drivers for KartingCore's pace comparison.
 struct KartSample: Codable {
+    struct Heat: Codable {
+        let archive, saved: Int?
+        let title: String
+        let date: Double?
+        let label, driver: String?
+        var ms: Int
+    }
+
     let track: RaceTrack
     let id: Int
-    let average: Int?
-    let count: Int
+    let heats: [Heat]
     let runs: [KartPaceAdjustment.ArchiveRun]
 
     init(html: String, track: RaceTrack, id: Int) throws {
@@ -80,31 +88,124 @@ struct KartSample: Codable {
         let sample = KartLapSample(results: profile.results)
         self.track = track
         self.id = id
-        average = sample.averageLap
-        count = sample.heatCount
+        heats = sample.results.map { result in
+            Heat(archive: result.heat.id, saved: nil, title: result.heat.name,
+                 date: result.date?.timeIntervalSince1970, label: result.when, driver: result.counterpartName, ms: result.lapTime)
+        }
         runs = sample.driverResults.compactMap(KartPaceAdjustment.ArchiveRun.init)
     }
 
+    static func number(_ raw: String?) -> String? {
+        guard let kart = ActivityBoxKartRecord.kartNumber(raw), kart != "–", kart != "—" else { return nil }
+        if let n = Int(kart) { return n > 0 ? String(n) : nil }
+        return kart
+    }
+
     struct Score: Encodable {
-        let id, count: Int
-        let average, group, comparisons: Int?
+        let id: String
+        let heats: [Heat]
+        let best, average, group, comparisons: Int?
         let percent: Double?
     }
 
-    static func scores(_ data: Data, track: RaceTrack, days: Int, now: Date = .now) throws -> [Score] {
-        guard TimingPeriod.allCases.contains(where: { $0.days == days }) else { throw ArchiveError.format }
-        let samples = try JSONDecoder().decode([KartSample].self, from: data)
-        guard samples.allSatisfy({ $0.track == track }) else { throw ArchiveError.format }
-        let dates = now.addingTimeInterval(-Double(days * 86400))...now
-        let evidence = samples.flatMap { sample in
-            sample.runs.compactMap {
-                $0.sample(kart: String(sample.id), track: track, dates: dates, source: .publicArchive)
+    private struct Input: Decodable {
+        struct Finish: Decodable {
+            struct Lap: Decodable {
+                let kart, person, driver: String?
+                let ms: Int
+            }
+            let start: Double?
+            let seen, end: Double
+            let title: String
+            let laps: [Lap]
+
+            func overlaps(_ date: Double?) -> Bool {
+                guard let date else { return true }
+                if let start { return abs(date - start) < 60 }
+                return seen - 1800 <= date && date <= end
+            }
+        }
+        let samples: [KartSample]
+        let finishes: [Finish]
+        let now: Double
+    }
+
+    static func scores(_ data: Data, track: RaceTrack, days: Int) throws -> [Score] {
+        let input = try JSONDecoder().decode(Input.self, from: data)
+        guard TimingPeriod.allCases.contains(where: { $0.days == days }),
+              input.samples.allSatisfy({ $0.track == track }),
+              input.finishes.isEmpty || track.usesActivityBox else { throw ArchiveError.format }
+        let end = Date(timeIntervalSince1970: input.now)
+        let dates = end.addingTimeInterval(-Double(days * 86400))...end
+        var heats: [String: [Heat]] = [:]
+        var best: [String: Int] = [:]
+        var evidence: [KartPaceAdjustment.Sample] = []
+        for sample in input.samples {
+            let number = String(sample.id)
+            guard heats[number] == nil else { continue }
+            // The archive URL is already scoped to the period. Some legacy rows have no date.
+            let rows = sample.heats.filter { heat in
+                heat.ms > 0 && (heat.date.map { dates.contains(Date(timeIntervalSince1970: $0)) } ?? true)
+            }
+            heats[number] = rows
+            best[number] = rows.map(\.ms).min()
+            evidence += sample.runs.compactMap {
+                $0.sample(kart: number, track: track, dates: dates, source: .publicArchive)
+            }
+        }
+        for (index, race) in input.finishes.enumerated() {
+            let timestamp = race.start ?? race.seen
+            let date = Date(timeIntervalSince1970: timestamp)
+            guard dates.contains(date), race.end <= input.now else { continue }
+            let groups = Dictionary(grouping: race.laps.filter { $0.ms > 0 }) { number($0.kart) }
+            for (key, laps) in groups {
+                guard let kart = key, let fastest = laps.min(by: { $0.ms < $1.ms }) else { continue }
+                best[kart] = min(best[kart] ?? fastest.ms, fastest.ms)
+                var rows = heats[kart] ?? []
+                let matches = rows.indices.filter { rows[$0].archive != nil && race.overlaps(rows[$0].date) }
+                if !matches.isEmpty {
+                    // An uncertain overlap must not add another heat to the average.
+                    if matches.count == 1, let i = matches.first, rows[i].date != nil,
+                       race.start != nil, fastest.ms < rows[i].ms {
+                        rows[i] = Heat(archive: rows[i].archive, saved: index, title: rows[i].title, date: rows[i].date,
+                                       label: nil, driver: fastest.driver, ms: fastest.ms)
+                        heats[kart] = rows
+                    }
+                    continue
+                }
+                if let i = rows.firstIndex(where: { row in
+                    guard let prior = row.saved else { return false }
+                    let other = input.finishes[prior]
+                    if let start = race.start, let previous = other.start { return start == previous }
+                    return row.ms == fastest.ms && row.title == race.title && abs(race.end - other.end) < 60
+                }) {
+                    if rows[i].ms <= fastest.ms { continue }
+                    rows.remove(at: i)
+                }
+                rows.append(Heat(archive: nil, saved: index, title: race.title, date: timestamp,
+                                 label: nil, driver: fastest.driver, ms: fastest.ms))
+                heats[kart] = rows
+            }
+        }
+        // Only retained live heats count towards the adjusted score, never standalone records.
+        for (kart, rows) in heats {
+            for row in rows {
+                guard row.archive == nil, let index = row.saved, let timestamp = row.date else { continue }
+                let race = input.finishes[index]
+                for lap in race.laps where lap.ms > 0 && number(lap.kart) == kart {
+                    guard let person = ActivityBoxPilotIdentity.id(lap.person) else { continue }
+                    evidence.append(.init(kart: kart, driver: .activityBox(person), source: .activityBoxSaved,
+                                          date: Date(timeIntervalSince1970: timestamp), configuration: nil,
+                                          heatID: String(index), time: lap.ms))
+                }
             }
         }
         let scores = KartPaceAdjustment.scores(samples: evidence)
-        return samples.map { sample in
-            let score = scores[String(sample.id)]
-            return Score(id: sample.id, count: sample.count, average: sample.average, group: score?.group,
+        return heats.keys.sorted().map { id in
+            let rows = (heats[id] ?? []).sorted { ($0.date ?? 0) > ($1.date ?? 0) }
+            let average = rows.isEmpty ? nil : Int((rows.reduce(0.0) { $0 + Double($1.ms) } / Double(rows.count)).rounded())
+            let score = scores[id]
+            return Score(id: id, heats: rows, best: best[id], average: average, group: score?.group,
                          comparisons: score?.comparisons, percent: score?.percent)
         }
     }

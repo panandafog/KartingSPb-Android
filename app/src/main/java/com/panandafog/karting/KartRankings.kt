@@ -12,38 +12,73 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class Sort(val label: Int) {
     BEST(R.string.best), AVERAGE(R.string.average), ADJUSTED(R.string.adjusted)
 }
 
 @Composable
-internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Record>, reload: () -> Unit) {
+internal fun kartPercent(value: Double) =
+    String.format(LocalConfiguration.current.locales[0], if (value == 0.0) "%.1f%%" else "%+.1f%%", value)
+
+@Composable
+internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Record>, useBox: Boolean,
+                          published: Load<BoxRank>?, reload: () -> Unit) {
+    val book = LocalPilots.current
     var sort by rememberSaveable { mutableStateOf(Sort.BEST) }
+    var selected by remember(book, days, useBox) { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
-    val detailed = sort != Sort.BEST
-    val request = LocalPageRefresh.current
-    val cache = PublicSnapshots.kartAnalysis
+    val cache = PublicSnapshots.kartSamples
     val key = club to days
-    var metrics by remember(key) {
-        mutableStateOf<Load<KartMetrics>>(cache[key]?.let { Load.Ready(it) } ?: Load.Loading)
+    val request = LocalPageRefresh.current
+    val archive = (records as? Load.Ready)?.items.orEmpty()
+    val box = (published as? Load.Ready)?.items.orEmpty()
+    val finishes = if (useBox) book.historyStore.races.collectAsState().value else emptyList()
+    val ids = remember(archive) { archive.map { it.id }.toSet() }
+    var pages by remember(key, ids) {
+        mutableStateOf(cache[key]?.filter { it.id in ids }.orEmpty())
     }
-    var lastRequest by remember(key) { mutableStateOf(refresh to retry) }
-    LaunchedEffect(key, detailed, records, refresh, retry) {
-        if (!detailed || records !is Load.Ready || records.items.isEmpty()) return@LaunchedEffect
+    var busy by remember(key, ids) { mutableStateOf(false) }
+    var incomplete by remember(key, ids) { mutableStateOf(false) }
+    var previousAttempt by remember(key) { mutableStateOf(refresh to retry) }
+    // Show single-request best times immediately. Only load the full fleet when details are requested.
+    var details by remember(key) { mutableStateOf(false) }
+    val needsPages = details || sort != Sort.BEST || selected != null
+    LaunchedEffect(key, needsPages, ids, refresh, retry) {
+        if (!needsPages || ids.isEmpty()) return@LaunchedEffect
+        details = true
         val attempt = refresh to retry
-        val saved = cache[key]
-        if (saved != null && lastRequest == attempt && saved.size == records.items.size &&
-            saved.map { it.id }.toSet() == records.items.map { it.id }.toSet()) {
-            metrics = Load.Ready(saved, records.stale)
-            return@LaunchedEffect
+        if (previousAttempt == attempt && pages.size == ids.size && cache[key] != null) return@LaunchedEffect
+        busy = true
+        try {
+            val result = read { request.duringRefresh { KartAnalysis.pages(club, days, archive) } }
+            if (result is Load.Ready) {
+                pages = result.items
+                cache[key] = result.items
+            }
+            previousAttempt = attempt
+            incomplete = result !is Load.Ready || pages.size != ids.size
+        } finally { busy = false }
+    }
+    val analysis by key(book, days, useBox) {
+        produceState<Load<KartMetrics>>(Load.Loading, pages, finishes, retry) {
+            value = read {
+                withContext(Dispatchers.Default) { KartAnalysis.scores(club, days, pages.map { it.raw }, finishes) }
+            }
         }
-        if (metrics !is Load.Ready) metrics = Load.Loading
-        val fresh = read {
-            request.duringRefresh { cache.refresh(key) { KartAnalysis.load(club, days, records.items) } }
-        }
-        lastRequest = attempt
-        metrics = if (fresh == Load.Error) metrics.afterFailure() else fresh
+    }
+    val entries = remember(archive, box, analysis, pages) {
+        KartAnalysis.combine(archive, box, (analysis as? Load.Ready)?.items.orEmpty(), pages.map { it.id }.toSet())
+    }
+    val pending = records is Load.Loading || published is Load.Loading || analysis is Load.Loading
+    val stale = (records as? Load.Ready)?.stale == true || (published as? Load.Ready)?.stale == true
+    val loading = (busy && sort != Sort.BEST) || (entries.isEmpty() && pending)
+    val state = when {
+        loading -> Load.Loading
+        entries.isEmpty() && (records is Load.Error || analysis is Load.Error) -> Load.Error
+        else -> Load.Ready(entries, stale)
     }
     Row(Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -52,45 +87,56 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
         }
     }
     RankingDivider()
+    if (useBox && published !is Load.Loading && box.isEmpty()) RankingFallback(published, reload)
+    val retryDetails = { retry++; Unit }
     key(sort, days) {
         val scroll = rememberLazyListState()
-        if (!detailed || records !is Load.Ready || records.items.isEmpty()) {
-            Results(records, scroll, reload) { list ->
-                itemsIndexed(list) { index, record ->
-                    Entry(stringResource(R.string.kart, record.name), record.time, { RankBadge(index + 1) }, {})
-                }
+        Results(state, scroll, reload) { list ->
+            val adjusted = sort == Sort.ADJUSTED
+            val ranked = when (sort) {
+                Sort.BEST -> list
+                Sort.AVERAGE -> list.filter { it.average != null }.sortedBy { it.average }
+                Sort.ADJUSTED -> list.filter { it.metrics?.percent != null && it.metrics.group != null }
+                    .sortedWith(compareBy({ it.metrics?.group }, { it.metrics?.percent }))
             }
-        } else {
-            Results(metrics, scroll, { if (records.stale) reload() else retry++ }) { list ->
-                val adjusted = sort == Sort.ADJUSTED
-                val ranked = if (adjusted) list.filter { it.percent != null && it.group != null }
-                    .sortedWith(compareBy({ it.group }, { it.percent }, { it.id }))
-                else list.filter { it.average != null }.sortedWith(compareBy({ it.average }, { it.id }))
-                val groups = ranked.groupBy { if (adjusted) it.group else null }
-                item {
-                    Caption(stringResource(if (adjusted) R.string.adjusted_hint else R.string.average_hint))
-                    if (list.size < records.items.size) {
-                        TextButton(onClick = { retry++ }) {
-                            Text(stringResource(R.string.partial_directory, stringResource(R.string.karts)))
-                        }
-                    }
-                    if (ranked.isEmpty()) Text(stringResource(R.string.no_comparison), Modifier.padding(vertical = 14.dp))
+            val groups = ranked.groupBy { if (adjusted) it.metrics?.group else null }
+            item {
+                if (pending) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (records == Load.Error) TextButton(reload) {
+                    Text(stringResource(R.string.partial_directory, stringResource(R.string.public_archive)))
+                }
+                if (incomplete || analysis == Load.Error) TextButton(retryDetails) {
+                    Text(stringResource(R.string.kart_unavailable))
+                }
+                if (sort != Sort.BEST) {
+                    Caption(stringResource(if (adjusted) R.string.adjusted_hint else R.string.kart_explanation))
+                    if (ranked.isEmpty()) Text(stringResource(if (adjusted) R.string.no_comparison else R.string.kart_empty),
+                        Modifier.padding(vertical = 14.dp))
                     else if (ranked.size < list.size) Caption(stringResource(R.string.unranked, list.size - ranked.size))
                 }
-                for ((group, fleet) in groups) {
-                    if (group != null && groups.size > 1) item {
-                        Text(stringResource(R.string.fleet, group), Modifier.padding(vertical = 6.dp))
+            }
+            for ((group, fleet) in groups) {
+                if (group != null && groups.size > 1) item {
+                    Text(stringResource(R.string.fleet, group), Modifier.padding(vertical = 6.dp))
+                }
+                itemsIndexed(fleet, key = { _, row -> row.number }) { index, row ->
+                    val value = when (sort) {
+                        Sort.BEST -> lapTime(row.best)
+                        Sort.AVERAGE -> row.average?.let(::lapTime)
+                        Sort.ADJUSTED -> row.metrics?.percent?.let { kartPercent(it) }
                     }
-                    itemsIndexed(fleet, key = { _, row -> row.id }) { index, row ->
-                        val value = if (adjusted) row.percent?.let { String.format(LocalConfiguration.current.locales[0], if (it == 0.0) "%.1f%%" else "%+.1f%%", it) }
-                            else row.average?.let(::lapTime)
-                        Entry(stringResource(R.string.kart, row.id.toString()), value, { RankBadge(index + 1) }, {
-                            if (adjusted) Caption(stringResource(R.string.comparisons, row.comparisons ?: 0))
-                            else Caption(stringResource(R.string.race_count, row.count))
-                        })
-                    }
+                    Entry(stringResource(R.string.kart, row.number), value, { RankBadge(index + 1) }, {
+                        if (adjusted) Caption(stringResource(R.string.comparisons, row.metrics?.comparisons ?: 0))
+                        else if (row.average != null) Caption(stringResource(R.string.race_count, row.metrics?.count ?: 0))
+                        else if (row.archiveBest == null && row.published.isNotEmpty()) Caption(stringResource(R.string.box_ranking))
+                    }) { selected = row.number }
                 }
             }
         }
+    }
+    selected?.let { number ->
+        val entry = entries.firstOrNull { it.number == number }
+        if (entry != null) KartCard(entry, days, pending || busy, retryDetails) { selected = null }
+        else if (!pending) LaunchedEffect(number) { selected = null }
     }
 }

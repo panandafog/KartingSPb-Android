@@ -269,10 +269,10 @@
     <string name="display_slot">Metric %1$d</string>
     <string name="race_banner">Personal race banner</string>
     <string name="race_banner_help">Show a shortcut to Live when you are racing at any club.</string>
-    <string name="race_source">Live timing source</string>
+    <string name="race_source">Live timing and rankings</string>
     <string name="race_direct">Activity Box with public fallback</string>
-    <string name="race_public">Public timing only</string>
-    <string name="race_source_help">Applies to clubs with Activity Box. Public timing may not identify you. Switching restarts race detection.</string>
+    <string name="race_public">Public sources only</string>
+    <string name="race_source_help">With Activity Box, kart rankings also include club records and saved live finishes. Public timing may not identify you. Switching restarts race detection.</string>
     <string name="loading">Loading</string>
     <string name="cached_results">Could not refresh. Showing saved results.</string>
     <string name="qr_render_failed">Could not display this QR code.</string>
@@ -313,4 +313,16 @@
     <string name="live_history_hint">Recent finishes recorded on this device for this club (limit %1$d). Only laps received while connected are shown.</string>
     <string name="search_finishes">Race, driver, kart or date</string>
     <string name="observed_laps">Only laps recorded live</string>
+    <string name="rank_box_login">Showing public results. Sign in to Activity Box in Profile for club records.</string>
+    <string name="rank_box_empty">No Activity Box records for this period. Showing public results.</string>
+    <string name="rank_unknown">Unnamed driver</string>
+    <string name="rank_no_id">No driver ID</string>
+    <string name="kart_published">Published records · Activity Box</string>
+    <string name="kart_explanation">The average uses one best lap per race. A record without a confirmed race only affects the best lap.</string>
+    <string name="kart_empty">No confirmed races for this kart in this period.</string>
+    <string name="kart_unavailable">Some kart histories are unavailable. Retry</string>
+    <string name="kart_adjustment">Difference from group median</string>
+    <string name="kart_trend">Best lap in each race</string>
+    <string name="kart_live">Live Timing · saved on device</string>
+    <string name="kart_running_average">Dashed line · average through this race %1$s</string>
 </resources>

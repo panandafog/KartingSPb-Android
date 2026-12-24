@@ -102,7 +102,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
 }
 
 @Composable
-fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
+fun RankingPanel(club: Club, refresh: Int, preferBox: Boolean, openPilot: (Long) -> Unit) {
     val book = LocalPilots.current
     var page by rememberSaveable { mutableStateOf<PilotList?>(null) }
     val rankingState = rememberSaveableStateHolder()
@@ -114,7 +114,12 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
         PilotDirectory(openPilot, current) { page = null }
         return
     }
-    val records = cachedList(PublicSnapshots.rankings, RankingKey(club, karts, days), refresh to retry) {
+    val useBox = preferBox && club.usesBox
+    val published = if (useBox && book.signedIn) cachedList(book.leaderboard, days, refresh to retry) {
+        book.ranking(days)
+    } else null
+    val boxPilots = !karts && (published === Load.Loading || (published as? Load.Ready)?.items?.isNotEmpty() == true)
+    val records = if (boxPilots) Load.Loading else cachedList(PublicSnapshots.rankings, RankingKey(club, karts, days), refresh to retry) {
         PublicTiming.ranking(club, karts, days)
     }
     LaunchedEffect(book, refresh, records) {
@@ -128,8 +133,12 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
         RankingPeriod(days) { days = it }
     }
     rankingState.SaveableStateProvider(if (karts) "karts" else "pilots") {
-        if (karts) KartRankings(club, days, refresh, records) { retry++ }
-        else PilotRankings(days, records, { retry++ }, openPilot)
+        if (karts) KartRankings(club, days, refresh, records, useBox, published) { retry++ }
+        else if (boxPilots) BoxPilotRankings(days, published, { retry++ }, openPilot)
+        else {
+            if (useBox) RankingFallback(published) { retry++ }
+            PilotRankings(days, records, { retry++ }, openPilot)
+        }
     }
 }
 

@@ -75,6 +75,19 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         return owner?.person
     }
     private var records: String? = null
+    // Both ranking tabs share these results. Replacing the signed-in book clears them.
+    val leaderboard = Snapshots<Int, List<BoxRank>>(3, budget = 6000, weight = { it.size })
+    private val periods = mutableMapOf<Int, String>()
+
+    suspend fun ranking(days: Int): List<BoxRank> {
+        val raw = account.rankings(target ?: throw IOException("Sign in required"), days)
+        val list = withContext(Dispatchers.Default) { BoxRank.decode(club, raw) }
+        lock.withLock {
+            periods[days] = raw
+            rebuild()
+        }
+        return list
+    }
     private val raceRecords = linkedMapOf<Long, List<String>>()
     private var indexRecords = emptyList<String>()
     private val searched = linkedSetOf<Long>()
@@ -232,7 +245,7 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
     private suspend fun rebuild(matches: List<PilotRow> = emptyList()) {
         val input = choices.json().put("operation", "directory").put("signedIn", signedIn)
             .put("rows", JSONArray((seeds.values + members.values + favorites + listOfNotNull(selected)).map { it.json() }))
-            .put("raceRecords", JSONArray(raceRecords.values.flatten() + indexRecords))
+            .put("raceRecords", JSONArray(raceRecords.values.flatten() + indexRecords + periods.values))
             .put("facts", JSONArray(facts.values.toList())).put("owner", owner?.json())
             .put("selected", selected?.json()).put("records", records).put("history", history)
         rows = withContext(Dispatchers.IO) {

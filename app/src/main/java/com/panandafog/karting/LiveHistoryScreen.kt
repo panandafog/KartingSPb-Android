@@ -44,7 +44,7 @@ internal fun SavedFinishesLink(person: String? = null) {
 }
 
 @Composable
-private fun FinishDetails(heat: LiveFinish, close: () -> Unit) {
+internal fun FinishDetails(heat: LiveFinish, close: () -> Unit) {
     val book = LocalPilots.current
     var drivers by remember(heat) { mutableStateOf(heat.drivers) }
     var selected by remember(heat) { mutableStateOf<Int?>(null) }

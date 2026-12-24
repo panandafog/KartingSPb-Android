@@ -100,7 +100,8 @@ class MainActivity : ComponentActivity() {
                         if (book.signedIn) book.load()
                     }
                 }
-                CompositionLocalProvider(LocalPilots provides book, LocalMonitor provides monitor) {
+                CompositionLocalProvider(LocalPilots provides book, LocalMonitor provides monitor,
+                    LocalPreferBox provides raceSettings.preferBox) {
                     val live = model.club.takeIf { tab == MainTab.LIVE && pilotId == null }
                     PilotIndexing(books, raceSettings.preferBox && raceSettings.refreshPilots)
                     MonitorClubs(books, account, primo.pilot, live)
@@ -270,7 +271,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                                 tab == MainTab.PROFILE -> ClubProfile(model.club, account, primo, openPilot)
                                 tab == MainTab.RANKINGS -> rankingState.SaveableStateProvider("rankings") {
                                     if (model.club == Club.PRIMO) PrimoRankings(refresh, primo, profile, covered, model.history, openRace)
-                                    else RankingPanel(model.club, refresh, openPilot)
+                                    else RankingPanel(model.club, refresh, LocalPreferBox.current, openPilot)
                                 }
                                 !archive -> ClubHome(model, account, refresh, homeScroll, links, mine, { archive = true }, openRace)
                                 else -> Results(model.history, historyScroll, model::reload) { races ->
@@ -361,7 +362,7 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                driver.kart?.let { Text(stringResource(R.string.kart, it)) }
+                driver.kart?.let { KartLink(it) }
                 driver.best?.let { Column { Caption(stringResource(R.string.best)); Text(it, color = colors.primary) } }
                 driver.average?.let { Column { Caption(stringResource(R.string.average)); Text(it) } }
             }

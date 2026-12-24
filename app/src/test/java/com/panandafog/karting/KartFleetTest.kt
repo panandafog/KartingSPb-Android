@@ -1,0 +1,74 @@
+package com.panandafog.karting
+
+import org.junit.Test
+
+class KartFleetTest {
+    private val club = Club.PREMIUM
+    private val now = 1_800_000_000L
+    private val person = "63000000000000001"
+
+    private fun saved(start: Long, kart: String?, ms: Int, id: String? = person): LiveFinish {
+        val lap = Lap(1, lapTime(ms), "1", null, true, ms,
+            live = LiveLapInfo(kart, null, null, null, null))
+        val driver = Driver("1", "Rocket", "99", "20.000", 1, null, null, listOf(lap), person = id)
+        return LiveFinish("heat-$start", "Final", start, start + 5, start + 300, listOf(driver))
+    }
+
+    private fun page(start: Long) = """{"track":"premium","id":7,"runs":[],
+        "heats":[{"archive":81,"title":"Final","date":$start,"ms":31000,"driver":"Rocket"}]}"""
+
+    @Test fun pilotRecordsKeepExactIdsAndSeparateAnonymousDrivers() {
+        val raw = """[{"position":1,"participant":"Rocket","personId":$person,
+             "kart":"007","score":"30.210","date":"2026-03-01T22:04:00Z"},
+             {"position":2,"participant":"Rocket","personId":0,"kart":"-","score":"31.000"},
+             {"position":3,"participant":"Rocket","score":"DNF"}]"""
+        val rows = BoxRank.decode(club, raw)
+        check(rows.size == 2 && rows[0].rank == 1 && rows[0].ms == 30210 && rows[0].person == person)
+        check(rows[0].kart == "7" && rows[0].date != null)
+        check(rows[1].person == null && rows[1].kart == null)
+        check(runCatching { BoxRank.decode(Club.DRIVE, raw) }.isFailure)
+        check(runCatching { BoxRank.decode(club, "{}") }.isFailure)
+    }
+
+    @Test fun recordsDoNotCountAsRacesAndDuplicateHeatsCountOnce() {
+        val start = now - 3600
+        val live = listOf(saved(start + 35, "07", 30500), saved(start + 1200, "7", 32000))
+        val scores = KartAnalysis.scores(club, 1, listOf(page(start)), live, now)
+        val metrics = scores.single()
+        check(metrics.id == "7" && metrics.count == 2 && metrics.average == 31250)
+        check(metrics.heats.first().finish == live.last())
+        check(metrics.heats.last().archive == 81L && metrics.heats.last().ms == 30500)
+        val published = listOf(BoxRank(1, "Rocket", person, "7", 29000, start),
+            BoxRank(2, "Alex", null, "8", 29500, null))
+        val rows = KartAnalysis.combine(listOf(Record("7", "31.000", true, 7)), published, scores, setOf(7L))
+        check(rows.size == 2 && rows.first().best == 29000 && rows.first().average == 31250)
+        check(rows.last().best == 29500 && rows.last().average == null && rows.last().metrics == null)
+    }
+
+    @Test fun filterPeriodsAndNeverInferTheKartFromTheFinalBoard() {
+        val live = listOf(saved(now - 500, "7", 31000), saved(now - 500, "07", 30000),
+            saved(now - 86401, "3", 29000), saved(now - 500, null, 22000), saved(now - 1, "4", 28000))
+        val results = KartAnalysis.scores(club, 1, emptyList(), live, now)
+        val kart = results.single()
+        check(kart.id == "7" && kart.best == 30000 && kart.count == 1)
+        check(KartAnalysis.scores(club, 7, emptyList(), live, now).map { it.id } == listOf("3", "7"))
+        val row = KartAnalysis.combine(listOf(Record("7", "28.000", true, 7)), emptyList(), results, emptySet()).single()
+        check(row.missing && row.best == 28000 && row.average == null)
+    }
+
+    @Test fun liveAdjustmentNeedsTheSameConfirmedDriver() {
+        val live = listOf(saved(now - 1800, "11", 30000), saved(now - 1200, "12", 29000),
+            saved(now - 600, "13", 24000, null))
+        val rows = KartAnalysis.scores(club, 7, emptyList(), live, now)
+        check(rows.map { it.percent } == listOf(1.7, -1.7, null))
+        check(rows[0].comparisons == 1 && rows[0].group == rows[1].group)
+        check(runCatching { KartAnalysis.scores(club, 3, emptyList(), live, now) }.isFailure)
+    }
+
+    @Test fun uncertainOverlapCannotInflateTheSample() {
+        val start = now - 3600
+        val saved = saved(start + 600, "7", 30000).copy(start = null)
+        val row = KartAnalysis.scores(club, 1, listOf(page(start)), listOf(saved), now).single()
+        check(row.count == 1 && row.best == 30000 && row.average == 31000)
+    }
+}

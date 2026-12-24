@@ -271,10 +271,10 @@
     <string name="display_slot">Показатель %1$d</string>
     <string name="race_banner">Баннер моего заезда</string>
     <string name="race_banner_help">Показывать переход к табло, если вы участвуете в заезде в любом клубе.</string>
-    <string name="race_source">Источник табло</string>
-    <string name="race_direct">Activity Box с резервным табло</string>
-    <string name="race_public">Только публичное табло</string>
-    <string name="race_source_help">Для клубов с Activity Box. На публичном табло сложнее определить ваше участие. При смене источника поиск вашего заезда начнётся заново.</string>
+    <string name="race_source">Табло и рейтинги</string>
+    <string name="race_direct">Activity Box с резервом из публичных источников</string>
+    <string name="race_public">Только публичные источники</string>
+    <string name="race_source_help">С Activity Box в рейтинг картов также входят рекорды клуба и сохранённые финиши. На публичном табло сложнее определить ваше участие. При смене источника поиск заезда начнётся заново.</string>
     <string name="loading">Загрузка</string>
     <string name="cached_results">Не удалось обновить. Показаны сохранённые результаты.</string>
     <string name="qr_render_failed">Не удалось показать QR-код.</string>
@@ -315,4 +315,16 @@
     <string name="live_history_hint">Здесь хранятся до %1$d последних финишей, которые устройство увидело на табло клуба. В покруговке только полученные круги.</string>
     <string name="search_finishes">Заезд, пилот, карт или дата</string>
     <string name="observed_laps">Только круги, полученные с табло</string>
+    <string name="rank_box_login">Показаны данные архива. Для рекордов Activity Box войдите в аккаунт в разделе «Профиль».</string>
+    <string name="rank_box_empty">За этот период в Activity Box нет рекордов. Показаны данные архива.</string>
+    <string name="rank_unknown">Без имени</string>
+    <string name="rank_no_id">Нет ID пилота</string>
+    <string name="kart_published">Опубликованные рекорды · Activity Box</string>
+    <string name="kart_explanation">Среднее считается по одному лучшему кругу из каждого заезда. Рекорд без подтверждённого заезда влияет только на лучшее время.</string>
+    <string name="kart_empty">За этот период нет подтверждённых заездов на этом карте.</string>
+    <string name="kart_unavailable">Часть историй картов недоступна. Повторить</string>
+    <string name="kart_adjustment">Разница с медианой группы</string>
+    <string name="kart_trend">Лучший круг в каждом заезде</string>
+    <string name="kart_live">Live Timing · сохранено на устройстве</string>
+    <string name="kart_running_average">Пунктир · среднее к этому заезду %1$s</string>
 </resources>

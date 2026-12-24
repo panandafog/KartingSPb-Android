@@ -97,6 +97,14 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
             fetch("activity-history.details"), fetch("racestatistics.laps"))
     }
 
+    fun periodRecords(session: BoxSession, days: Int, cutoff: Long = System.currentTimeMillis() / 1000): String {
+        require(days == 1 || days == 7 || days == 14)
+        val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
+        val settings = current.read("ranking.settingsV2")
+        return request(current.club.step("ranking", current.data, settings,
+            started = cutoff - days * 86400L, periodEnd = cutoff))
+    }
+
     fun pilotRecords(session: BoxSession, started: Long? = null): List<String> {
         val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
         val settings = current.read("ranking.settingsV2")

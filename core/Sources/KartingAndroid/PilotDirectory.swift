@@ -44,7 +44,7 @@ struct DirectoryInput: Decodable {
         let best, position: Int?
     }
 
-    enum Operation: String, Decodable { case recent, directory, candidates, filter, portraits }
+    enum Operation: String, Decodable { case recent, directory, candidates, filter, portraits, leaderboard }
     let standings: [Standing]?
     let operation: Operation
     let html: String?
@@ -87,6 +87,21 @@ struct DirectoryInput: Decodable {
                 HeatSummary(id: $0.id, name: $0.name, date: $0.date, time: $0.time, driverCount: nil)
             })
             return try encoder.encode(Plan(cursor: plan.cursor, matches: candidates.map { Match(id: $0.heat.id, aligned: $0.aligned) }))
+        case .leaderboard:
+            struct Rank: Encodable {
+                let position, ms: Int
+                let name, person, kart: String?
+                let date: Double?
+            }
+            guard track.usesActivityBox, let records else { throw ArchiveError.format }
+            let ranking = try JSONDecoder().decode([ActivityBoxPilotRanking].self, from: Data(records.utf8))
+            let entries = ranking.compactMap { row -> Rank? in
+                guard let ms = row.lapTime, ms > 0 else { return nil }
+                return Rank(position: row.position, ms: ms, name: row.participant,
+                            person: ActivityBoxPilotIdentity.id(row.pilotID), kart: KartSample.number(row.kart),
+                            date: row.recordedAt?.timeIntervalSince1970)
+            }
+            return try encoder.encode(entries)
         case .portraits:
             guard track.usesActivityBox, let start, start > 0, start < 1e11, let standings else { throw ArchiveError.format }
             let date = Date(timeIntervalSince1970: start)
