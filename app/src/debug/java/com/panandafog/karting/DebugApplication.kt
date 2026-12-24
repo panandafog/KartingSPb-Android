@@ -19,6 +19,7 @@ internal class DebugApplication : Application(), Diagnostics {
     private var sources by mutableStateOf(false)
     private var enabled by mutableStateOf(false)
     private var useSpinner by mutableStateOf(false)
+    override val showEngineerBar get() = enabled
     override val spinner get() = enabled && useSpinner
     override var banner by mutableStateOf<Club?>(null)
         private set

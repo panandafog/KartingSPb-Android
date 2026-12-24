@@ -40,8 +40,7 @@ internal fun RacePermission() {
 }
 
 @Composable
-internal fun EngineerBar(club: Club) {
-    var show by remember { mutableStateOf(false) }
+internal fun EngineerBar(club: Club, openSettings: () -> Unit) {
     val options = RaceAssistant.options
     val run = RaceAssistant.active?.takeIf { it.club == club }
     val stopped = RaceAssistant.isStopped(club, LocalMonitor.current.feeds.getValue(club).board)
@@ -68,12 +67,11 @@ internal fun EngineerBar(club: Club) {
                 RaceAssistant.configure(options.copy(enabled = it))
             })
         }
-        IconButton({ show = true }) {
+        IconButton(openSettings) {
             Icon(painterResource(R.drawable.voice_controls), stringResource(R.string.radio_title),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    if (show) RadioSettings { show = false }
 }
 
 @Composable

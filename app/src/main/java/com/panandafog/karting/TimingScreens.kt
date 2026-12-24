@@ -177,8 +177,13 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
     val now = timingClock()
     val mine = feed.participant(now)
     val colors = remember(data) { PaceColors(data?.rows.orEmpty().mapNotNull { it.last }) }
-    EngineerBar(club)
-    diagnostics()?.Live(club, data)
+    val debug = diagnostics()
+    var radioSettings by rememberSaveable(club) { mutableStateOf(false) }
+    if (mine != null || debug?.showEngineerBar == true) {
+        EngineerBar(club) { radioSettings = true }
+    }
+    if (radioSettings) RadioSettings { radioSettings = false }
+    debug?.Live(club, data)
     var selected by remember { mutableStateOf<Pair<Board, LiveRow>?>(null) }
     selected?.let { (snapshot, row) ->
         if (club == Club.PRIMO) {
