@@ -41,7 +41,7 @@ internal object PilotLinks {
         val start = race.start ?: return fallback
         if (!club.usesBox || drivers.none { it.best != null }) return fallback
         val input = JSONObject().put("operation", "candidates").put("start", start.atZone(zone).toEpochSecond())
-            .put("title", race.name).put("wide", drivers.any { it.laps.size >= 4 })
+            .put("title", race.name).put("wide", drivers.any { it.laps.count(::timedLap) >= 4 })
         return try {
             val cursor = JSONObject(club.directory(input)).getLong("cursor")
             val page = Archive.races(club, cursor)
@@ -65,8 +65,10 @@ internal object PilotLinks {
         } catch (_: Exception) { fallback }
     }
 
+    private fun timedLap(lap: Lap) = lap.number > 0 && lap.milliseconds > 0
+
     private fun roster(drivers: List<Driver>) = JSONArray(drivers.map { driver ->
-        val laps = JSONArray(driver.laps.map {
+        val laps = JSONArray(driver.laps.filter(::timedLap).map {
             JSONObject().put("number", it.number).put("milliseconds", it.milliseconds).put("counted", it.counted)
         })
         JSONObject().put("name", driver.name).put("nickname", driver.nickname).put("position", driver.position)

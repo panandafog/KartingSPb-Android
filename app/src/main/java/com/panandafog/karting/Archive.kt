@@ -13,10 +13,10 @@ data class Driver(
     val position: String, val name: String, val kart: String?, val best: String?,
     val count: Int?, val gap: String?, val average: String?, val laps: List<Lap>, val publicId: Long? = null,
     val bestKart: String? = null, val nickname: String? = null, val personal: Boolean = false, val person: String? = null,
-    val pace: DriverPace? = null
+    val pace: DriverPace? = null, val details: DriverDetails = DriverDetails()
 )
 data class Lap(val number: Int, val time: String, val position: String?, val average: String?, val pace: Boolean, val milliseconds: Int, val counted: Boolean = true,
-               val sectors: List<Int?> = emptyList(), val live: LiveLapInfo? = null)
+               val sectors: List<Int?> = emptyList(), val live: LiveLapInfo? = null, val details: LapDetails = LapDetails())
 
 data class LiveLapInfo(val kart: String?, val gap: Int?, val gapLaps: Int?, val interval: Int?, val intervalLaps: Int?)
 
@@ -62,18 +62,23 @@ object Archive {
         decodeDrivers(json)
     }
 
-    internal fun decodeDrivers(json: String): List<Driver> =
-        JSONArray(json).rows().map { row ->
+    internal fun decodeDrivers(json: String): List<Driver> {
+        // Standalone Primo driver requests return only the rows. Full protocols include a shared report.
+        val envelope = if (json.trimStart().startsWith("{")) JSONObject(json) else null
+        val report = envelope?.let { RaceReport.decode(it) }
+        return (envelope?.getJSONArray("rows") ?: JSONArray(json)).rows().map { row ->
             val laps = row.getJSONArray("laps").rows().map {
                 Lap(it.getInt("number"), it.getString("time"), it.text("position"), it.text("average"), it.getBoolean("pace"), it.getInt("milliseconds"), it.optBoolean("counted", true),
                     it.optJSONArray("sectors")?.let { values ->
                         List(values.length()) { i -> values.optInt(i).takeIf { ms -> ms > 0 } }
-                    }.orEmpty())
+                    }.orEmpty(), details = LapDetails.decode(it))
             }
             Driver(row.optString("position", "–"), row.getString("name"), row.text("kart"),
                 row.text("best"), row.count(), row.text("gap"), row.text("average"), laps, row.optLong("publicID").takeIf { it > 0 },
-                row.text("bestKart"), row.text("nickname"), row.optBoolean("personal"), row.value("person"), DriverPace.from(row))
+                row.text("bestKart"), row.text("nickname"), row.optBoolean("personal"), row.value("person"),
+                DriverPace.from(row), DriverDetails.decode(row, report))
         }
+    }
 
     private class InvalidArchive : IOException("Invalid archive")
 

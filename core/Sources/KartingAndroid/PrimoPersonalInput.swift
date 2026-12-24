@@ -76,17 +76,13 @@ struct PrimoPersonalInput: Decodable {
             guard let driver, let responseText else { throw ArchiveError.format }
             let laps = try PrimoCabinet.parsePersonalLaps(responseText)
             let best = driver.bestLap ?? laps.compactMap(\.time).min().map(ArchiveTime.formatted)
-            let result = DriverResult(id: driver.id, position: driver.rank, name: driver.name, kart: nil,
-                                      laps: laps.count, bestLap: best, lapResults: laps)
-            var output = resultsForDisplay([result])
-            // The common display model normally excludes laps without a time.
-            // Primo sometimes reports sector splits before publishing a full lap.
-            for lap in laps where lap.time == nil {
-                output[0].laps.append(Lap(number: lap.id, milliseconds: 0, position: nil, time: "–", counted: false,
-                                          pace: false, average: nil, sectors: lap.sectors))
+            let completed = laps.filter { $0.time != nil && $0.countsForRace }
+            var result = DriverResult(id: driver.id, position: driver.rank, name: driver.name, kart: nil,
+                                      laps: completed.count, bestLap: best, lapResults: laps)
+            if let time = ArchiveTime.milliseconds(best) {
+                result.bestLapNumber = completed.first { $0.time == time }?.number
             }
-            output[0].laps.sort { $0.number < $1.number }
-            return try encoder.encode(["rows": output])
+            return try encoder.encode(["rows": resultsForDisplay([result])])
         case .progress:
             guard let responseText else { throw ArchiveError.format }
             return try encoder.encode(["series": PrimoCabinet.parseMobileProgress(responseText)])

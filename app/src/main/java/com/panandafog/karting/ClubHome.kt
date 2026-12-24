@@ -41,7 +41,7 @@ internal val Club.address get() = when (this) {
     Club.PRIMO -> R.string.address_primo
 }
 
-private fun Context.openClubLink(url: String) {
+internal fun Context.openClubLink(url: String) {
     try {
         startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
     } catch (_: ActivityNotFoundException) {

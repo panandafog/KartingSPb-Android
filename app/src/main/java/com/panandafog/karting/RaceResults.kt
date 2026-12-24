@@ -25,7 +25,7 @@ private val leaderLap = Regex("Lap +([0-9]+)", RegexOption.IGNORE_CASE)
 private val lapsBehind = Regex("[+]?([0-9]+) +Laps?", RegexOption.IGNORE_CASE)
 
 @Composable
-private fun resultGapLabel(raw: String, hasLapCount: Boolean): String? {
+internal fun resultGapLabel(raw: String, hasLapCount: Boolean): String? {
     val gap = raw.trim()
     val lap = leaderLap.matchEntire(gap)?.groupValues?.get(1)
     // Primo puts the leader's current lap in the gap column, one ahead of completed laps.
@@ -123,7 +123,8 @@ internal fun LazyListScope.driverRows(
     fun openProfile(driver: Driver): (() -> Unit)? =
         if (profile != null && driver.publicId != null) ({ profile(driver.publicId) }) else primo?.open(driver)
     fun action(driver: Driver): (() -> Unit)? =
-        if (driver.laps.isEmpty() && (driver.person == null || driver.publicId != null)) openProfile(driver) else ({ open(driver) })
+        if (driver.laps.isEmpty() && !driver.details.hasData && driver.gap == null && driver.nickname == null &&
+            (driver.person == null || driver.publicId != null)) openProfile(driver) else ({ open(driver) })
     val avatar: @Composable (Driver, Modifier) -> Unit = { driver, modifier ->
         if (primo != null) primo.Avatar(driver, modifier)
         else DriverAvatar(driver, modifier)
@@ -133,8 +134,9 @@ internal fun LazyListScope.driverRows(
     if (podium.isNotEmpty()) item {
         RacePodium(podium, bestColors, Driver::name, Driver::best, ::action, avatar)
     }
+    raceSummary(drivers)
     val comparison = drivers.filter { it.pace != null }.sortedBy { it.pace?.order }
-    val charts = drivers.any { d -> d.laps.count { it.milliseconds > 0 } > 1 }
+    val charts = drivers.any(::canChart) || publishedSectors(drivers).isNotEmpty()
     if (charts || comparison.size > 1) item {
         var page by rememberSaveable { mutableStateOf<RaceAnalysis?>(null) }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -170,5 +172,11 @@ internal fun LazyListScope.driverRows(
                 TextButton(showProfile) { Text(stringResource(R.string.pilot_profile)) }
             }
         }, bestColors[driver.best], action(driver))
+    }
+    drivers.firstOrNull()?.details?.report?.source?.let { url ->
+        item {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            TextButton({ context.openClubLink(url) }) { Text(stringResource(R.string.report_source)) }
+        }
     }
 }

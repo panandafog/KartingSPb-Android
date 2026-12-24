@@ -29,7 +29,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -262,7 +261,8 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                             when {
                                 driver != null -> LapTable(driver, openPilot, links)
                                 race != null -> Results(model.results, resultScroll, model::reload) { drivers ->
-                                    if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() }) {
+                                    if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() } &&
+                                        drivers.firstOrNull()?.details?.report?.unavailable != true) {
                                         item { Caption(stringResource(R.string.no_replay)) }
                                     }
                                     driverRows(drivers, profile = openPilot, primo = links, open = model::laps)
@@ -359,6 +359,12 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: 
     val paceColors = remember(driver.laps) {
         PaceColors(driver.laps.filter { it.pace && it.milliseconds > 0 }.map { it.milliseconds })
     }
+    val sectorColors = remember(driver.laps) {
+        val clean = driver.laps.filter { it.pace || it.details.sectorOnly }
+        List(driver.laps.maxOfOrNull { it.sectors.size } ?: 0) { i ->
+            PaceColors(clean.mapNotNull { it.sectors.getOrNull(i)?.takeIf { ms -> ms > 0 } })
+        }
+    }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -385,35 +391,37 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: 
                 DriverAvatar(driver, Modifier.padding(end = 12.dp).size(36.dp))
             }, { Caption(driver.name) }) { if (archiveId != null) profile(archiveId) else showMember = true }
         }
-        if (driver.laps.size > 1) item { LapChart(listOf(driver)) }
-        item {
+        driverFacts(driver)
+        if (canChart(driver)) item {
+            Text(stringResource(R.string.chart_single), style = MaterialTheme.typography.titleMedium)
+            LapChart(listOf(driver))
+        }
+        if (driver.laps.isNotEmpty()) item {
             LapRow(stringResource(R.string.lap), stringResource(R.string.position),
                 stringResource(R.string.time), stringResource(R.string.average), colors.onSurfaceVariant)
         }
         items(driver.laps) { lap ->
-            val color = when {
-                !lap.pace -> colors.onSurfaceVariant
-                else -> paceColors[lap.milliseconds]
+            val color = if (lap.pace) paceColors[lap.milliseconds] else colors.onSurfaceVariant
+            val label = when {
+                lap.number > 0 -> lap.number.toString()
+                lap.details.start -> stringResource(R.string.report_start)
+                else -> stringResource(R.string.report_split)
             }
-            LapRow(lap.number.toString(), lap.position ?: "–", lap.time + if (lap.pace) "" else "*",
+            LapRow(label, lap.position ?: "–", lap.time + if (!lap.pace && lap.milliseconds > 0) "*" else "",
                 lap.average ?: "–", color)
-            lap.live?.let { info ->
-                val gap = info.gap?.let { "+" + lapTime(it) }
-                    ?: info.gapLaps?.let { pluralStringResource(R.plurals.gap_laps, it, it) }
-                val interval = info.interval?.let { "+" + lapTime(it) }
-                    ?: info.intervalLaps?.let { pluralStringResource(R.plurals.gap_laps, it, it) }
-                val details = listOfNotNull(info.kart?.let { stringResource(R.string.kart, it) },
-                    gap?.let { stringResource(R.string.to_leader) + " " + it },
-                    interval?.let { stringResource(R.string.to_ahead) + " " + it })
-                if (details.isNotEmpty()) Caption(details.joinToString(" · "))
-            }
-            if (lap.sectors.any { it != null }) {
-                Caption(lap.sectors.mapIndexedNotNull { i, ms ->
-                    ms?.let { "S${i + 1} · ${lapTime(it)}" }
-                }.joinToString("   "))
+            lapNotes(lap).takeIf { it.isNotBlank() }?.let { Caption(it) }
+            if (lap.sectors.any { (it ?: 0) > 0 }) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    lap.sectors.forEachIndexed { index, ms ->
+                        if (ms != null && ms > 0) {
+                            Text("S" + (index + 1) + " · " + lapTime(ms), style = MaterialTheme.typography.bodySmall,
+                                color = if (lap.pace || lap.details.sectorOnly) sectorColors[index][ms] else colors.onSurfaceVariant)
+                        }
+                    }
+                }
             }
         }
-        if (driver.laps.any { !it.pace }) item { Caption(stringResource(R.string.omitted)) }
+        if (driver.laps.any { !it.pace && it.milliseconds > 0 }) item { Caption(stringResource(R.string.omitted)) }
     }
 }
 

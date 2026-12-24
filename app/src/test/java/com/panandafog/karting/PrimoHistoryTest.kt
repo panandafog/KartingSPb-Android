@@ -69,6 +69,8 @@ class PrimoHistoryTest {
         val driver = checkNotNull(client.laps("55", client.roster("55").single()))
         check(driver.laps.map { it.milliseconds } == listOf(30456, 0))
         check(driver.laps.last().sectors.first() == 11111 && !driver.laps.last().counted)
+        check(driver.count == 1 && driver.details.bestNumber == driver.laps.first().number)
+        check(chartLines(listOf(driver), false, sector = 0).single().values[driver.laps.last().number] == 11111)
         check(chartLines(listOf(driver), false).single().values.size == 1)
     }
 
