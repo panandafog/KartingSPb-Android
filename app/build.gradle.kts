@@ -11,17 +11,27 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 37
-        versionCode = providers.gradleProperty("kartingVersionCode").orNull?.toInt() ?: 1
-        versionName = providers.gradleProperty("kartingVersion").getOrElse("0.1.0")
+        buildConfigField("String", "RELEASES_URL", "\"https://github.com/panandafog/KartingSPb-Android/releases\"")
+        versionCode = providers.gradleProperty("kartingVersionCode").get().toInt()
+        versionName = providers.gradleProperty("kartingVersion").get()
     }
     buildTypes {
+        create("updateDemo") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".updatetest"
+            matchingFallbacks += "debug"
+            buildConfigField("String", "RELEASES_URL", "\"http://127.0.0.1:18765/releases\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

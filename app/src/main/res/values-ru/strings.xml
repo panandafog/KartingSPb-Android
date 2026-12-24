@@ -280,4 +280,22 @@
     <string name="qr_render_failed">Не удалось показать QR-код.</string>
     <string name="radio_announcements">Что объявлять</string>
     <string name="club_picker">Выбор клуба</string>
+    <string name="updates_title">Обновления приложения</string>
+    <string name="updates_auto">Автоматически проверять обновления</string>
+    <string name="updates_info">Версия %1$s · GitHub Releases. Автопроверка раз в сутки при открытом приложении.</string>
+    <string name="updates_check">Проверить обновления</string>
+    <string name="updates_checking">Проверка…</string>
+    <string name="updates_current">Установлена последняя версия.</string>
+    <string name="updates_failed">Не удалось проверить обновления. Попробуйте позже.</string>
+    <string name="updates_available">Доступна версия %1$s</string>
+    <string name="updates_action">Обновить</string>
+    <string name="updates_later">Позже</string>
+    <string name="updates_size">APK · %1$d МБ</string>
+    <string name="updates_progress">Загрузка · %1$d%%</string>
+    <string name="updates_invalid">APK не подходит для этой установки или не прошёл проверку.</string>
+    <string name="updates_download_failed">Не удалось скачать APK. Проверьте соединение и свободное место.</string>
+    <string name="updates_permission">Разрешите установку из Картинг СПб в настройках Android и нажмите «Обновить».</string>
+    <string name="updates_install_failed">Не удалось открыть системный установщик.</string>
+    <string name="updates_ready">Загрузка завершена. Нажмите «Обновить» для установки.</string>
+    <string name="updates_racing">Установка недоступна во время заезда или при открытом Driver Display.</string>
 </resources>

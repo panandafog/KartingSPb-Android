@@ -4,7 +4,8 @@ This repository contains the Android client and its JNI bridge. [KartingCore](ht
 
 ## Workflow
 
-- Base Android contributions on `main` and target `main` in pull requests. Keep each change focused and describe how you verified it.
+- Base Android contributions on `dev` and target `dev` in pull requests. Release from `main`. Keep each change focused and describe how you verified it.
+- Use the isolated [update demo](README.md#testing-apk-updates-over-usb) for on-device upgrade checks. Keep the loopback endpoint and cleartext exception out of production builds.
 - Search [project issues](https://github.com/panandafog/KartingSPb/issues) first. Write new reports in English and identify the affected platform, club, and reproduction steps. Keep credentials, QR payloads, and personal data out of issues and logs.
 - Check each affected repository's status and follow its own `AGENTS.md`. This client resolves an exact KartingCore release independently of iOS.
 - Commit changes in their respective repositories and link dependent pull requests. [Update the package manually](README.md#updating-kartingcore) after a release. Commit `core/Package.swift` and `core/Package.resolved` together. Keep the host JNI bridge, ARM64 build and assets on that same revision.

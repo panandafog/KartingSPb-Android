@@ -15,7 +15,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 
 @Composable
-internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, close: () -> Unit) {
+internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, updates: AppUpdates,
+                              racing: Boolean, close: () -> Unit) {
     var radio by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<Boolean?>(null) }
     MenuSheet(R.string.radio_menu, close) {
@@ -43,6 +44,7 @@ internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, close:
             }
             Caption(stringResource(R.string.race_source_help))
         }
+        UpdateSettings(updates, racing)
         if (radio) RadioSettings { radio = false }
         editing?.let { finish -> LayoutEditor(activity, settings, finish) { editing = null } }
     }

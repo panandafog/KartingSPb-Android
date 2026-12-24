@@ -93,7 +93,24 @@ The `BoxProfileTest` device checks use a synthetic portrait. Passing `-e boxRead
 
 The `PrimoStorageTest` device checks cover encrypted storage, club isolation, live driver details across heat changes, published profile matching, mobile lap splits and progress dates using synthetic fixtures. `DriverSettingsTest` verifies that display and live preferences survive reloading in isolated test storage. The optional `RaceServiceTest` device tests simulate a personal race and check system speech without playing audio. The service test requires notifications, background tracking on, and voice off. The speech tests require a working engine and a voice for the device language.
 
-The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It uses the same locked KartingCore revision as Gradle, prepares the toolchains, runs offline JNI unit tests and lint, builds the ARM64 debug and test APKs, and validates the release APK and Android App Bundle. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main`, `dev` and `feature/**`, pull requests into `main` or `dev`, and manual runs. It uses the same locked KartingCore revision as Gradle, prepares the toolchains, runs offline JNI unit tests and lint, builds the ARM64 debug and test APKs, and validates the release APK and Android App Bundle. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+
+### Testing APK updates over USB
+
+The GitHub build checks for a stable release once a day while open. In **Settings → App updates**, disable automatic checks or check manually. **Later** hides a version for a day. **Update** downloads the APK and verifies its checksum, package, version and signing certificate before opening the Android installer.
+
+Use the debug-signed `updateDemo` variant to try this flow without a public release. The test app has a separate ID and storage. Connect one ARM64 device with USB debugging enabled, put `adb` on your PATH, then run these commands from the repository root.
+
+```sh
+bash scripts/build-update-demo.sh
+adb reverse --no-rebind tcp:18765 tcp:18765
+adb install .tools/update-demo/0.1.1.apk
+python3 scripts/update-demo.py
+```
+
+Open **Karting SPb Update Test**. Check the update banner, tap **Update**, allow installation from the test app if prompted and confirm the upgrade. Reopen the app and check for version 0.1.2 in Settings. For a negative test, start the server with `--corrupt` before updating. Restart it without the flag to retry with the original file.
+
+Stop the server with Ctrl+C and run `adb reverse --remove tcp:18765`. To repeat from a clean test install, `adb uninstall com.panandafog.karting.updatetest` removes only the demo and its data.
 
 ### Release checks
 
@@ -108,12 +125,12 @@ The check verifies the application ID, minimum SDK, ARM64 ABI, JNI class name, c
 
 ### Releasing Android
 
-1. Open [Release Android](https://github.com/panandafog/KartingSPb-Android/actions/workflows/release.yml), select **Run workflow** on `main` and enter a new version such as `0.1.1`. Release notes are optional.
+1. Update `kartingVersion` and `kartingVersionCode` in [gradle.properties](gradle.properties) on `dev`. Open a release pull request into `main`, wait for CI and merge it. Open [Release Android](https://github.com/panandafog/KartingSPb-Android/actions/workflows/release.yml), select **Run workflow** on `main` and enter that same version. Release notes are optional.
 2. Leave **Sign with the permanent key and publish on GitHub after approval** unchecked for a preview. This runs the build and verification with a temporary key. The preview cannot update an existing release installation. Its artifacts expire after seven days.
 3. For a public release, run the workflow with the checkbox selected. After tests and lint pass, check the commit and version under **Review deployments**, choose `android-release` and approve. The workflow verifies the signatures, creates a draft, checks both uploaded files and publishes the APK and SHA-256 checksum on GitHub. It stops if `main` has moved or the tag or release already exists.
 4. Save the matching AAB and R8 `mapping.txt` from the run's release artifact. Actions retains these files for up to 90 days. Artifacts in this public repository are accessible to signed-in GitHub users. There is no Google Play upload.
 
-The version applies to that build only. Each component of `X.Y.Z` must be between 0 and 999. Android's version code is `X × 1000000 + Y × 1000 + Z` (1001 for 0.1.1). The original 0.1.0 uses code 1. For a matching local build, pass `-PkartingVersion=0.1.1 -PkartingVersionCode=1001` to Gradle.
+Local builds, CI and release builds share the committed version. Each component of `X.Y.Z` must be between 0 and 999. Android's version code is `X × 1000000 + Y × 1000 + Z` (1001 for 0.1.1). The original 0.1.0 uses code 1. The release workflow checks both values before building and publishing.
 
 Keep the `android-release` environment restricted to the `main` branch with a required reviewer. The signing job reads `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` from this environment. Gradle and the publication job have no access to the key. Keep a separate backup of the keystore and its password.
 

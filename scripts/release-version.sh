@@ -13,6 +13,11 @@ version_code() {
 
 version=$1
 code=$(version_code "$version")
+if ! grep -Fxq "kartingVersion=$version" gradle.properties ||
+    ! grep -Fxq "kartingVersionCode=$code" gradle.properties; then
+    echo "Expected $version ($code) in gradle.properties. Merge the version bump before releasing." >&2
+    exit 1
+fi
 repo=${GITHUB_REPOSITORY:?}
 latest=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
 previous=$(version_code "${latest#v}")
