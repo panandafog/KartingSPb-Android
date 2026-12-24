@@ -7,6 +7,10 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 class GitHubReleaseTest {
+    @Test fun installedVersionMatchesUpdateOrdering() {
+        assertEquals(releaseCode(BuildConfig.VERSION_NAME), BuildConfig.VERSION_CODE.toLong())
+    }
+
     private val hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     private val tag = "${BuildConfig.RELEASES_URL}/tag/"
     private val checksum = "$hash  KartingSPb-arm64-v8a.apk\n"

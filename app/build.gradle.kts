@@ -12,8 +12,8 @@ android {
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 37
         buildConfigField("String", "RELEASES_URL", "\"https://github.com/panandafog/KartingSPb-Android/releases\"")
-        versionCode = providers.gradleProperty("kartingVersionCode").orNull?.toInt() ?: 1
-        versionName = providers.gradleProperty("kartingVersion").getOrElse("0.1.0")
+        versionCode = providers.gradleProperty("kartingVersionCode").get().toInt()
+        versionName = providers.gradleProperty("kartingVersion").get()
     }
     buildTypes {
         create("updateDemo") {

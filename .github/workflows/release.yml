@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'New version (X.Y.Z), for example 0.1.1'
+        description: 'Version committed in gradle.properties (X.Y.Z)'
         required: true
         type: string
       publish:
@@ -50,7 +50,6 @@ jobs:
     uses: ./.github/workflows/android.yml
     with:
       version: ${{ needs.plan.outputs.version }}
-      code: ${{ needs.plan.outputs.code }}
 
   sign:
     needs: [plan, build]

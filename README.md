@@ -125,12 +125,12 @@ The check verifies the application ID, minimum SDK, ARM64 ABI, JNI class name, c
 
 ### Releasing Android
 
-1. Open [Release Android](https://github.com/panandafog/KartingSPb-Android/actions/workflows/release.yml), select **Run workflow** on `main` and enter a new version such as `0.1.1`. Release notes are optional.
+1. Update `kartingVersion` and `kartingVersionCode` in [gradle.properties](gradle.properties) on `dev`. Open a release pull request into `main`, wait for CI and merge it. Open [Release Android](https://github.com/panandafog/KartingSPb-Android/actions/workflows/release.yml), select **Run workflow** on `main` and enter that same version. Release notes are optional.
 2. Leave **Sign with the permanent key and publish on GitHub after approval** unchecked for a preview. This runs the build and verification with a temporary key. The preview cannot update an existing release installation. Its artifacts expire after seven days.
 3. For a public release, run the workflow with the checkbox selected. After tests and lint pass, check the commit and version under **Review deployments**, choose `android-release` and approve. The workflow verifies the signatures, creates a draft, checks both uploaded files and publishes the APK and SHA-256 checksum on GitHub. It stops if `main` has moved or the tag or release already exists.
 4. Save the matching AAB and R8 `mapping.txt` from the run's release artifact. Actions retains these files for up to 90 days. Artifacts in this public repository are accessible to signed-in GitHub users. There is no Google Play upload.
 
-The version applies to that build only. Each component of `X.Y.Z` must be between 0 and 999. Android's version code is `X × 1000000 + Y × 1000 + Z` (1001 for 0.1.1). The original 0.1.0 uses code 1. For a matching local build, pass `-PkartingVersion=0.1.1 -PkartingVersionCode=1001` to Gradle.
+Local builds, CI and release builds share the committed version. Each component of `X.Y.Z` must be between 0 and 999. Android's version code is `X × 1000000 + Y × 1000 + Z` (1001 for 0.1.1). The original 0.1.0 uses code 1. The release workflow checks both values before building and publishing.
 
 Keep the `android-release` environment restricted to the `main` branch with a required reviewer. The signing job reads `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` from this environment. Gradle and the publication job have no access to the key. Keep a separate backup of the keystore and its password.
 
