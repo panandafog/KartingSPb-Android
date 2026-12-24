@@ -278,4 +278,22 @@
     <string name="qr_render_failed">Could not display this QR code.</string>
     <string name="radio_announcements">What to announce</string>
     <string name="club_picker">Choose a club</string>
+    <string name="updates_title">App updates</string>
+    <string name="updates_auto">Check for updates automatically</string>
+    <string name="updates_info">Version %1$s · GitHub Releases. Automatic checks run once a day while the app is open.</string>
+    <string name="updates_check">Check for updates</string>
+    <string name="updates_checking">Checking…</string>
+    <string name="updates_current">You have the latest version.</string>
+    <string name="updates_failed">Could not check for updates. Try again later.</string>
+    <string name="updates_available">Update %1$s available</string>
+    <string name="updates_action">Update</string>
+    <string name="updates_later">Later</string>
+    <string name="updates_size">APK · %1$d MB</string>
+    <string name="updates_progress">Downloading · %1$d%%</string>
+    <string name="updates_invalid">The APK does not match this installation or failed verification.</string>
+    <string name="updates_download_failed">Download failed. Check your connection and free space.</string>
+    <string name="updates_permission">Allow installs from Karting SPb in Android settings, then tap Update.</string>
+    <string name="updates_install_failed">Could not open the system installer.</string>
+    <string name="updates_ready">Download complete. Tap Update to install.</string>
+    <string name="updates_racing">Installation is paused during a race or while Driver Display is open.</string>
 </resources>

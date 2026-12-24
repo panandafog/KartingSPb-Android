@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
     private val account by viewModels<BoxAccount>()
     private val primo by viewModels<PrimoAccount>()
     private val model by viewModels<RacesModel>()
+    private val updates by viewModels<AppUpdates>()
     private var requestedClub by mutableStateOf<Club?>(null)
 
     private fun handle(intent: Intent) {
@@ -133,7 +134,15 @@ class MainActivity : ComponentActivity() {
                                 PilotPanel(model.club, id) { pilotId = null }
                             }
                         }
-                        if (settings) RaceSettingsPage(this@MainActivity, raceSettings) { settings = false }
+                        val racing = monitor.display != null || RaceAssistant.active != null ||
+                            monitor.feeds.values.any { it.mine != null && it.board?.state != BoxPhase.FINISHED }
+                        if (settings) RaceSettingsPage(this@MainActivity, raceSettings, updates, racing) { settings = false }
+                        UpdateHost(updates, racing,
+                            !settings && !account.busy && !history && pilotId == null && race == null && dockHeight > 0 &&
+                                (!raceSettings.banner || monitor.feeds.none { (club, feed) ->
+                                    club != live && feed.mine != null && feed.dismissed != feed.mine
+                                }),
+                            Modifier.align(Alignment.BottomCenter).padding(bottom = with(LocalDensity.current) { dockHeight.toDp() }))
                         if (monitor.display == null && !settings && raceSettings.banner && !account.busy) {
                             val inset = if (race == null && pilotId == null && !history) {
                                 with(LocalDensity.current) { dockHeight.toDp() }
