@@ -40,7 +40,7 @@ internal data class PilotRow(
 internal val LocalPilots = staticCompositionLocalOf<PilotBook> { error("No active club") }
 
 // One per club, recreated on an account change. Private history and account details stay in memory.
-internal class PilotBook(context: Context, val club: Club, private val account: BoxAccount) {
+internal class PilotBook(context: Context, val club: Club, val account: BoxAccount) {
     val radioScope = Any()
     private val prefs = context.getSharedPreferences("pilots-" + club.key, Context.MODE_PRIVATE)
     private val evidence = PilotEvidence(context.cacheDir, club)
@@ -57,7 +57,7 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
     private val facts = linkedMapOf<Pair<Long, Long>, JSONObject>()
     private val lock = Mutex()
     private val loadLock = Mutex()
-    private val target = account.signedIn(club)
+    val target = account.signedIn(club)
     val signedIn = target != null
     private var owner by mutableStateOf<PilotRow?>(null)
     val ownerPerson get() = owner?.person
@@ -92,6 +92,11 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
     private var indexRecords = emptyList<String>()
     private val searched = linkedSetOf<Long>()
     private var history: String? = null
+    var personalRaces by mutableStateOf(emptyList<PersonalRace>())
+        private set
+    // Keep only verified participants from opened protocols, scoped to this club and sign-in.
+    var participants by mutableStateOf(emptyMap<String, List<PilotAppearance>>())
+        private set
     private var loaded = false
     var rows by mutableStateOf(favorites)
         private set
@@ -134,7 +139,11 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
                 if (target != null) {
                     optional(R.string.profile) { account.member(target) }?.let { owner = PilotRow(null, it.personId, it.name, it.alias) }
                     optional(R.string.box_ranking) { account.rankings(target) }?.let { records = it }
-                    optional(R.string.mine) { account.personalHistory(target) }?.let { history = it }
+                    optional(R.string.mine) {
+                        val raw = account.personalHistory(target)
+                        personalRaces = withContext(Dispatchers.Default) { PersonalResults.history(club.key, raw) }
+                        history = raw
+                    }
                 }
             }
             lock.withLock { rebuild() }
@@ -201,7 +210,7 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         return rankings
     }
 
-    suspend fun identify(race: PersonalRace, drivers: List<Driver>): List<Driver> = coroutineScope {
+    suspend fun identify(race: PersonalRace, drivers: List<Driver>, personal: Boolean = false): List<Driver> = coroutineScope {
         val start = race.start?.atZone(ZoneId.of("Europe/Moscow"))?.toEpochSecond()
         val records = async {
             if (start != null && drivers.any { it.person == null && it.best != null }) rankingsFor(start)
@@ -217,10 +226,15 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         }
         rememberDrivers(enriched)
         // Respect manual links, exclusions and ambiguous results when a public profile exists.
-        enriched.map { driver ->
+        val resolved = enriched.map { driver ->
             val id = driver.publicId ?: return@map driver
             driver.copy(person = rows.singleOrNull { it.id == id }?.person)
         }
+        if (target != null && personal) {
+            participants = (participants - race.id).entries.toList().takeLast(99).associate { it.toPair() } +
+                (race.id to resolved.mapNotNull(PilotAppearance::from))
+        }
+        resolved
     }
 
     suspend fun restoreFinishes(finishes: List<LiveFinish>) = lock.withLock {

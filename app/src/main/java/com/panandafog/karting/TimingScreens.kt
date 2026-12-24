@@ -47,7 +47,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
         val loaded = read { account.results(club, selected) }
         protocol = loaded
         if (loaded is Load.Ready) {
-            val linked = book.identify(selected, loaded.items)
+            val linked = book.identify(selected, loaded.items, personal = true)
             val index = loaded.items.indexOfFirst { it === driver }
             if (index >= 0) driver = linked[index]
             protocol = Load.Ready(linked)
@@ -100,7 +100,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
             }
         }
     }
-    pilotId?.let { id -> PilotPanel(track, id) { pilotId = null } }
+    pilotId?.let { id -> PilotWindow(id) { pilotId = null } }
 }
 
 @Composable
@@ -292,7 +292,7 @@ private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -
             if (id != null) open(id) else showMember = true
         }, enabled = id != null || row.person != null) { Text(stringResource(R.string.pilot_profile)) }
     }, dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } })
-    if (showMember) MemberDialog(PilotRow(null, row.person, row.name), open) { showMember = false }
+    if (showMember) PilotWindow(PilotRow(null, row.person, row.name)) { showMember = false }
 }
 
 internal fun listOfWinners(races: List<PersonalRace>): List<PilotRow> =

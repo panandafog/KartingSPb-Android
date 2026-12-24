@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             pilotId?.let { id ->
-                                PilotPanel(model.club, id) { pilotId = null }
+                                PilotWindow(id) { pilotId = null }
                             }
                         }
                         val racing = monitor.display != null || RaceAssistant.active != null ||
@@ -367,7 +367,7 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: 
     val archiveId = driver.publicId ?: driver.person?.let { id -> book.rows.firstOrNull { it.person == id }?.id }
     var showMember by remember(driver) { mutableStateOf(false) }
     if (showMember && profile != null) {
-        MemberDialog(PilotRow(null, driver.person, driver.name), profile) { showMember = false }
+        PilotWindow(PilotRow(null, driver.person, driver.name)) { showMember = false }
     }
     val paceColors = remember(driver.laps) {
         PaceColors(driver.laps.filter { it.pace && it.milliseconds > 0 }.map { it.milliseconds })

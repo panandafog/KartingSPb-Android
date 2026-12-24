@@ -9,7 +9,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 
 @Composable
 internal fun ClubProfile(club: Club, account: BoxAccount, primo: PrimoAccount, openPilot: (Long) -> Unit) {
@@ -52,14 +51,13 @@ private fun ArchiveProfile(openPilot: (Long) -> Unit, find: () -> Unit) {
                 val pilot = result.items.single()
                 ProfileHeader(name = pilot.name, photo = null, payload = null)
                 ProgressCard(book.club, remember(pilot) { pilot.heats.map(::ProgressRun) }, pilot.races)
+                ArchiveStats(pilot, pilot.heats)
                 var selected by remember(id) { mutableStateOf<PilotHeat?>(null) }
                 MyRacesSection(pilot.heats, PilotHeat::best, { openPilot(id) }) { row, colors ->
                     ArchiveRaceRow(row, colors) { selected = row }
                 }
                 selected?.let { heat ->
-                    Dialog({ selected = null }, properties = fullScreenDialogProperties) {
-                        PilotPanel(book.club, id, heat) { selected = null }
-                    }
+                    PilotRace(book.club, heat) { selected = null }
                 }
             }
         }

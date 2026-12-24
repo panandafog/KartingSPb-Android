@@ -104,10 +104,6 @@ internal fun FinishDetails(heat: LiveFinish, close: () -> Unit) {
             val driver = drivers[index]
             DetailPage(driver.name, { selected = null }) { LapTable(driver, open) }
         }
-        pilot?.let { id ->
-            androidx.compose.ui.window.Dialog({ pilot = null }, properties = fullScreenDialogProperties) {
-                PilotPanel(book.club, id) { pilot = null }
-            }
-        }
+        pilot?.let { id -> PilotWindow(id) { pilot = null } }
     }
 }

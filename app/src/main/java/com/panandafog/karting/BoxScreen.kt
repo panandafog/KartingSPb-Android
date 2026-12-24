@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.flow.first
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -76,6 +75,12 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                 val book = LocalPilots.current
                 val member = book.rows.firstOrNull { it.person == profile.personId }
                     ?: PilotRow(null, profile.personId, profile.name, profile.alias, me = true)
+                LaunchedEffect(book, profile.personId) { book.load() }
+                member.id?.let { id ->
+                    var show by remember(book, id) { mutableStateOf(false) }
+                    Entry(stringResource(R.string.archive_profile), null, {}, { Caption(member.name) }) { show = true }
+                    if (show) PilotWindow(id) { show = false }
+                }
                 PilotLinkControls(member)
                 SavedFinishesLink(profile.personId)
                 val races = (history as? Load.Ready)?.items

@@ -65,34 +65,6 @@ internal fun PublicAvatar(id: Long?, name: String, person: String?, modifier: Mo
 }
 
 @Composable
-internal fun PilotSummary(row: PilotRow) {
-    val book = LocalPilots.current
-    val scope = rememberCoroutineScope()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        PilotAvatar(row, large = true)
-        Column(Modifier.weight(1f)) {
-            Text(row.name, style = MaterialTheme.typography.headlineSmall)
-            row.alias?.takeIf { it != row.name }?.let { Caption(it) }
-            if (row.me) Text(stringResource(R.string.you), color = MaterialTheme.colorScheme.primary)
-            Caption(listOfNotNull(row.id?.let { "#$it" }, row.person?.let { "Activity Box · $it" }).joinToString(" · "))
-        }
-    }
-    row.best?.let { Caption("Activity Box · " + stringResource(R.string.best) + " " + lapTime(it)) }
-    row.wins?.let { Caption(stringResource(R.string.wins_in_mine, it)) }
-    diagnostics()?.Pilot(row)
-    TextButton(onClick = { scope.launch { book.toggleFavorite(row) } }) {
-        Text(stringResource(if (row.favorite) R.string.remove_favorite else R.string.add_favorite))
-    }
-    PilotLinkControls(row)
-    row.person?.let { SavedFinishesLink(it) }
-    if (!book.signedIn && row.id != null) {
-        TextButton(onClick = { scope.launch { book.toggleMe(row) } }) {
-            Text(stringResource(if (row.me) R.string.not_me else R.string.this_is_me))
-        }
-    }
-}
-
-@Composable
 internal fun PilotDirectory(openPilot: (Long) -> Unit, page: PilotList = PilotList.DIRECTORY, back: () -> Unit) {
     val book = LocalPilots.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -141,5 +113,5 @@ internal fun PilotDirectory(openPilot: (Long) -> Unit, page: PilotList = PilotLi
             }
         }
     }
-    selected?.let { MemberDialog(it, openPilot) { selected = null } }
+    selected?.let { PilotWindow(it) { selected = null } }
 }

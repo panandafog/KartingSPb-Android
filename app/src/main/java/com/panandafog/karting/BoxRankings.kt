@@ -55,5 +55,5 @@ internal fun BoxPilotRankings(days: Int, records: Load<BoxRank>, retry: () -> Un
             }
         }
     }
-    selected?.let { MemberDialog(it, openPilot) { selected = null } }
+    selected?.let { PilotWindow(it) { selected = null } }
 }

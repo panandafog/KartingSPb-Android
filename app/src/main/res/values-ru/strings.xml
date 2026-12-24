@@ -484,4 +484,16 @@
     <string name="sample_race_hint">Посмотрите графики, темп и секторы на примере вымышленных пилотов. Вход не требуется.</string>
     <string name="privacy_retention">Если не запоминать вход, текущий сеанс остаётся в памяти приложения. На избранное и сохранённые результаты это не влияет. Чтобы удалить код из письма Activity Box, выйдите из аккаунта, укажите ту же почту в этом клубе и выберите «Забыть сохранённый код».</string>
     <string name="privacy_processing">Для входа в Primo приложение передаёт данные авторизации в Apex Timing и Primo Karting. Для сопоставления профилей используются доступные имена, фото, результаты и идентификаторы. При включённом обновлении профилей приложение периодически сверяет рейтинги и вашу историю заездов, пока открыто. Возможны ошибки сопоставления.</string>
+    <string name="pilot_quarter">Статистика за 3 месяца</string>
+    <string name="pilot_best">Лучший круг в списке</string>
+    <string name="pilot_published">Лучший опубликованный круг</string>
+    <string name="pilot_periods">Рекорды по периодам</string>
+    <string name="pilot_last">Последний результат</string>
+    <string name="pilot_on_site">Открыть на сайте</string>
+    <string name="pilot_box_id">ID Activity Box</string>
+    <string name="pilot_archive_id">ID пилота</string>
+    <string name="pilot_stop">Остановить поиск</string>
+    <string name="pilot_more">Найти больше заездов</string>
+    <string name="pilot_retry">Повторить загрузку данных</string>
+    <string name="pilot_no_races">Пока нет подтверждённых заездов этого пилота.</string>
 </resources>

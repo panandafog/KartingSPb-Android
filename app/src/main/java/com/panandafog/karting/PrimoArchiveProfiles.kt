@@ -3,9 +3,7 @@ package com.panandafog.karting
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -110,10 +108,7 @@ internal fun primoArchiveLinks(model: RacesModel, account: PrimoAccount, showAcc
         }.map { it.position }.toSet()
     }
     selected?.let { (id, name) ->
-        DetailPage(name, { selected = null }) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) { PrimoProfile(account, id, name) }
-        }
+        PrimoPilotPage(account, id, name) { selected = null }
     }
     return PrimoLinks(directory, races.orEmpty(), members, { id, name ->
         if (id == directory.owner) showAccount() else selected = id to name

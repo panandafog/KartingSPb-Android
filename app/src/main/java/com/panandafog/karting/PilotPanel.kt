@@ -3,94 +3,191 @@ package com.panandafog.karting
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.launch
 
 @Composable
-internal fun PilotPanel(club: Club, id: Long, initialRace: PilotHeat? = null, exit: () -> Unit) {
+internal fun PilotWindow(member: PilotRow, close: () -> Unit) {
+    Dialog(onDismissRequest = close, properties = fullScreenDialogProperties) {
+        PilotPage(member, close)
+    }
+}
+
+@Composable
+internal fun PilotWindow(id: Long, close: () -> Unit) {
+    PilotWindow(PilotRow(id, null, ""), close)
+}
+
+@Composable
+private fun PilotPage(seed: PilotRow, close: () -> Unit) {
     val book = LocalPilots.current
-    var protocol by remember { mutableStateOf<Load<Driver>>(Load.Loading) }
-    var race by remember(initialRace) { mutableStateOf(initialRace) }
-    var driver by remember { mutableStateOf<Driver?>(null) }
-    var refresh by remember { mutableIntStateOf(0) }
-    var retry by remember { mutableIntStateOf(0) }
-    val historyScroll = rememberLazyListState()
-    val rosterScroll = rememberLazyListState()
-    val profile = cachedList(PublicSnapshots.profiles, club to id, refresh) {
-        listOf(PublicTiming.profile(club, id))
-    }
-    LaunchedEffect(profile, book) {
-        val value = (profile as? Load.Ready)?.items?.firstOrNull() ?: return@LaunchedEffect
-        book.observe(id, value)
-        if (book.signedIn) book.load()
-    }
-    LaunchedEffect(race, retry) {
-        val selected = race ?: return@LaunchedEffect
-        // Profile heat IDs always refer to the public archive, even for Drive.
-        val loaded = read { Archive.results(club, selected.id, publicCatalog = true) }
-        protocol = loaded
-        if (loaded is Load.Ready && book.club.usesBox) book.observe(selected.id, selected.timestamp, loaded.items)
-    }
-    val back = {
-        when {
-            driver != null -> driver = null
-            race != null && initialRace == null -> race = null
-            else -> exit()
-        }
-    }
-    BackHandler { back() }
+    // Keep the entry identity stable when a manual link is created or removed on this screen.
+    val row = book.rows.firstOrNull {
+        if (seed.id != null) it.id == seed.id else seed.person != null && it.person == seed.person
+    } ?: seed
+    val title = stringResource(R.string.pilot_profile)
+    val scope = rememberCoroutineScope()
+    BackHandler(onBack = close)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding()) {
-            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = back) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
-                Column(Modifier.weight(1f)) {
-                    Caption(stringResource(club.title))
-                    if (driver != null) diagnostics()?.Source(Provider.ARCHIVE)
-                    Text(driver?.name ?: race?.name ?: stringResource(R.string.pilot_profile),
-                        style = MaterialTheme.typography.titleLarge)
-                    race?.let { Caption(it.date) }
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalIconButton(close) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Caption(stringResource(book.club.title))
+                    Text(title, style = MaterialTheme.typography.titleLarge)
+                }
+                if (row.name.isNotBlank()) {
+                    IconToggleButton(row.favorite, { scope.launch { book.toggleFavorite(row) } }) {
+                        Icon(painterResource(if (row.favorite) R.drawable.favorite_star_filled else R.drawable.favorite_star),
+                            stringResource(if (row.favorite) R.string.remove_favorite else R.string.add_favorite))
+                    }
                 }
             }
             HeaderDivider()
-            val person = driver
-            val saved = book.rows.firstOrNull { it.id == id }
-            when {
-                person != null -> LapTable(person)
-                race != null -> Results(protocol, rosterScroll, { retry++ }) { items ->
-                    driverRows(items, book = book) { driver = it }
+            key(book, seed.key) { PilotBody(row) }
+        }
+    }
+}
+
+@Composable
+private fun PilotBody(row: PilotRow) {
+    val book = LocalPilots.current
+    val club = book.club
+    val id = row.id
+    val person = row.person
+    var retry by remember { mutableIntStateOf(0) }
+    val archive = id?.let {
+        cachedList(PublicSnapshots.profiles, club to it, retry) { listOf(PublicTiming.profile(club, it)) }
+    }
+    val profile = (archive as? Load.Ready)?.items?.singleOrNull()
+    val expansion = remember(book, id, profile) { PilotExpansion(profile) }
+    DisposableEffect(expansion) { onDispose { expansion.cancel() } }
+    LaunchedEffect(book, id, profile, expansion.extra) {
+        if (id != null && profile != null) book.observe(id, profile.copy(heats = expansion.heats))
+    }
+    LaunchedEffect(book, retry) {
+        if (book.signedIn) book.load(refresh = retry > 0)
+    }
+    val records = key(person) { pilotRecords(book, person, retry) }
+    val saved = key(person) { savedPilotRaces(book, person, retry) }
+    val races = remember(row, expansion.heats, book.personalRaces, book.participants, saved.items) {
+        pilotHistory(row, expansion.heats, book.personalRaces, book.participants, saved.items)
+    }
+    val times = remember(races) { races.mapNotNull { displayedLap(it.best) } }
+    val colors = remember(times) { PaceColors(times) }
+    val name = row.name.ifBlank { profile?.name ?: stringResource(R.string.pilot_profile) }
+    val subtitle = listOfNotNull(row.alias, profile?.name).firstOrNull { it.isNotBlank() && !it.equals(name, true) }
+    var selected by remember(row.id, person) { mutableStateOf<PilotResult?>(null) }
+    val scope = rememberCoroutineScope()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item("photo") {
+            ProfileHeader(name, pilotPhoto(person), null, subtitle)
+            if (row.me) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.you), color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        if (archive is Load.Loading) item { LoadingRows(2, chart = true) }
+        if (archive is Load.Error) item { RetryRow(R.string.failed) { retry++ } }
+        if (archive is Load.Ready && archive.stale) item { CachedNotice { retry++ } }
+        if (times.isNotEmpty()) item("chart") {
+            ProgressCard(club, remember(races) { races.filter { displayedLap(it.best) != null }.map { it.progress } })
+        }
+        if (profile != null) item("stats") { ArchiveStats(profile, expansion.heats) }
+        if (person != null) item("box") {
+            PilotRecords(row, records, races)
+            if (records.failed || saved.stale || book.unavailable.isNotEmpty()) {
+                TextButton({ retry++ }) { Text(stringResource(R.string.pilot_retry)) }
+            }
+        }
+        item("history") {
+            val pending = archive is Load.Loading || book.loading || saved.loading
+            Text(if (pending) stringResource(R.string.archive) else stringResource(R.string.race_count, races.size),
+                style = MaterialTheme.typography.titleLarge)
+            if (id != null && expansion.hasMore) {
+                TextButton({ if (expansion.busy) expansion.cancel() else scope.launch { expansion.load(book, id) } }) {
+                    Text(stringResource(when {
+                        expansion.busy -> R.string.pilot_stop
+                        expansion.failed -> R.string.retry
+                        else -> R.string.pilot_more
+                    }))
                 }
-                profile == Load.Error && saved != null -> LazyColumn(contentPadding = PaddingValues(16.dp)) {
-                    item { PilotSummary(saved) }
-                    item { Caption(stringResource(R.string.failed)) }
-                    item { TextButton({ refresh++ }) { Text(stringResource(R.string.retry)) } }
+                if (expansion.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            if (races.isEmpty() && archive !is Load.Loading) {
+                if (book.loading || saved.loading) LoadingRows(2)
+                else Caption(stringResource(R.string.pilot_no_races))
+            }
+        }
+        items(races, key = { it.key }) { race ->
+            Entry(race.title.ifBlank { stringResource(R.string.race) }, race.best, {}, {
+                Caption(listOfNotNull(race.date, race.position?.let { "P$it" },
+                    race.kart?.let { stringResource(R.string.kart, it) }).joinToString(" · "))
+                diagnostics()?.Source(when {
+                    race.archive != null && race.box != null -> Provider.ARCHIVE_AND_BOX
+                    race.archive != null -> Provider.ARCHIVE
+                    race.box != null -> Provider.ACTIVITY_BOX
+                    else -> Provider.SAVED_LIVE
+                })
+            }, tint = colors[race.best]) { selected = race }
+        }
+        if (saved.more) item { TextButton(saved.next) { Text(stringResource(R.string.older)) } }
+        item("links") {
+            PilotLinksSection(row)
+            if (id != null && profile != null) OlderPilotLookup(id, profile)
+        }
+    }
+    selected?.let { race -> OpenPilotRace(book, race) { selected = null } }
+}
+
+@Composable
+internal fun ArchiveStats(profile: PilotProfile, heats: List<PilotHeat>) {
+    val best = heats.mapNotNull { displayedLap(it.best) }.minOrNull()
+    if (profile.laps == null && profile.races == null && best == null) return
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.pilot_quarter), style = MaterialTheme.typography.titleMedium)
+            diagnostics()?.Source(Provider.ARCHIVE)
+            profile.laps?.let { Caption(stringResource(R.string.laps, it)) }
+            profile.races?.let { Caption(stringResource(R.string.race_count, it)) }
+            best?.let { PilotFact(stringResource(R.string.pilot_best), lapTime(it)) }
+        }
+    }
+}
+
+@Composable
+internal fun PilotLinksSection(row: PilotRow) {
+    val book = LocalPilots.current
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SelectionContainer {
+                Column {
+                    row.person?.let { PilotFact(stringResource(R.string.pilot_box_id), it) }
+                    row.id?.let { PilotFact(stringResource(R.string.pilot_archive_id), it.toString()) }
                 }
-                else -> Results(profile, historyScroll, { refresh++ }) { data ->
-                    val pilot = data.single()
-                    item {
-                        PilotSummary(saved ?: PilotRow(id, null, pilot.name))
-                        OlderPilotLookup(id, pilot)
-                        val races = pilot.races?.let { stringResource(R.string.race_count, it) }
-                        val laps = pilot.laps?.let { stringResource(R.string.laps, it) }
-                        Caption(listOfNotNull(races, laps).joinToString("  ·  "))
-                        Spacer(Modifier.height(16.dp))
-                        ProgressCard(club, remember(pilot) { pilot.heats.map(::ProgressRun) }, pilot.races)
-                        Spacer(Modifier.height(16.dp))
-                        Text(stringResource(R.string.races), style = MaterialTheme.typography.titleMedium)
-                        if (pilot.heats.isEmpty()) Caption(stringResource(R.string.empty))
+            }
+            diagnostics()?.Pilot(row)
+            PilotLinkControls(row)
+            row.person?.let { SavedFinishesLink(it) }
+            row.id?.let { id ->
+                if (!book.signedIn && row.name.isNotBlank()) {
+                    TextButton({ scope.launch { book.toggleMe(row) } }) {
+                        Text(stringResource(if (row.me) R.string.not_me else R.string.this_is_me))
                     }
-                    val colors = PaceColors(pilot.heats.mapNotNull { displayedLap(it.best) })
-                    items(pilot.heats, key = { it.id }) { row ->
-                        ArchiveRaceRow(row, colors) {
-                            rosterScroll.requestScrollToItem(0)
-                            protocol = Load.Loading
-                            race = row
-                        }
-                    }
+                }
+                TextButton({ context.openClubLink(book.club.requests.profile(id)) }) {
+                    Text(stringResource(R.string.pilot_on_site))
                 }
             }
         }
