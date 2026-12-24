@@ -179,8 +179,13 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
     val scales = remember(data?.rows) { LiveScales(data?.rows.orEmpty()) }
     val debug = diagnostics()
     var radioSettings by rememberSaveable(club) { mutableStateOf(false) }
-    if (mine != null || debug?.showEngineerBar == true) {
-        EngineerBar(club) { radioSettings = true }
+    val run = RaceAssistant.active?.takeIf { it.club == club && !it.finishing }
+    val personal = mine != null && data?.trackable(now) == true
+    val matchingRun = run?.takeIf {
+        it.voiceActive && it.lost || (mine != null && data != null && it.tracker.target.resolve(data)?.id == mine.id)
+    }
+    if (personal || matchingRun?.voiceActive == true || debug?.showEngineerBar == true) {
+        EngineerBar(matchingRun, personal && RaceAssistant.isStopped(club, data)) { radioSettings = true }
     }
     if (radioSettings) RadioSettings { radioSettings = false }
     debug?.Live(club, data)

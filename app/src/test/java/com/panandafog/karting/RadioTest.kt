@@ -16,7 +16,7 @@ class RadioTest {
 
     private val driver = LiveRow("12", "A", "3", 1, 2, 33000, 33025, person = "101")
     private val board = Board("Heat", listOf(driver), null, phase = BoxPhase.RUNNING, raceID = "7", received = 1000)
-    private val options = RadioOptions(enabled = true)
+    private val options = RadioOptions()
     private val target = DisplayTarget(Club.PREMIUM, board, driver)
 
     @Test fun aReusedHeatNumberDoesNotKeepTheOldDisplayOrBannerDismissal() {
@@ -52,10 +52,47 @@ class RadioTest {
         check(radio.step(finish, next, withRecords) == null)
     }
 
-    @Test fun silenceWhenDisabledPausedOrReconnected() {
+    @Test fun defaultsWaitForHeadphonesAndKeepTheSessionOnUnplug() {
+        val policy = RaceVoicePolicy()
+        check(options.automaticStart && options.headphones && options.background)
+        fun mode(current: VoiceMode, connected: Boolean) =
+            policy.mode(current, options, Club.PREMIUM, board, 1000) { connected }
+        check(mode(VoiceMode.OFF, false) == VoiceMode.OFF)
+        check(mode(VoiceMode.OFF, true) == VoiceMode.AUTOMATIC)
+        check(mode(VoiceMode.AUTOMATIC, false) == VoiceMode.AUTOMATIC)
+        check(policy.mode(VoiceMode.OFF, options.copy(headphones = false), Club.PREMIUM, board, 1000) { false } == VoiceMode.AUTOMATIC)
+    }
+
+    @Test fun manualVoiceIsIndependentOfAutomaticStart() {
+        val manual = options.copy(automaticStart = false, background = false)
+        check(!manual.requiresHeadphones && manual.headphones)
+        check(manual.copy(automaticStart = true).requiresHeadphones)
+        val policy = RaceVoicePolicy()
+        fun mode(current: VoiceMode) = policy.mode(current, manual, Club.PREMIUM, board, 1000) { true }
+        check(mode(VoiceMode.OFF) == VoiceMode.OFF)
+        check(mode(VoiceMode.AUTOMATIC) == VoiceMode.OFF)
+        check(mode(VoiceMode.MANUAL) == VoiceMode.MANUAL)
         val radio = LapRadio(Club.PREMIUM)
-        check(!RadioOptions().enabled && RadioOptions().headphones && RadioOptions().background)
-        check(radio.step(board, driver, RadioOptions()) == null)
+        check(radio.step(board, driver, manual) == null)
+        check(radio.step(board.copy(received = 34000), driver.copy(laps = 3), manual) != null)
+    }
+
+    @Test fun stoppingVoiceBlocksOnlyThisHeatAndClub() {
+        val policy = RaceVoicePolicy()
+        policy.stop(target)
+        fun mode(next: Board, club: Club = Club.PREMIUM) =
+            policy.mode(VoiceMode.OFF, options, club, next, next.received) { true }
+        check(mode(board.copy(rows = listOf(driver.copy(laps = 4)))) == VoiceMode.OFF)
+        check(mode(board, Club.REVO) == VoiceMode.AUTOMATIC)
+        check(mode(board.copy(raceID = "8")) == VoiceMode.AUTOMATIC)
+        policy.resume(Club.PREMIUM)
+        check(mode(board) == VoiceMode.AUTOMATIC)
+        check(mode(board.copy(disconnected = true)) == VoiceMode.OFF)
+        check(mode(board.copy(state = BoxPhase.FINISHED)) == VoiceMode.OFF)
+    }
+
+    @Test fun silenceWhenPausedOrReconnected() {
+        val radio = LapRadio(Club.PREMIUM)
         check(radio.step(board, driver, options) == null)
         check(radio.step(board.copy(state = BoxPhase.PAUSED), driver.copy(laps = 3), options) == null)
         check(radio.step(board.copy(received = 92000), driver.copy(laps = 4), options) == null)

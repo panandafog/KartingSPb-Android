@@ -32,7 +32,7 @@ class RaceServiceTest {
     @Test fun followsOnlyTheCurrentHeatAfterLeavingTheApp() = runBlocking {
         assumeTrue(RaceService.canNotify(app))
         val options = RadioOptions.read(app)
-        assumeTrue(options.background && !options.enabled)
+        assumeTrue(options.background)
         val driver = LiveRow("12", "A", "3", 1, 2, 33000, 33025)
         val initial = Board("Heat", listOf(driver), null, phase = BoxPhase.RUNNING, raceID = "7")
         val boards = MutableStateFlow(initial)
@@ -57,7 +57,7 @@ class RaceServiceTest {
     @Test fun primoDetectionToBackgroundNotification() = runBlocking {
         assumeTrue(RaceService.canNotify(app))
         val options = RadioOptions.read(app)
-        assumeTrue(options.background && !options.enabled)
+        assumeTrue(options.background)
         val pilot = PrimoPilot("87901", "Blue")
         val row = LiveRow("r12", "Blue", "7", 2, 4)
         val initial = Board("Heat", listOf(row), null, raceID = "alpha", state = BoxPhase.RUNNING)

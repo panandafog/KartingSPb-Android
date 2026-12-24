@@ -131,7 +131,14 @@
     <string name="radio_channel">Мой заезд</string>
     <string name="radio_stop">Остановить сопровождение</string>
     <string name="radio_title">Голосовой инженер</string>
-    <string name="radio_enabled">Голосовые объявления</string>
+    <string name="radio_auto_start">Автоматический запуск</string>
+    <string name="radio_manual">Вручную</string>
+    <string name="radio_auto_hint">Инженер запустится, когда вы появитесь на табло. Остановить его до конца заезда можно на вкладке «Сейчас».</string>
+    <string name="radio_manual_hint">Запускайте инженера на вкладке «Сейчас» в каждом заезде.</string>
+    <string name="radio_voice_start">Запустить</string>
+    <string name="radio_voice_stop">Остановить</string>
+    <string name="radio_background_active">Фоновое сопровождение включено</string>
+    <string name="radio_foreground">Голос включён. Оставьте приложение открытым.</string>
     <string name="radio_headphones">Только в наушниках</string>
     <string name="radio_background">Следить за заездом в фоне</string>
     <string name="radio_help">Когда приложение узнает вас на табло, оно продолжит следить за этим заездом даже при заблокированном экране.</string>
@@ -156,10 +163,7 @@
     <string name="radio_every_two">Каждые 2 круга</string>
     <string name="radio_every_three">Каждые 3 круга</string>
     <string name="radio_left">Последние два круга</string>
-    <string name="radio_waiting">Ожидание вашего заезда</string>
     <string name="radio_done">Готово</string>
-    <string name="radio_on">Вкл.</string>
-    <string name="radio_off">Выкл.</string>
     <string name="radio_menu">Настройки</string>
     <string name="radio_preview_text">Позиция 2. 32 точка 0 4. Быстрее на 0 точка 1 6.</string>
     <string name="radio_resume">Продолжить</string>

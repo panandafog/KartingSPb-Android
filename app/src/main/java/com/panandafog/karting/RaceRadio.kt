@@ -20,7 +20,7 @@ internal data class VoiceOptions(val language: String = "", val voice: String = 
 }
 
 internal data class RadioOptions(
-    val enabled: Boolean = false,
+    val automaticStart: Boolean = true,
     val headphones: Boolean = true,
     val background: Boolean = true,
     val frequency: Int = 1,
@@ -32,9 +32,11 @@ internal data class RadioOptions(
     val finish: Boolean = true,
     val speech: VoiceOptions = VoiceOptions()
 ) {
+    val requiresHeadphones get() = automaticStart && headphones
+
     fun save(context: Context) {
         context.getSharedPreferences("radio", Context.MODE_PRIVATE).edit {
-            putBoolean("enabled", enabled).putBoolean("headphones", headphones)
+            putBoolean("automaticStart", automaticStart).putBoolean("headphones", headphones)
             .putBoolean("background", background).putInt("frequency", frequency)
             .putBoolean("position", position).putBoolean("time", time).putBoolean("delta", delta)
             .putBoolean("records", records).putBoolean("remaining", remaining).putBoolean("finish", finish)
@@ -46,7 +48,7 @@ internal data class RadioOptions(
         fun read(context: Context) = with(context.getSharedPreferences("radio", Context.MODE_PRIVATE)) {
             val defaults = RadioOptions()
             RadioOptions(
-                enabled = getBoolean("enabled", defaults.enabled),
+                automaticStart = getBoolean("automaticStart", defaults.automaticStart),
                 headphones = getBoolean("headphones", defaults.headphones),
                 background = getBoolean("background", defaults.background),
                 frequency = getInt("frequency", defaults.frequency).coerceIn(1, 3),
@@ -96,7 +98,7 @@ internal class LapRadio(private val club: Club) {
     private var state: JSONObject? = null
 
     fun step(board: Board, driver: LiveRow, options: RadioOptions): RadioCue? {
-        if (!options.enabled || board.disconnected) {
+        if (board.disconnected) {
             state = null
             return null
         }
@@ -117,6 +119,26 @@ internal class LapRadio(private val club: Club) {
 
 internal fun Board.trackable(now: Long) = fresh(now) && raceID != null &&
     (state == BoxPhase.RUNNING || state == BoxPhase.WARMUP)
+
+internal enum class VoiceMode { OFF, AUTOMATIC, MANUAL }
+
+// Keep a manual stop local to the detected heat, including after a service reconnect.
+internal class RaceVoicePolicy {
+    private val muted = mutableMapOf<Club, DisplayTarget>()
+
+    fun stop(target: DisplayTarget) { muted[target.club] = target }
+    fun resume(club: Club) { muted.remove(club) }
+
+    fun mode(current: VoiceMode, options: RadioOptions, club: Club, board: Board, now: Long,
+             headphonesConnected: () -> Boolean): VoiceMode = when {
+        current == VoiceMode.MANUAL -> current
+        !options.automaticStart -> VoiceMode.OFF
+        current == VoiceMode.AUTOMATIC -> current // Keep the session while audio is paused.
+        !board.trackable(now) || muted[club]?.resolve(board) != null -> VoiceMode.OFF
+        options.requiresHeadphones && !headphonesConnected() -> VoiceMode.OFF
+        else -> VoiceMode.AUTOMATIC
+    }
+}
 
 internal enum class RaceUpdate { CURRENT, LOST, END, FINISH }
 

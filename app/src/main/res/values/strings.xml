@@ -129,7 +129,14 @@
     <string name="radio_channel">Personal race</string>
     <string name="radio_stop">Stop tracking</string>
     <string name="radio_title">Race engineer</string>
-    <string name="radio_enabled">Voice announcements</string>
+    <string name="radio_auto_start">Automatic start</string>
+    <string name="radio_manual">Manual</string>
+    <string name="radio_auto_hint">The engineer starts when the app detects your race. Stop it on the Live tab for the rest of that race.</string>
+    <string name="radio_manual_hint">Start the engineer on the Live tab for each race.</string>
+    <string name="radio_voice_start">Start</string>
+    <string name="radio_voice_stop">Stop</string>
+    <string name="radio_background_active">Background coaching is on</string>
+    <string name="radio_foreground">Voice is on. Keep the app open.</string>
     <string name="radio_headphones">Headphones only</string>
     <string name="radio_background">Keep tracking in the background</string>
     <string name="radio_help">Starts when Live identifies you on the timing board. Only this race continues when the screen is locked.</string>
@@ -154,10 +161,7 @@
     <string name="radio_every_two">Every 2 laps</string>
     <string name="radio_every_three">Every 3 laps</string>
     <string name="radio_left">Last two laps</string>
-    <string name="radio_waiting">Waiting for your race</string>
     <string name="radio_done">Done</string>
-    <string name="radio_on">On</string>
-    <string name="radio_off">Off</string>
     <string name="radio_menu">Settings</string>
     <string name="radio_preview_text">Position 2. 32 point 0 4. Faster by 0 point 1 6.</string>
     <string name="radio_resume">Resume</string>

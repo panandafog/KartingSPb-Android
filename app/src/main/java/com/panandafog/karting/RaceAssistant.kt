@@ -22,6 +22,7 @@ internal object RaceAssistant {
     var backgroundFailed by mutableStateOf(false)
         private set
     private var stopped by mutableStateOf<DisplayTarget?>(null)
+    private val voicePolicy = RaceVoicePolicy()
     private var visible = false
     private var sequence = 0L
 
@@ -36,11 +37,8 @@ internal object RaceAssistant {
         val old = options
         options = value
         value.save(app)
-        if (!value.enabled && old.enabled) speech.close()
-        else if (value.enabled && active != null) speech.prepare(value.headphones, value.speech)
-        if (value.enabled != old.enabled) active?.resetVoice()
+        active?.syncVoice(settingsChanged = true)
         if (!value.background) active?.stopBackground()
-        if (!value.background && !value.enabled) active?.end()
         if (value.background && !old.background) backgroundFailed = false
     }
 
@@ -73,7 +71,7 @@ internal object RaceAssistant {
                 RaceService.canNotify(app)) running.startBackground()
             return
         }
-        if (!options.enabled && !options.background) return
+        // Keep manual controls available for a confirmed race even with both automatic options off.
         for ((club, feed) in monitor.feeds) {
             val board = feed.board ?: continue
             if (!board.trackable(now)) continue
@@ -114,18 +112,47 @@ internal object RaceAssistant {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var radio = LapRadio(club)
         private var requested = false
-        private var service: RaceService? = null
+        private var service by mutableStateOf<RaceService?>(null)
         val inBackgroundService get() = requested || service != null
+        val backgroundActive get() = service != null && !finishing
         var lost by mutableStateOf(false)
             private set
-        private var finishing = false
+        var finishing by mutableStateOf(false)
+            private set
+        private var voiceMode by mutableStateOf(VoiceMode.OFF)
+        val voiceActive get() = voiceMode != VoiceMode.OFF && !finishing
 
         private var pending: Job? = null
 
-        fun resetVoice() {
+        fun toggleVoice() {
+            if (active !== this || finishing) return
+            if (voiceActive) {
+                voicePolicy.stop(tracker.target)
+                setVoice(VoiceMode.OFF)
+            } else if (!lost && tracker.board.trackable(System.currentTimeMillis())) {
+                voicePolicy.resume(club)
+                setVoice(VoiceMode.MANUAL)
+            }
+        }
+
+        fun syncVoice(settingsChanged: Boolean = false) {
+            if (finishing) return
+            val next = voicePolicy.mode(voiceMode, options, club, tracker.board,
+                System.currentTimeMillis(), speech::headphonesConnected)
+            if (next != voiceMode && (!lost || next == VoiceMode.OFF)) setVoice(next)
+            else if (voiceActive && settingsChanged) speech.prepare(options.requiresHeadphones, options.speech)
+        }
+
+        private fun setVoice(mode: VoiceMode) {
+            voiceMode = mode
+            if (voiceActive) speech.prepare(options.requiresHeadphones, options.speech) else speech.close()
+            resetVoice()
+        }
+
+        private fun resetVoice() {
             pending?.cancel()
             radio = LapRadio(club)
-            if (!lost) radio.step(tracker.board, tracker.driver, options)
+            if (voiceActive && !lost) radio.step(tracker.board, tracker.driver, options)
         }
 
         private fun announce() {
@@ -135,10 +162,11 @@ internal object RaceAssistant {
         }
 
         private fun updateVoice(previous: LiveRow) {
+            if (voiceMode == VoiceMode.OFF) return
             if (club != Club.PRIMO || finishing) {
                 pending?.cancel()
                 announce()
-            } else if (options.enabled && (tracker.driver.laps != previous.laps || tracker.driver.passing != previous.passing)) {
+            } else if (tracker.driver.laps != previous.laps || tracker.driver.passing != previous.passing) {
                 // Apex can send the crossing, time and position in separate frames.
                 pending?.cancel()
                 pending = scope.launch {
@@ -187,8 +215,7 @@ internal object RaceAssistant {
         }
 
         fun listen(boards: Flow<Board>) {
-            if (options.enabled) speech.prepare(options.headphones, options.speech)
-            radio.step(tracker.board, tracker.driver, options)
+            syncVoice()
             scope.launch {
                 boards.collect { board ->
                     if (finishing) return@collect
@@ -225,6 +252,8 @@ internal object RaceAssistant {
                     } else if (!tracker.board.fresh(now)) {
                         if (!lost) LiveHub.retry(club)
                         signalLost()
+                    } else if (!lost) {
+                        if (!voiceActive) syncVoice() else speech.refresh()
                     }
                 }
             }

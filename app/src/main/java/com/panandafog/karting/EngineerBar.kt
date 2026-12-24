@@ -40,32 +40,29 @@ internal fun RacePermission() {
 }
 
 @Composable
-internal fun EngineerBar(club: Club, openSettings: () -> Unit) {
-    val options = RaceAssistant.options
-    val run = RaceAssistant.active?.takeIf { it.club == club }
-    val stopped = RaceAssistant.isStopped(club, LocalMonitor.current.feeds.getValue(club).board)
-    val status = when {
-        stopped -> R.string.stopped
-        run?.lost == true -> R.string.reconnect
-        !options.enabled -> R.string.radio_off
-        run == null -> R.string.radio_waiting
-        else -> RaceAssistant.speech.status
-    }
+internal fun EngineerBar(run: RaceAssistant.RaceRun?, stopped: Boolean, openSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
         .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large)
         .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.radio_title), style = MaterialTheme.typography.titleSmall)
-            Caption(stringResource(status))
+            if (run != null && run.voiceActive) {
+                val status = when {
+                    run.lost -> R.string.reconnect
+                    RaceAssistant.speech.status != R.string.radio_ready -> RaceAssistant.speech.status
+                    run.backgroundActive -> R.string.radio_background_active
+                    else -> R.string.radio_foreground
+                }
+                Caption(stringResource(status))
+            }
         }
-        if (stopped && (options.enabled || options.background)) {
+        if (stopped) {
             TextButton(RaceAssistant::resume) { Text(stringResource(R.string.radio_resume)) }
-        } else {
-            Switch(options.enabled, {
-                if (it) RaceAssistant.resume()
-                RaceAssistant.configure(options.copy(enabled = it))
-            })
+        } else if (run != null) {
+            TextButton(run::toggleVoice) {
+                Text(stringResource(if (run.voiceActive) R.string.radio_voice_stop else R.string.radio_voice_start))
+            }
         }
         IconButton(openSettings) {
             Icon(painterResource(R.drawable.voice_controls), stringResource(R.string.radio_title),
@@ -89,12 +86,25 @@ internal fun RadioSettings(close: () -> Unit) {
         notify = RaceService.canNotify(context)
     }
     DisposableEffect(Unit) {
-        onDispose { if (RaceAssistant.active == null || !RaceAssistant.options.enabled) speech.close() }
+        onDispose { if (RaceAssistant.active?.voiceActive != true) speech.close() }
     }
-    LaunchedEffect(options.speech, options.headphones, options.enabled) {
-        speech.prepare(options.headphones, options.speech)
+    LaunchedEffect(options.speech, options.headphones, options.automaticStart) {
+        speech.prepare(options.requiresHeadphones, options.speech)
     }
     MenuSheet(R.string.radio_title, close) {
+        SettingsGroup {
+            Toggle(R.string.radio_auto_start, options.automaticStart) {
+                preview = false
+                set(options.copy(automaticStart = it))
+            }
+            if (options.automaticStart) {
+                Toggle(R.string.radio_headphones, options.headphones) {
+                    preview = false
+                    set(options.copy(headphones = it))
+                }
+            }
+            Caption(stringResource(if (options.automaticStart) R.string.radio_auto_hint else R.string.radio_manual_hint))
+        }
         SettingsGroup {
             Toggle(R.string.radio_background, options.background) { set(options.copy(background = it)) }
             Caption(stringResource(R.string.radio_help))
@@ -111,14 +121,6 @@ internal fun RadioSettings(close: () -> Unit) {
                 }) { Text(stringResource(R.string.radio_notify)) }
             }
             if (options.background && RaceAssistant.backgroundFailed) Caption(stringResource(R.string.radio_no_background))
-        }
-        SettingsGroup {
-            Toggle(R.string.radio_enabled, options.enabled) { set(options.copy(enabled = it)) }
-            Toggle(R.string.radio_headphones, options.headphones) {
-                if (preview) speech.stop()
-                preview = false
-                set(options.copy(headphones = it))
-            }
         }
         SettingsGroup(R.string.radio_voice) {
             val voice = options.speech
@@ -138,10 +140,12 @@ internal fun RadioSettings(close: () -> Unit) {
             })
             TextButton({
                 preview = true
-                speech.prepare(options.headphones, voice)
+                speech.prepare(options.requiresHeadphones, voice)
                 speech.speak(voice.strings(context).getString(R.string.radio_preview_text))
             }) { Text(stringResource(R.string.radio_preview)) }
-            if (preview || options.enabled || speech.status == R.string.radio_unavailable) Caption(stringResource(speech.status))
+            if (preview || RaceAssistant.active?.voiceActive == true || speech.status == R.string.radio_unavailable) {
+                Caption(stringResource(speech.status))
+            }
             if (voice != VoiceOptions()) TextButton({ set(options.copy(speech = VoiceOptions())) }) {
                 Text(stringResource(R.string.radio_reset))
             }

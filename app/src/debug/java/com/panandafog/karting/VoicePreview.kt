@@ -46,11 +46,11 @@ internal fun VoicePreview(club: Club, board: Board) {
             val tracker = RaceTracker(target)
             val radio = LapRadio(club)
             try {
-                speech.prepare(options.headphones, options.speech)
+                speech.prepare(options.requiresHeadphones, options.speech)
                 snapshotFlow { current }.collect { next ->
                     if (tracker.update(next, System.currentTimeMillis()) == RaceUpdate.CURRENT) {
                         val row = tracker.driver
-                        radio.step(next, row, options.copy(enabled = true))?.let {
+                        radio.step(next, row, options)?.let {
                             speech.speak(it.message(app, row, options))
                         }
                     } else selected = null
