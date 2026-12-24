@@ -21,7 +21,7 @@ class LiveTest {
 
     @Test fun liveClubs() {
         assumeTrue(java.lang.Boolean.getBoolean("liveSmoke"))
-        val api = ActivityBox(JSONObject(File("../../KartingCore/Resources/ActivityBoxVenues.json").readText()))
+        val api = ActivityBox(JSONObject(File("../core/.build/checkouts/KartingCore/Resources/ActivityBoxVenues.json").readText()))
         runBlocking {
             for (club in api.clubs) {
                 val endpoint = api.liveEndpoint(api.start(club))

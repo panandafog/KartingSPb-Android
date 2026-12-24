@@ -14,7 +14,7 @@ flags=(-swift-version 6 -O -whole-module-optimization -target aarch64-unknown-li
     -sdk "$sdk/ndk-sysroot" -resource-dir "$sdk/swift-resources/usr/lib/swift_static-aarch64" -static-stdlib)
 sources=()
 while IFS= read -r file; do sources+=("$file"); done < <(
-    find ../KartingCore/Sources/KartingCore -name '*.swift' -type f | LC_ALL=C sort
+    find core/.build/checkouts/KartingCore/Sources/KartingCore -name '*.swift' -type f | LC_ALL=C sort
 )
 swiftc "${flags[@]}" -module-name KartingCore -parse-as-library -emit-object -emit-module \
     -emit-module-path "$modules/KartingCore.swiftmodule" "${sources[@]}" -o "$modules/KartingCore.o"

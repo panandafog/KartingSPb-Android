@@ -13,7 +13,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/karting-sign.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 store="$work/key.p12"
 alias_name=karting-spb
-name="KartingSPb-$version"
+name=KartingSPb
 case "$mode" in
     publish)
         [[ ${GITHUB_REF:-} == refs/heads/main && ${GITHUB_REPOSITORY:-} == panandafog/KartingSPb-Android ]]
@@ -23,7 +23,7 @@ case "$mode" in
         expected=1502738b7a68ca0b62b8904fa17653c07cc20f0ed06edbc36a5d4176f60a4d20
         ;;
     preview)
-        name="$name-preview"
+        name="$name-$version-preview"
         ANDROID_KEYSTORE_PASSWORD=$(openssl rand -hex 32)
         export ANDROID_KEYSTORE_PASSWORD
         keytool -genkeypair -storetype PKCS12 -keystore "$store" -alias "$alias_name" \

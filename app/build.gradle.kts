@@ -41,19 +41,27 @@ dependencies {
     testImplementation("org.json:json:20250517")
 }
 
+val kartingCore = rootProject.file("core/.build/checkouts/KartingCore")
+val resolveKartingCore = tasks.register<Exec>("resolveKartingCore") {
+    workingDir = rootDir
+    commandLine("swift", "package", "--package-path", "core", "--force-resolved-versions", "resolve")
+}
 val swiftCore = tasks.register<Exec>("buildSwiftCore") {
+    dependsOn(resolveKartingCore)
     workingDir = rootDir
     commandLine("bash", "scripts/build-core.sh")
     inputs.files(rootProject.fileTree("core/Sources"), rootProject.fileTree("scripts") { include("*.sh") })
-    inputs.files(rootProject.fileTree("../KartingCore/Sources") { include("**/*.swift") })
+    inputs.file(rootProject.file("core/Package.resolved"))
+    inputs.files(fileTree(kartingCore.resolve("Sources")) { include("**/*.swift") })
     outputs.dir(layout.buildDirectory.dir("generated/swiftBridge"))
 }
 android.sourceSets["main"].jniLibs.directories.add("build/generated/swiftBridge")
-android.sourceSets["main"].assets.directories.add("../../KartingCore/Resources")
+android.sourceSets["main"].assets.directories.add("../core/.build/checkouts/KartingCore/Resources")
 tasks.named("preBuild") { dependsOn(swiftCore) }
 
 // Local fixtures exercise the same Swift bridge as the app. Network checks stay opt-in.
 val hostCore = tasks.register<Exec>("buildHostCore") {
+    dependsOn(resolveKartingCore)
     workingDir = rootDir
     commandLine("bash", "scripts/build-host.sh")
 }
@@ -62,7 +70,7 @@ tasks.withType<Test>().configureEach {
     dependsOn(hostCore)
     systemProperty("liveSmoke", liveSmoke.toString())
     systemProperty("java.library.path", rootProject.file("core/.build/debug").absolutePath)
-    inputs.files(rootProject.fileTree("core/Sources"), rootProject.fileTree("../KartingCore/Sources"),
-        rootProject.fileTree("../KartingCore/Resources"))
+    inputs.files(rootProject.fileTree("core/Sources"), fileTree(kartingCore.resolve("Sources")),
+        fileTree(kartingCore.resolve("Resources")), rootProject.file("core/Package.resolved"))
     if (liveSmoke) outputs.upToDateWhen { false }
 }

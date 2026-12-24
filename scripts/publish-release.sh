@@ -12,7 +12,8 @@ if [[ $(gh api "repos/$repo/commits/main" --jq .sha) != "$GITHUB_SHA" ]]; then
 fi
 
 cd signed
-apk="KartingSPb-$VERSION-arm64-v8a.apk"
+# Keep the README's /releases/latest/download URL valid across versions.
+apk="KartingSPb-arm64-v8a.apk"
 sha=$(sha256sum "$apk" | cut -d' ' -f1)
 printf '%s  %s\n' "$sha" "$apk" | cmp - "$apk.sha256"
 {

@@ -4,7 +4,9 @@ Karting SPb is a native Android app for following kart races in Saint Petersburg
 
 [iOS app](https://github.com/panandafog/KartingSPb) · [Shared Swift package](https://github.com/panandafog/KartingCore) · [Project issues](https://github.com/panandafog/KartingSPb/issues)
 
-[Download the latest signed APK](https://github.com/panandafog/KartingSPb-Android/releases/latest) for Android 9 or later on ARM64.
+[Download the latest Android APK](https://github.com/panandafog/KartingSPb-Android/releases/latest/download/KartingSPb-arm64-v8a.apk) · [Release notes and checksums](https://github.com/panandafog/KartingSPb-Android/releases/latest)
+
+Android 9 or later on ARM64. For iPhone, see [Karting SPb on the App Store](https://apps.apple.com/app/id6843827187) or [TestFlight](https://testflight.apple.com/join/Ynr6T8mq).
 
 ## Features
 
@@ -29,17 +31,18 @@ Karting SPb is a native Android app for following kart races in Saint Petersburg
 
 ## Build on macOS
 
-The APK targets Android 9 or later on ARM64 devices (`arm64-v8a`). The project uses Android SDK 37. You need this repository and KartingCore. The iOS checkout is optional.
+The APK targets Android 9 or later on ARM64 devices (`arm64-v8a`). The project uses Android SDK 37. Gradle uses the exact KartingCore release in [core/Package.swift](core/Package.swift). [Package.resolved](core/Package.resolved) pins the commit. The first build fetches it automatically. You only need this repository.
 
-### Shared package
+### Updating KartingCore
 
-From the Android repository root, clone [KartingCore 0.14.0](https://github.com/panandafog/KartingCore/tree/0.14.0) if the sibling checkout is missing.
+Choose a [published package version](https://github.com/panandafog/KartingCore/tags) and edit `exact:` in `core/Package.swift`. Run these commands after setting up the toolchains below.
 
 ```sh
-git clone --branch 0.14.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
+swift package --package-path core resolve
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-If you already work on iOS, reuse the existing `../KartingCore` checkout. Both apps build against its current files. This repository's [core/](core) directory contains the Android bridge.
+Check the version and revision in `core/Package.resolved`. Commit both package files together after verifying the Android bridge. The iOS app can stay on its current version.
 
 ### Toolchains
 
@@ -74,7 +77,6 @@ The host tests use SwiftPM and a full JDK with `include/jni.h` and `include/darw
 ```sh
 export JNI_JDK="/Library/Java/JavaVirtualMachines/openjdk.jdk/Contents/Home"
 ./gradlew :app:lintDebug :app:testDebugUnitTest
-swift test --package-path ../KartingCore
 ```
 
 The default unit tests use local fixtures. To exercise public races, rankings, and timing feeds for all six clubs, run the optional network checks. They use guest sessions for the four Activity Box clubs.
@@ -91,7 +93,7 @@ The `BoxProfileTest` device checks use a synthetic portrait. Passing `-e boxRead
 
 The `PrimoStorageTest` device checks cover encrypted storage, club isolation, live driver details across heat changes, published profile matching, mobile lap splits and progress dates using synthetic fixtures. `DriverSettingsTest` verifies that display and live preferences survive reloading in isolated test storage. The optional `RaceServiceTest` device tests simulate a personal race and check system speech without playing audio. The service test requires notifications, background tracking on, and voice off. The speech tests require a working engine and a voice for the device language.
 
-The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It checks out KartingCore at the commit for 0.14.0, prepares the toolchains, runs offline JNI unit tests and lint, builds the ARM64 debug and test APKs, and validates the release APK and Android App Bundle. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It uses the same locked KartingCore revision as Gradle, prepares the toolchains, runs offline JNI unit tests and lint, builds the ARM64 debug and test APKs, and validates the release APK and Android App Bundle. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
 
 ### Release checks
 
@@ -124,7 +126,7 @@ Keep the `android-release` environment restricted to the `main` branch with a re
 | [core/Sources/KartingAndroid](core/Sources/KartingAndroid) | Swift adapters for Android requests, responses, and timing streams |
 | [KartingCore](https://github.com/panandafog/KartingCore) | Shared provider formats, accounts, timing state, pilot matching, and lap calculations |
 
-Gradle builds the ARM64 library through [build-core.sh](scripts/build-core.sh) and bundles the club configuration from `../KartingCore/Resources`. The host build uses [core/Package.swift](core/Package.swift). See [AGENTS.md](AGENTS.md) for the workflow when changing both repositories.
+Gradle builds the ARM64 library through [build-core.sh](scripts/build-core.sh) and bundles the club configuration from the same resolved source tree. The host build uses [core/Package.swift](core/Package.swift). See [AGENTS.md](AGENTS.md) for the workflow when changing both repositories.
 
 ## Activity Box
 
