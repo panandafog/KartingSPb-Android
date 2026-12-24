@@ -47,11 +47,10 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
         val loaded = read { account.results(club, selected) }
         protocol = loaded
         if (loaded is Load.Ready) {
-            val linked = PilotLinks.forHeat(track, selected, loaded.items)
+            val linked = book.identify(selected, loaded.items)
             val index = loaded.items.indexOfFirst { it === driver }
-            if (index >= 0) driver = linked.drivers[index]
-            protocol = Load.Ready(linked.drivers)
-            linked.archive?.let { book.observe(it, linked.roster) }
+            if (index >= 0) driver = linked[index]
+            protocol = Load.Ready(linked)
         }
     }
     val back = {
@@ -67,7 +66,8 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = back) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
                 Column(Modifier.weight(1f)) {
-                    Caption("Activity Box · " + stringResource(club.title))
+                    Caption(stringResource(club.title))
+                    if (race == null || driver != null) diagnostics()?.Source(Provider.ACTIVITY_BOX)
                     Text(driver?.name ?: race?.name ?: stringResource(R.string.mine), style = MaterialTheme.typography.titleLarge)
                     race?.let { Caption(it.date) }
                 }
@@ -78,7 +78,8 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
                 person != null -> LapTable(person, openPilot)
                 race != null -> Results(protocol, rosterScroll, { retry++ }) { items ->
                     val personal = items.singleOrNull { it.personal }
-                    driverRows(items, personal, openPilot) { driver = it }
+                    race?.let { selected -> item { RaceCardsLink(account, club, selected) } }
+                    driverRows(items, personal, openPilot, book = book, source = Provider.ACTIVITY_BOX) { driver = it }
                 }
                 else -> Results(history, historyScroll, { refresh++ }) { list ->
                     val winners = listOfWinners(list)
@@ -103,7 +104,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
 }
 
 @Composable
-fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
+fun RankingPanel(club: Club, refresh: Int, preferBox: Boolean, openPilot: (Long) -> Unit) {
     val book = LocalPilots.current
     var page by rememberSaveable { mutableStateOf<PilotList?>(null) }
     val rankingState = rememberSaveableStateHolder()
@@ -115,7 +116,12 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
         PilotDirectory(openPilot, current) { page = null }
         return
     }
-    val records = cachedList(PublicSnapshots.rankings, RankingKey(club, karts, days), refresh to retry) {
+    val useBox = preferBox && club.usesBox
+    val published = if (useBox && book.signedIn) cachedList(book.leaderboard, days, refresh to retry) {
+        book.ranking(days)
+    } else null
+    val boxPilots = !karts && (published === Load.Loading || (published as? Load.Ready)?.items?.isNotEmpty() == true)
+    val records = if (boxPilots) Load.Loading else cachedList(PublicSnapshots.rankings, RankingKey(club, karts, days), refresh to retry) {
         PublicTiming.ranking(club, karts, days)
     }
     LaunchedEffect(book, refresh, records) {
@@ -129,8 +135,15 @@ fun RankingPanel(club: Club, refresh: Int, openPilot: (Long) -> Unit) {
         RankingPeriod(days) { days = it }
     }
     rankingState.SaveableStateProvider(if (karts) "karts" else "pilots") {
-        if (karts) KartRankings(club, days, refresh, records) { retry++ }
-        else PilotRankings(days, records, { retry++ }, openPilot)
+        if (karts) KartRankings(club, days, refresh, records, useBox, published) { retry++ }
+        else if (boxPilots) {
+            diagnostics()?.Source(Provider.ACTIVITY_BOX)
+            BoxPilotRankings(days, published, { retry++ }, openPilot)
+        } else {
+            diagnostics()?.Source(Provider.ARCHIVE)
+            if (useBox) RankingFallback(published) { retry++ }
+            PilotRankings(days, records, { retry++ }, openPilot)
+        }
     }
 }
 
@@ -163,8 +176,14 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
     val data = feed.board
     val now = timingClock()
     val mine = feed.participant(now)
-    val colors = remember(data) { PaceColors(data?.rows.orEmpty().mapNotNull { it.last }) }
-    EngineerBar(club)
+    val scales = remember(data?.rows) { LiveScales(data?.rows.orEmpty()) }
+    val debug = diagnostics()
+    var radioSettings by rememberSaveable(club) { mutableStateOf(false) }
+    RaceAssistant.active?.takeIf { it.voiceActive }?.let { run ->
+        EngineerBar(run) { radioSettings = true }
+    }
+    if (radioSettings) RadioSettings { radioSettings = false }
+    debug?.Live(club, data, display = false)
     var selected by remember { mutableStateOf<Pair<Board, LiveRow>?>(null) }
     selected?.let { (snapshot, row) ->
         if (club == Club.PRIMO) {
@@ -179,6 +198,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
         LoadingRows(6, inset = true)
         return
     }
+    val lapClock = if (data.fresh(now)) rememberLapClock(data.rows) else null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding(),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -189,12 +209,9 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
                 BoxPhase.FINISHED -> R.string.finished
                 else -> null
             }
-            val source = when {
-                club == Club.PRIMO -> "Apex Timing"
-                data.phase != null -> "Activity Box"
-                else -> stringResource(R.string.public_archive)
-            }
-            Caption(listOfNotNull(source, phase?.let { stringResource(it) }).joinToString(" · "))
+            val status = listOfNotNull(phase?.let { stringResource(it) },
+                data.actualStart?.let { stringResource(R.string.live_start, it.rankDate()) })
+            if (status.isNotEmpty()) Caption(status.joinToString(" · "))
             if (data.disconnected) {
                 Text(stringResource(R.string.reconnect), color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { LiveHub.retry(club) }) { Text(stringResource(R.string.retry)) }
@@ -218,50 +235,40 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
                 Text(stringResource(R.string.stale), color = MaterialTheme.colorScheme.primary)
             }
         }
-        if (mine != null) item {
-            Button({ monitor.display = DisplayTarget(club, data, mine) }, Modifier.fillMaxWidth()) {
-                Text(listOfNotNull(stringResource(R.string.driver_display),
-                    mine.kart?.let { stringResource(R.string.kart, it) }).joinToString(" · "))
-            }
-        }
-        if (data.rows.any { it.last != null }) {
-            item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Caption(stringResource(R.string.last_lap)) } }
-        }
         items(data.rows, key = { it.id }) { row ->
-            val personal = club == Club.PRIMO && mine?.id == row.id
+            val personal = mine === row
             val name = if (personal) row.name + " · " + stringResource(R.string.you) else row.name
-            Entry(name, row.last?.let(::lapTime), {
-                Text(row.position?.toString() ?: "–", Modifier.width(32.dp), color = MaterialTheme.colorScheme.primary)
-                if (personal) PrimoAvatar(primo.directory, primo.pilot?.member, row.name)
+            LiveDriverCard(row, name, scales, Modifier.lapFill(row, lapClock, now), avatar = {
+                if (personal && club == Club.PRIMO) PrimoAvatar(primo.directory, primo.pilot?.member, row.name)
                 else PublicAvatar(row.publicId, row.name, row.person)
-            }, {
-                val kart = row.kart?.let { stringResource(R.string.kart, it) }
-                val laps = if (row.hasLapCount) stringResource(R.string.laps, row.laps) else null
-                Caption(listOfNotNull(kart, laps, row.gapLabel()).joinToString(" · "))
-                row.best?.let { Caption(stringResource(R.string.best) + " · " + lapTime(it)) }
-            }, colors[row.last]) {
+            }) {
                 selected = data to row
             }
-            if (data.fresh(now)) LapProgress(row, now)
         }
     }
 }
 
 @Composable
 private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -> Unit, open: (Long) -> Unit) {
+    val book = LocalPilots.current
+    val linked = row.person?.let { person -> book.rows.singleOrNull { it.person == person && it.id != null } }
+    var showMember by remember(row) { mutableStateOf(false) }
     var loading by remember(row) { mutableStateOf(true) }
     val monitor = LocalMonitor.current
-    var id by remember(row) { mutableStateOf(row.publicId) }
-    LaunchedEffect(club, row) {
+    var inferredId by remember(book, row) { mutableStateOf<Long?>(null) }
+    val id = row.publicId ?: linked?.id ?: inferredId
+    LaunchedEffect(book, row) {
         try {
             if (id == null && row.best != null && row.kart != null) {
                 val snapshot = withTimeoutOrNull(4500) { PublicTiming.boards(club).first() }
-                id = PilotLinks.liveId(club, row, primary, snapshot)
+                val match = PilotLinks.liveId(club, row, primary, snapshot)
+                if (match != null && row.person != null) book.rememberLive(match, row)
+                else inferredId = match
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            id = null
+            inferredId = null
         } finally { loading = false }
     }
     AlertDialog(onDismissRequest = close, title = { Text(row.name) }, text = {
@@ -273,17 +280,19 @@ private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -
             Button({ close(); monitor.display = DisplayTarget(club, primary, row) }, Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.driver_display))
             }
-            Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
-                when {
-                    loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    id == null -> Caption(stringResource(R.string.no_profile))
-                    else -> Caption(stringResource(R.string.public_archive))
-                }
+            when {
+                loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                id != null -> diagnostics()?.Source(Provider.ARCHIVE)
+                row.person != null -> diagnostics()?.Source(Provider.ACTIVITY_BOX)
+                else -> Caption(stringResource(R.string.no_profile))
             }
         }
     }, confirmButton = {
-        TextButton({ id?.let(open) }, enabled = id != null) { Text(stringResource(R.string.pilot_profile)) }
+        TextButton({
+            if (id != null) open(id) else showMember = true
+        }, enabled = id != null || row.person != null) { Text(stringResource(R.string.pilot_profile)) }
     }, dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } })
+    if (showMember) MemberDialog(PilotRow(null, row.person, row.name), open) { showMember = false }
 }
 
 internal fun listOfWinners(races: List<PersonalRace>): List<PilotRow> =

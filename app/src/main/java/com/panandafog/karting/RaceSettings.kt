@@ -51,6 +51,8 @@ internal class RaceSettings(private val prefs: SharedPreferences, private val so
         private set
     var banner by mutableStateOf(prefs.getBoolean("banner", true))
         private set
+    var refreshPilots by mutableStateOf(prefs.getBoolean("refreshPilots", false))
+        private set
     var landscape by mutableStateOf(prefs.getBoolean("landscape", true))
         private set
     var layout by mutableStateOf(DisplayLayout.driving.find { it.name == prefs.getString("layout", null) }
@@ -69,6 +71,11 @@ internal class RaceSettings(private val prefs: SharedPreferences, private val so
     fun showBanner(value: Boolean) {
         banner = value
         prefs.edit { putBoolean("banner", value) }
+    }
+
+    fun setPilotRefresh(value: Boolean) {
+        refreshPilots = value
+        prefs.edit { putBoolean("refreshPilots", value) }
     }
 
     fun forceLandscape(value: Boolean) {

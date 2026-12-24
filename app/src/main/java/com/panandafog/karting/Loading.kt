@@ -24,6 +24,10 @@ internal fun LoadingRows(count: Int = 5, chart: Boolean = false, inset: Boolean 
         Spacer(modifier)
         return
     }
+    if (diagnostics()?.spinner == true) {
+        Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
     val animation = rememberInfiniteTransition(label = "loading")
     val phase = animation.animateFloat(-.4f, 1.4f,
         infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "highlight")

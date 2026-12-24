@@ -73,13 +73,21 @@ internal class TimingStream(private val track: String, private val direct: Boole
                 it.positive("gapLaps"), it.number("interval"), it.positive("average"), it.number("delta"),
                 it.optLong("lapStart").takeIf { start -> start > 0 }, it.optLong("duration").takeIf { ms -> ms > 0 },
                 it.optLong("passing").takeIf { ms -> ms > 0 }, !it.isNull("laps"),
-                it.positive("previous"), it.number("pits"), it.positive("intervalLaps"))
+                it.positive("previous"), it.number("pits"), it.positive("intervalLaps"),
+                kartModel = it.value("kartModel"), lapBeforePrevious = it.positive("lapBeforePrevious"),
+                currentLapTime = it.positive("currentLapTime"), sessionTime = it.positive("sessionTime"),
+                pitTime = it.positive("pitTime"), stint = it.optJSONObject("stint")?.let { stint ->
+                    stint.positive("number")?.let { number ->
+                        LiveStint(number, stint.positive("laps"), stint.positive("average"), stint.positive("best"))
+                    }
+                })
         }
         return Board(frame.getString("title"), rows, frame.optLong("lastPassing").takeIf { it > 0 },
             phase = phase, raceID = frame.value("raceID"), expiresAt = frame.optLong("expiresAt").takeIf { it > 0 },
             started = frame.optLong("started").takeIf { it > 0 }, fastest = frame.positive("fastest"),
             remaining = frame.number("remaining"), seconds = frame.number("seconds"), elapsed = frame.number("elapsed"),
-            state = BoxPhase.entries.firstOrNull { it.name == frame.value("state") })
+            state = BoxPhase.entries.firstOrNull { it.name == frame.value("state") },
+            actualStart = frame.optLong("actualStart").takeIf { it > 0 })
     }
 
     @Synchronized fun poll(response: String?): JSONObject {
@@ -143,6 +151,10 @@ internal object LiveHub {
     private val streams = mutableMapOf<Club, SharedFlow<Board>>()
 
     private var preferBox = true
+    private val archives = mutableMapOf<Club, FinishStore>()
+
+    fun history(context: android.content.Context, club: Club) =
+        archives.getOrPut(club) { FinishStore(context.applicationContext.noBackupFilesDir, club) }
 
     fun init(context: android.content.Context, preferActivityBox: Boolean) {
         if (!::api.isInitialized) api = ActivityBox(context.applicationContext)
@@ -177,7 +189,13 @@ internal object LiveHub {
                 while (currentCoroutineContext().isActive) {
                     try {
                         val upstream = liveBoards(club, direct)
-                        emitAll(upstream.withFrameTimeout(if (club == Club.PRIMO) 35_000 else 15_000, 95_000))
+                        val recorder = if (direct && club.usesBox) FinishRecorder() else null
+                        upstream.withFrameTimeout(if (club == Club.PRIMO) 35_000 else 15_000, 95_000).collect { board ->
+                            recorder?.observe(board)?.let { finish ->
+                                archives[club]?.let { store -> scope.launch { store.save(finish) } }
+                            }
+                            emit(board)
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {

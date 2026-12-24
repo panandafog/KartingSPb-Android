@@ -20,7 +20,11 @@ class BoxAccountTest {
             {"name":"recordsV2","method":"GET","url":"api/records/{clientKey}"}]},
          {"name":"dashboard","actions":[{"name":"dataV7","method":"GET","url":"api/dashboard/{clientKey}"}]},
          {"name":"inbox","actions":[{"name":"messages","method":"GET","url":"api/inbox/{clientKey}"}]},
+         {"name":"orders","actions":[{"name":"listV2","method":"GET","url":"api/orders/{clientKey}"},
+            {"name":"downloadReceipt","method":"POST","url":"api/pdf/{clientKey}"}]},
+         {"name":"activity-history","actions":[{"name":"activity-results","method":"GET","url":"api/share/{clientKey}"}]},
          {"name":"person","actions":[
+            {"name":"hasPerson","method":"GET","url":"api/status-person/{clientKey}"},
             {"name":"hasValidMembershipsV2","method":"GET","url":"api/status/{clientKey}"},
             {"name":"setProfile","method":"POST","url":"api/edit/{clientKey}"},
             {"name":"setPicture","method":"POST","url":"api/upload/{clientKey}"},
@@ -28,6 +32,22 @@ class BoxAccountTest {
             {"name":"picture","method":"GET","url":"api/picture/{clientKey}"}]}]}
     """
     private val posts = mutableListOf<JSONObject>()
+    @Test fun readingGuestCatalogueDoesNotRegisterADeviceOrSignIn() {
+        val calls = mutableListOf<String>()
+        val client = ActivityBox(config) { call ->
+            val path = URI(call.getString("url")).path
+            calls += path
+            when (path) {
+                "/api/connectioninfo/encrypted" ->
+                    """{"ServiceAddress":"mobile-api1.sms-timing.com","AccessToken":"fixture","ClientKey":"premium"}"""
+                "/api/features/version/premium" -> catalogue
+                else -> error("Unexpected request")
+            }
+        }
+        val session = client.guestCatalogue(client.clubs.single { it.key == "premium" })
+        check(calls.size == 2 && session.has("ranking.recordsV2") && !session.has("livetiming.settings"))
+    }
+
     private var editAllowed = true
     private var logins = 0
     private var accepted = true
@@ -70,6 +90,13 @@ class BoxAccountTest {
                   {"day":"Mon","isCurrent":true,"value":"10:00–21:00"},{"day":"Tue"}]}}]"""
             }
             "/api/status/premium" -> """{"hasMembership":true}"""
+            "/api/status-person/premium" -> """{"hasPerson":$accepted,"tag":"verified01"}"""
+            "/api/orders/premium" -> """[{"displayName":"Older","orderDate":"2025-01-02"},
+                {"displayName":"Race","orderDate":"2026-03-01T22:04:00Z","bills":[{"id":"abc","number":"23"},{"id":""}]}]"""
+            "/api/share/premium" -> {
+                check(url.query == "sessionId=r-1")
+                """{"text":"Race results","images":["Y2FyZA==","!",""]}"""
+            }
             "/api/inbox/premium" -> """[{"title":"Test","date":"2026-03-01T22:04:00Z","isRead":false},{"text":"Info"}]"""
             "/api/edit/premium", "/api/upload/premium" -> {
                 check(call.getString("method") == "POST")
@@ -141,9 +168,22 @@ class BoxAccountTest {
 
     @Test fun raceAndPortraitRequests() {
         val session = api.login(club, qr)
+        val day = api.periodRecords(session, 1, 14 * 86400L)
+        check("sorting=0" in day && "startDate=1970-01-14T00:00:00" in day && "endDate=1970-01-15T00:00:00" in day)
+        check("startDate=1970-01-08T00:00:00" in api.periodRecords(session, 7, 14 * 86400L))
+        check("startDate=1970-01-01T00:00:00" in api.periodRecords(session, 14, 14 * 86400L))
+        check(runCatching { api.periodRecords(session, 30) }.isFailure)
         val requests = api.pilotRecords(session, 7200)
         check(requests[0].contains("startDate=1970-01-01T01:59:00"))
         check(requests[1].contains("startDate=1970-01-01T00:59:00"))
+        check(requests.size == 4 && requests.take(2).all { "sorting=0" in it })
+        check(requests.drop(2).all { "sorting=1" in it })
+        val weekly = api.indexRecords(session, 14 * 86400L, 0)
+        check(weekly.size == 3 && "startDate=1970-01-08T00:00:00" in weekly.first())
+        check("sorting=1" in weekly.last() && "startDate=1970-01-01T00:00:00" in weekly.last())
+        val segmented = api.indexRecords(session, 14 * 86400L, 1)
+        check(segmented.all { "sorting=1" in it } && "startDate=1970-01-11T00:00:00" in segmented.first())
+        check(api.indexRecords(session, 14 * 86400L, 2).count { "sorting=0" in it } == 2)
         val photo = club.step("portrait", session.data, person = "63000000000000001")
         check(URI(photo.getString("url")).query.contains("personId=63000000000000001"))
         check(runCatching { club.step("portrait", session.data, person = "0") }.isFailure)
@@ -163,6 +203,72 @@ class BoxAccountTest {
         }
         check(logins == 3 && fresh.code == restored.code)
         check(fresh.data.getJSONObject("signInAddress").getString("email") == "driver@example.org")
+    }
+
+    @Test fun ordersAndPdfStayInSelectedClub() {
+        val session = api.login(club, qr)
+        session.data.getJSONObject("routes").remove("orders.listV2")
+        val orders = api.orders(session)
+        check(orders.last().bills.isEmpty() && orders.first().date == "02.03.2026  01:04")
+        val bill = orders.first().bills.single()
+        check(bill.number == "23")
+        val pdf = "%PDF-1.6".encodeToByteArray()
+        val result = api.receipt(session, bill) {
+            check(URI(it.getString("url")).path == "/api/pdf/premium")
+            check(it.getString("method") == "POST" && it.getString("body") == """["abc"]""")
+            check(it.getJSONObject("headers").getString("Accept") == "application/pdf")
+            pdf
+        }
+        check(result.contentEquals(pdf))
+        check(runCatching { api.receipt(session, bill) { "<html>".encodeToByteArray() } }.exceptionOrNull() is IOException)
+        val wrongClub = ClubBill(api.clubs.first { it != club }, "abc", null)
+        check(runCatching { api.receipt(session, wrongClub) { pdf } }.isFailure)
+    }
+
+    @Test fun personalRaceCardsKeepTextAndSkipInvalidImages() {
+        val cards = api.raceCards(api.login(club, qr), PersonalRace("r-1", null, "", null, null))
+        check(cards.text == "Race results" && cards.images.single().decodeToString() == "card")
+        check(RaceCards(JSONObject()).images.isEmpty())
+    }
+
+    @Test fun editingAnOldCodeSendsOnlyTheReplacementToTheSameVenue() {
+        val saved = SavedBoxLogin(club.venue, "driver@example.org", "expired1", 1)
+        check(!saved.canSubmit("  ", null) && !saved.canSubmit(" EXPIRED1 ", "expired1"))
+        check(saved.canSubmit(" SAMPLE11 ", "expired1"))
+        val session = api.signInSaved(club, saved, " SAMPLE11 ")
+        check(session.code == "sample11" && logins == 1 && saved.code == "expired1")
+        check(SavedBoxLogin.fromSession(club, session.data)?.code == "sample11")
+    }
+
+    @Test fun savedCodeOnlyMatchesTheConfirmedEmailAndVenue() {
+        val sent = api.requestCode(club, " DRIVER@example.org ")
+        val session = api.confirmEmail(club, sent, " SAMPLE11 ")
+        val saved = checkNotNull(SavedBoxLogin.fromSession(club, session.data))
+        val other = api.clubs.first { it != club }
+        val hints = BoxLoginHints.forClub(club, listOf(saved), "other@example.org")
+        check(hints.email == "driver@example.org" && hints.match(club, " DRIVER@example.org ") === saved)
+        check(hints.match(club, "other@example.org") == null)
+        val suggested = BoxLoginHints.forClub(other, listOf(saved), hints.email)
+        check(suggested.email == hints.email && suggested.match(other, suggested.email) == null)
+        check(runCatching { api.signInSaved(other, saved) }.isFailure && logins == 2)
+        val result = api.signInSaved(club, saved)
+        check(logins == 3 && result.code == saved.code && !result.data.has("scannedCode"))
+        check(SavedBoxLogin.fromSession(club, api.login(club, qr).data) == null)
+        accepted = false
+        check(runCatching { api.signInSaved(club, saved) }.exceptionOrNull() is Rejected && logins == 5)
+    }
+
+    @Test fun licenseRecoveryRequiresAConfirmedTagAndPreservesLoginCode() {
+        val session = api.login(club, qr)
+        session.data.remove("raceLicenseTag")
+        val missing = BoxSession.restore(club, session.data)
+        check(missing.license == null)
+        accepted = false
+        check(api.recoverLicense(missing) === missing)
+        accepted = true
+        val recovered = api.recoverLicense(missing)
+        check(recovered.license?.contains("verified01") == true && recovered.code == qr.code)
+        check(api.recoverLicense(recovered) === recovered)
     }
 
     @Test fun loginRestoreAndClubIsolation() {

@@ -27,8 +27,11 @@ internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, update
         }
         SettingsGroup(R.string.live) {
             val options = RaceAssistant.options
-            SettingsLink(R.string.radio_title, stringResource(if (options.enabled) R.string.radio_on
-                else R.string.radio_off)) { radio = true }
+            SettingsLink(R.string.radio_title, stringResource(when {
+                !options.voiceEnabled -> R.string.radio_off
+                options.automaticStart -> R.string.radio_auto_start
+                else -> R.string.radio_manual
+            })) { radio = true }
             Toggle(R.string.race_banner, settings.banner, settings::showBanner)
             Caption(stringResource(R.string.race_banner_help))
         }
@@ -43,10 +46,39 @@ internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, update
                 }
             }
             Caption(stringResource(R.string.race_source_help))
+            if (settings.preferBox) {
+                HorizontalDivider()
+                Toggle(R.string.pilot_refresh, settings.refreshPilots, settings::setPilotRefresh)
+                Caption(stringResource(R.string.pilot_refresh_help))
+            }
         }
         UpdateSettings(updates, racing)
+        AppInfo(racing || updates.percent != null || updates.pendingInstall)
+        diagnostics()?.Settings(LocalPilots.current.club, close)
         if (radio) RadioSettings { radio = false }
         editing?.let { finish -> LayoutEditor(activity, settings, finish) { editing = null } }
+    }
+}
+
+@Composable
+internal fun SignInInfo() {
+    var show by rememberSaveable { mutableStateOf(false) }
+    SettingsLink(R.string.sign_in_info) { show = true }
+    if (show) DetailPage(stringResource(R.string.sign_in_info), { show = false }) {
+        androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { Text(stringResource(R.string.storage_enabled)) }
+            item { SettingsGroup(R.string.box_sign_in) {
+                Text(stringResource(R.string.box_service_info))
+                Text(stringResource(R.string.box_remember_help))
+            } }
+            item { SettingsGroup(R.string.primo) {
+                Text(stringResource(R.string.primo_service_info))
+                Text(stringResource(R.string.primo_remember_help))
+            } }
+            item { Text(stringResource(R.string.storage_files)) }
+            item { PrivacyLink() }
+        }
     }
 }
 
@@ -62,7 +94,7 @@ internal fun SettingsGroup(title: Int? = null, content: @Composable ColumnScope.
 }
 
 @Composable
-private fun SettingsLink(label: Int, value: String? = null, open: () -> Unit) {
+internal fun SettingsLink(label: Int, value: String? = null, open: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {

@@ -48,7 +48,7 @@ struct PrimoInput: Decodable {
         case .results:
             guard let heat, heat > 0, let html else { throw ArchiveError.format }
             let details = try PrimoArchiveParser.results(html, id: heat, replay: replay.map { Data($0.utf8) })
-            return try encoder.encode(resultsForDisplay(details.drivers))
+            return try encoder.encode(RaceReport(details))
         case .records:
             var groups = widget.map(PrimoRecordsParser.parseWidget) ?? []
             if let html, let records = PrimoRecordsParser.parseHallOfFame(html) { groups.append(records) }

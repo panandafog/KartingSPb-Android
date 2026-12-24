@@ -37,7 +37,7 @@ class PrimoRaceMonitorTest {
     }
 
     @Test fun radioUsesRealCrossingsWithoutACounter() {
-        val options = RadioOptions(enabled = true)
+        val options = RadioOptions()
         val radio = LapRadio(Club.PRIMO)
         val first = row.copy(laps = 0, last = 30000, passing = 1000, hasLapCount = false)
         val second = first.copy(last = 29000, passing = 30000)
@@ -54,7 +54,7 @@ class PrimoRaceMonitorTest {
             check(start.trackable(System.currentTimeMillis()))
             val tracker = RaceTracker(DisplayTarget(Club.PRIMO, start, start.rows.single(), pilot))
             val radio = LapRadio(Club.PRIMO)
-            val options = RadioOptions(enabled = true)
+            val options = RadioOptions()
             check(radio.step(start, tracker.driver, options) == null)
             val next = requireNotNull(stream.apply("l||3\nr12|*|28302"))
             check(tracker.update(next, System.currentTimeMillis()) == RaceUpdate.CURRENT)

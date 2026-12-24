@@ -7,6 +7,17 @@ class PersonalTimingTest {
     private val race = Board("Heat", listOf(row), null, phase = BoxPhase.RUNNING, raceID = "abc", received = 1000)
     private val archive = Board("", listOf(row.copy(publicId = 44)), null, raceID = "51")
 
+    @Test fun lapFillTracksTimeAndResetsAtTheNextCrossing() {
+        val lap = row.copy(lapStart = 1000, duration = 30000)
+        check(row.lapFraction(1000) == null)
+        check(lap.copy(duration = 0).lapFraction(1000) == null)
+        check(lap.lapFraction(500) == 0f)
+        check(lap.lapFraction(16000) == .5f)
+        check(lap.lapFraction(16016)!! > .5f)
+        check(lap.lapFraction(33000) == 1f)
+        check(lap.copy(lapStart = 33000).lapFraction(33000) == 0f)
+    }
+
     @Test fun directDriverMetricsAndIdentification() = TimingStream("premium", direct = true).use { stream ->
         val person = "90071992547409937"
         val frame = """{"S":1,"T":1,"E":2,"L":7,"D":[

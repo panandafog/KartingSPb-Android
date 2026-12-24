@@ -16,6 +16,27 @@ private fun JSONObject.moscowDate(key: String, withTime: Boolean = false): Strin
     return date.format(DateTimeFormatter.ofPattern(if (withTime) "dd.MM.yyyy  HH:mm" else "dd.MM.yyyy"))
 }
 
+internal class ClubBill(val club: BoxClub, val id: String, val number: String?)
+
+internal class ClubOrder(row: JSONObject, club: BoxClub) {
+    val title = row.value("displayName")
+    val date = row.moscowDate("placed", true)
+    val bills = row.optJSONArray("bills")?.objects().orEmpty().mapNotNull { item ->
+        item.value("id")?.let { ClubBill(club, it, item.value("number")) }
+    }
+}
+
+internal class RaceCards(row: JSONObject) {
+    val text = row.value("text")
+    val images = row.optJSONArray("images")?.let { cards ->
+        List(cards.length()) { cards.optString(it) }.mapNotNull { encoded ->
+            try {
+                java.util.Base64.getDecoder().decode(encoded).takeIf { it.size in 1..MAX_PHOTO_BYTES }
+            } catch (_: IllegalArgumentException) { null }
+        }
+    }.orEmpty()
+}
+
 internal class InboxMessage(row: JSONObject) {
     val title = row.value("title")
     val text = row.value("text")

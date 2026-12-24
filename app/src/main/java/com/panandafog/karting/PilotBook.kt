@@ -39,10 +39,14 @@ internal data class PilotRow(
 
 internal val LocalPilots = staticCompositionLocalOf<PilotBook> { error("No active club") }
 
-// One per club, recreated on an account change. Only favorites and the manual self-selection persist.
+// One per club, recreated on an account change. Private history and account details stay in memory.
 internal class PilotBook(context: Context, val club: Club, private val account: BoxAccount) {
     val radioScope = Any()
     private val prefs = context.getSharedPreferences("pilots-" + club.key, Context.MODE_PRIVATE)
+    private val evidence = PilotEvidence(context.cacheDir, club)
+    val historyStore = LiveHub.history(context, club)
+    private var choices = PilotChoices.read(prefs.getString("choices", null))
+    private val members = linkedMapOf<String, PilotRow>()
     private var favorites = runCatching {
         JSONArray(prefs.getString("favorites", "[]")).objects().map(PilotRow::decode)
     }.getOrDefault(emptyList())
@@ -63,12 +67,30 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
     suspend fun ownerId(): String? {
         if (target != null && owner == null) {
             val info = account.member(target)
-            owner = PilotRow(null, info.personId, info.name, info.alias)
+            lock.withLock {
+                owner = PilotRow(null, info.personId, info.name, info.alias)
+                rebuild()
+            }
         }
         return owner?.person
     }
     private var records: String? = null
+    // Both ranking tabs share these results. Replacing the signed-in book clears them.
+    val leaderboard = Snapshots<Int, List<BoxRank>>(3, budget = 6000, weight = { it.size })
+    private val periods = mutableMapOf<Int, String>()
+
+    suspend fun ranking(days: Int): List<BoxRank> {
+        val raw = account.rankings(target ?: throw IOException("Sign in required"), days)
+        val list = withContext(Dispatchers.Default) { BoxRank.decode(club, raw) }
+        lock.withLock {
+            periods[days] = raw
+            rebuild()
+        }
+        return list
+    }
     private val raceRecords = linkedMapOf<Long, List<String>>()
+    private var indexRecords = emptyList<String>()
+    private val searched = linkedSetOf<Long>()
     private var history: String? = null
     private var loaded = false
     var rows by mutableStateOf(favorites)
@@ -138,15 +160,15 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         rebuild()
     }
 
-    suspend fun observe(race: Race, drivers: List<Driver>) {
+    suspend fun observe(race: Race, drivers: List<Driver>, fetchRankings: Boolean = true) {
         val timestamp = runCatching {
             LocalDateTime.parse(race.date + " " + race.time, DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
                 .atZone(ZoneId.of("Europe/Moscow")).toEpochSecond()
         }.getOrNull()
-        observe(race.id, timestamp, drivers)
+        observe(race.id, timestamp, drivers, fetchRankings)
     }
 
-    suspend fun observe(heat: Long, timestamp: Long?, drivers: List<Driver>) = lock.withLock {
+    suspend fun observe(heat: Long, timestamp: Long?, drivers: List<Driver>, fetchRankings: Boolean = true) = lock.withLock {
         for (driver in drivers) {
             val id = driver.publicId ?: continue
             add(PilotRow(id, null, driver.name, driver.nickname))
@@ -154,26 +176,161 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
                 fact(id, heat, driver.nickname ?: driver.name, driver.bestKart ?: driver.kart, driver.best, timestamp)
             }
         }
-        rebuild()
+        val matched = if (club.usesBox && timestamp != null) {
+            historyStore.load()
+            val saved = historyStore.nearby(timestamp)
+            withContext(Dispatchers.Default) { finishPairs(club, saved, timestamp, drivers) }
+        } else emptyList()
+        rebuild(matched)
         timestamp
     }?.let { started ->
-        val session = target ?: return@let
-        if (started in raceRecords || drivers.none { it.publicId != null && it.best != null }) return@let
-        val rankings = optional(R.string.box_ranking) { account.raceRankings(session, started) } ?: return@let
+        if (fetchRankings && drivers.any { it.publicId != null && it.best != null }) rankingsFor(started)
+    }
+
+    private suspend fun rankingsFor(started: Long): List<String> {
+        val session = target ?: return emptyList()
+        raceRecords[started]?.let { return it }
+        val rankings = optional(R.string.box_ranking) { account.raceRankings(session, started) } ?: return emptyList()
         lock.withLock {
             raceRecords[started] = rankings
             if (raceRecords.size > 8) raceRecords.remove(raceRecords.keys.first())
+            searched.add(started)
+            if (searched.size > 512) searched.remove(searched.first())
             rebuild()
+        }
+        return rankings
+    }
+
+    suspend fun identify(race: PersonalRace, drivers: List<Driver>): List<Driver> = coroutineScope {
+        val start = race.start?.atZone(ZoneId.of("Europe/Moscow"))?.toEpochSecond()
+        val records = async {
+            if (start != null && drivers.any { it.person == null && it.best != null }) rankingsFor(start)
+            else emptyList()
+        }
+        val linked = PilotLinks.forHeat(club, race, drivers)
+        linked.archive?.let { observe(it, linked.roster, fetchRankings = false) }
+        val data = records.await()
+        val enriched = if (start == null || data.isEmpty()) linked.drivers else {
+            optional(R.string.box_ranking) {
+                withContext(Dispatchers.Default) { PilotLinks.enrich(club, linked.drivers, start, data) }
+            } ?: linked.drivers
+        }
+        rememberDrivers(enriched)
+        // Respect manual links, exclusions and ambiguous results when a public profile exists.
+        enriched.map { driver ->
+            val id = driver.publicId ?: return@map driver
+            driver.copy(person = rows.singleOrNull { it.id == id }?.person)
         }
     }
 
-    private suspend fun rebuild() {
-        val input = JSONObject().put("operation", "directory").put("signedIn", signedIn)
-            .put("rows", JSONArray((seeds.values + favorites + listOfNotNull(selected)).map { it.json() }))
-            .put("raceRecords", JSONArray(raceRecords.values.flatten()))
+    suspend fun restoreFinishes(finishes: List<LiveFinish>) = lock.withLock {
+        members.clear()
+        for (finish in finishes) for (driver in finish.drivers) {
+            val person = driver.person ?: continue
+            members.putIfAbsent(person, PilotRow(null, person, driver.name))
+        }
+        rebuild()
+    }
+
+    suspend fun rememberDrivers(drivers: List<Driver>) = lock.withLock {
+        val matches = drivers.mapNotNull { it.verifiedPair() }
+        if (matches.isNotEmpty()) rebuild(matches)
+    }
+
+    suspend fun rememberLive(id: Long, row: LiveRow) = lock.withLock {
+        val person = row.person ?: return@withLock
+        rebuild(listOf(PilotRow(id, person, row.name)))
+    }
+
+    private suspend fun rebuild(matches: List<PilotRow> = emptyList()) {
+        val input = choices.json().put("operation", "directory").put("signedIn", signedIn)
+            .put("rows", JSONArray((seeds.values + members.values + favorites + listOfNotNull(selected)).map { it.json() }))
+            .put("raceRecords", JSONArray(raceRecords.values.flatten() + indexRecords + periods.values))
             .put("facts", JSONArray(facts.values.toList())).put("owner", owner?.json())
             .put("selected", selected?.json()).put("records", records).put("history", history)
-        rows = withContext(Dispatchers.Default) { JSONArray(club.directory(input)).objects().map(PilotRow::decode) }
+        rows = withContext(Dispatchers.IO) {
+            if (!club.usesBox) return@withContext JSONArray(club.directory(input)).objects().map(PilotRow::decode)
+            evidence.restore()
+            evidence.remember(matches)
+            evidence.prepare(input)
+            val result = JSONObject(club.directory(input))
+            evidence.store(result)
+            result.getJSONArray("rows").objects().map(PilotRow::decode)
+        }
+    }
+
+    suspend fun link(archive: PilotRow, member: PilotRow): Boolean = lock.withLock {
+        if (!club.usesBox || rows.any { it.person != null && it.id != null &&
+                (it.id == archive.id || it.person == member.person) }) return@withLock false
+        choices = choices.connect(archive, member) ?: return@withLock false
+        prefs.edit { putString("choices", choices.json().toString()) }
+        rebuild()
+        true
+    }
+
+    suspend fun unlink(row: PilotRow) = lock.withLock {
+        val person = row.person ?: return@withLock
+        val id = row.id ?: return@withLock
+        if (rows.none { it.person == person && it.id == id }) return@withLock
+        choices = choices.disconnect(person)
+        // A combined favorite must not immediately relink the two profiles.
+        favorites = favorites.map { if (it.id == id && it.person == person) it.copy(person = null, alias = null) else it }
+        add(PilotRow(id, null, row.name))
+        members[person] = PilotRow(null, person, row.alias ?: row.name)
+        prefs.edit {
+            putString("choices", choices.json().toString())
+            putString("favorites", JSONArray(favorites.map { it.json() }).toString())
+        }
+        rebuild()
+    }
+
+    suspend fun lookupOlder(profile: PilotProfile, id: Long) {
+        if (target == null) return
+        val starts = profile.heats.mapNotNull { it.timestamp }.distinct().filterNot { it in searched }.take(3)
+        for (time in starts) {
+            if (rows.any { it.id == id && it.person != null }) break
+            rankingsFor(time)
+        }
+    }
+
+    suspend fun refreshIndex(now: Long) {
+        val session = target ?: return
+        val previous = prefs.getLong("indexCheck", 0)
+        if (now - previous in 0 until 86_400_000L) return
+        // A cancelled or failed pass should only consume one refresh interval.
+        prefs.edit { putLong("indexCheck", now - 86_400_000L + 900_000L) }
+        load(refresh = true)
+        val plan = prefs.getInt("indexPlan", 0)
+        optional(R.string.box_ranking) { account.indexRankings(session, now / 1000, plan) }?.let { slices ->
+            lock.withLock {
+                indexRecords = slices
+                rebuild()
+            }
+            prefs.edit { putInt("indexPlan", (plan + 1) % 3) }
+        }
+        val done = prefs.getString("reviewed", "").orEmpty().split(',').filter { it.isNotBlank() }
+        val processed = mutableListOf<String>()
+        val recent = optional(R.string.public_archive) { Archive.races(club).races }.orEmpty()
+        for (race in recent.filterNot { "a${it.id}" in done }.take(2)) {
+            val drivers = optional(R.string.public_archive) { Archive.results(club, race.id) } ?: continue
+            observe(race, drivers)
+            processed += "a${race.id}"
+        }
+        val races = history?.let { raw ->
+            optional(R.string.mine) { withContext(Dispatchers.Default) { PersonalResults.history(club.key, raw) } }
+        }.orEmpty()
+        val race = races.firstOrNull { it.start != null && "b${it.id}" !in done }
+        if (race != null) {
+            val drivers = optional(R.string.mine) { account.results(session, race) }
+            if (drivers != null) {
+                identify(race, drivers)
+                processed += "b${race.id}"
+            }
+        }
+        if (processed.isNotEmpty() || unavailable.isEmpty()) prefs.edit {
+            putLong("indexCheck", now)
+            putString("reviewed", (processed + done).take(32).joinToString(","))
+        }
     }
 
     suspend fun search(all: List<PilotRow>, query: String) = withContext(Dispatchers.Default) {

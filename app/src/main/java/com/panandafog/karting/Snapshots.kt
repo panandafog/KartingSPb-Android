@@ -50,7 +50,8 @@ internal class Snapshots<K : Any, V : Any>(
 internal data class RankingKey(val club: Club, val karts: Boolean, val days: Int)
 internal object PublicSnapshots {
     val rankings = Snapshots<RankingKey, List<Record>>(12, budget = 6000, weight = { it.size })
-    val kartAnalysis = Snapshots<Pair<Club, Int>, List<KartMetrics>>(8, lifetime = 90_000)
+    val kartSamples = Snapshots<Pair<Club, Int>, List<KartPage>>(8, lifetime = 90_000,
+        budget = 4 * 1024 * 1024, weight = { samples -> samples.sumOf { it.raw.length * 2 } })
     val profiles = Snapshots<Pair<Club, Long>, List<PilotProfile>>(16, budget = 4000,
         weight = { rows -> rows.sumOf { it.heats.size } })
     val primoKarts = Snapshots<Int, List<PrimoKart>>(4, budget = 5000,

@@ -26,11 +26,13 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
         }
     }
     if (!karts && config != null && !showPublic) {
+        diagnostics()?.Source(Provider.APEX)
         RankingDivider()
         PrimoBestTimes(account, config, refresh, covered)
         return
     }
     if (karts) {
+        diagnostics()?.Source(Provider.KART_CENTER)
         var selected by rememberSaveable(days) { mutableStateOf<Int?>(null) }
         var average by rememberSaveable { mutableStateOf(false) }
         val scores = cachedList(PublicSnapshots.primoKarts, days, refresh to retry) { Primo.karts(days) }
@@ -77,6 +79,13 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
             else TextButton(signIn, Modifier.fillMaxWidth()) { Text(stringResource(R.string.primo_prompt)) }
         }
         val records = cachedList(PublicSnapshots.primoGroups, Unit, refresh to retry) { Primo.records() }
+        (records as? Load.Ready)?.items?.let { groups ->
+            diagnostics()?.Source(when {
+                groups.all { it.archive } -> Provider.KART_CENTER
+                groups.none { it.archive } -> Provider.APEX
+                else -> Provider.APEX_AND_CENTER
+            })
+        }
         var search by rememberSaveable { mutableStateOf("") }
         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             singleLine = true, label = { Text(stringResource(R.string.primo_search)) })

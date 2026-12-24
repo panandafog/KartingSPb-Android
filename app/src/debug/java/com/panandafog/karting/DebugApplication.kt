@@ -1,0 +1,157 @@
+package com.panandafog.karting
+
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
+import kotlinx.coroutines.*
+
+internal class DebugApplication : Application(), Diagnostics {
+    private val prefs by lazy { getSharedPreferences("debug", MODE_PRIVATE) }
+    private var sources by mutableStateOf(false)
+    private var enabled by mutableStateOf(false)
+    private var useSpinner by mutableStateOf(false)
+    override val spinner get() = enabled && useSpinner
+    override var banner by mutableStateOf<Club?>(null)
+        private set
+    override fun dismiss() { banner = null }
+    private val report = DebugReport(Build.VERSION.SDK_INT)
+
+    override fun onCreate() {
+        super.onCreate()
+        sources = prefs.getBoolean("sources", false)
+        enabled = prefs.getBoolean("enabled", false)
+        useSpinner = prefs.getBoolean("spinner", false)
+    }
+
+    @Composable
+    override fun Settings(club: Club, close: () -> Unit) {
+        SettingsGroup(R.string.debug_title) {
+            Toggle(R.string.debug_sources, sources) {
+                sources = it
+                prefs.edit { putBoolean("sources", it) }
+            }
+            Toggle(R.string.debug_toggle, enabled) {
+                enabled = it
+                if (!it) dismiss()
+                prefs.edit { putBoolean("enabled", it) }
+            }
+            if (enabled) {
+                Caption(stringResource(R.string.debug_help))
+                Toggle(R.string.debug_spinner, useSpinner) {
+                    useSpinner = it
+                    prefs.edit { putBoolean("spinner", it) }
+                }
+                SettingsLink(R.string.debug_banner, stringResource(club.title)) {
+                    banner = club
+                    close()
+                }
+                if (club.usesBox) key(club) { Catalogue(club) }
+            }
+        }
+    }
+
+    @Composable
+    private fun Catalogue(club: Club) {
+        var result by remember { mutableStateOf<String?>(null) }
+        var loading by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        TextButton(onClick = {
+            loading = true
+            result = null
+            scope.launch {
+                try {
+                    result = withContext(Dispatchers.IO) {
+                        val api = ActivityBox(this@DebugApplication)
+                        val venue = api.clubs.single { it.key == club.key }
+                        report.catalogue(club, api.guestCatalogue(venue))
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    result = report.catalogue(club, null)
+                } finally {
+                    loading = false
+                }
+            }
+        }, enabled = !loading) { Text(stringResource(R.string.debug_catalogue)) }
+        Caption(stringResource(R.string.debug_catalogue_help))
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        result?.let { text ->
+            Caption(text)
+            Copy { text }
+        }
+    }
+
+    @Composable
+    private fun Copy(build: () -> String) {
+        val label = stringResource(R.string.debug_copy)
+        TextButton({
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, build()))
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, R.string.debug_copied, Toast.LENGTH_SHORT).show()
+        }) { Text(label) }
+    }
+
+    @Composable
+    override fun Source(source: Provider) {
+        if (!sources) return
+        val title = when (source) {
+            Provider.ARCHIVE -> stringResource(R.string.public_archive)
+            Provider.ACTIVITY_BOX -> "Activity Box"
+            Provider.APEX -> "Apex Timing"
+            Provider.PRIMO_MOBILE -> "app.primokarting.ru"
+            Provider.PRIMO_COMBINED -> "Apex Timing + app.primokarting.ru"
+            Provider.KART_CHRONO -> "Kart Chrono"
+            Provider.KART_CENTER -> "Kart-Center"
+            Provider.APEX_AND_CENTER -> "Apex Timing + Kart-Center"
+            Provider.ARCHIVE_AND_BOX -> stringResource(R.string.public_archive) + " + Activity Box"
+            Provider.SAVED_LIVE -> stringResource(R.string.debug_saved)
+            Provider.SAMPLE -> stringResource(R.string.sample_race)
+        }
+        Box(Modifier.padding(horizontal = 12.dp)) { Caption(stringResource(R.string.debug_source, title)) }
+    }
+
+    @Composable
+    override fun Account(club: Club, signedIn: Boolean, loaded: Boolean, license: Boolean?) {
+        if (enabled) Copy { report.account(club, signedIn, loaded, license) }
+    }
+
+    @Composable
+    override fun Pilot(row: PilotRow) {
+        val book = LocalPilots.current
+        Source(when {
+            row.id == null -> Provider.ACTIVITY_BOX
+            row.person == null -> Provider.ARCHIVE
+            else -> Provider.ARCHIVE_AND_BOX
+        })
+        if (enabled) Copy { report.pilot(book.club, row, book.rows) }
+    }
+
+    @Composable
+    override fun Results(club: Club, source: Provider, drivers: List<Driver>) {
+        if (sources || enabled) Column {
+            Source(source)
+            if (enabled) Copy { report.results(club, source, drivers) }
+        }
+    }
+
+    @Composable
+    override fun Live(club: Club, board: Board?, display: Boolean) {
+        if (!display && board != null) Source(liveSource(club, board))
+        if (!enabled) return
+        val feed = LocalMonitor.current.feeds.getValue(club)
+        Copy {
+            val now = System.currentTimeMillis()
+            report.live(club, board, now, display, feed.participant(now) != null)
+        }
+        if (!display && board != null) VoicePreview(club, board)
+    }
+}

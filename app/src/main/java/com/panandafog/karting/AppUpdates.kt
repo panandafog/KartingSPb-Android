@@ -27,7 +27,7 @@ internal class AppUpdates(private val app: Application) : AndroidViewModel(app) 
     private val installed = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
     private val directory = File(app.cacheDir, "updates")
     private var ready: File? = null
-    val current = installed.versionName.orEmpty()
+    val installedVersion = "${installed.versionName ?: "—"} (${installed.longVersionCode})"
 
     var automatic by mutableStateOf(prefs.getBoolean("automatic", true))
         private set

@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 
@@ -59,6 +58,12 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Caption(listOfNotNull(heat.date, heat.track, heat.kart).joinToString(" · "))
+                val source = when {
+                    roster == null -> Provider.APEX
+                    standings == null -> Provider.PRIMO_MOBILE
+                    else -> Provider.PRIMO_COMBINED
+                }
+                diagnostics()?.Results(Club.PRIMO, source, results.values.filterNotNull())
                 if (failed) PrimoRetry(::reload)
                 else if (roster == null && standings.isNullOrEmpty()) LoadingRows()
             }
@@ -91,11 +96,11 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
                     PrimoAvatar(account.directory, pilot.member, pilot.name)
                 }, {
                     val kart = web?.kart?.let { stringResource(R.string.kart, it) }
-                    val laps = loaded?.let { stringResource(R.string.laps, it.laps.size) }
+                    val laps = loaded?.let { stringResource(R.string.laps, it.count ?: it.laps.count { lap -> lap.counted && lap.number > 0 }) }
                     Caption(listOfNotNull(kart, laps).joinToString(" · "))
                     if (!pilot.available || (pilot.id in results && loaded == null)) Caption(stringResource(R.string.primo_unavailable))
                     if (web != null) TextButton({ linked = web }) { Text(stringResource(R.string.pilot_profile)) }
-                }, colors[pilot.best ?: web?.best], if (pilot.available) ({ selected = pilot }) else null)
+                }, tint = colors[pilot.best ?: web?.best], open = if (pilot.available) ({ selected = pilot }) else null)
             }
             // Keep the full web classification when the mobile roster cannot be linked reliably.
             if (rows.any { row -> row.link == null || mobile.none { it.member == row.link } }) {
@@ -107,16 +112,22 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
                         PrimoAvatar(account.directory, row.link, row.name)
                     },
                         { row.kart?.let { Caption(stringResource(R.string.kart, it)) } },
-                        colors[row.best], if (row.link != null) ({ linked = row }) else null)
+                        tint = colors[row.best], open = if (row.link != null) ({ linked = row }) else null)
                 }
             }
         }
     }
+    fun withKart(pilot: PrimoParticipant): Driver? {
+        val result = results[pilot.id] ?: return null
+        val kart = standings?.singleOrNull { pilot.member != null && it.link == pilot.member }?.kart
+        return if (kart != null) result.copy(kart = kart) else result
+    }
     analysis?.let { page ->
         DetailPage(stringResource(page.title), { analysis = null }) {
-            val drivers = available.mapNotNull { results[it.id] }
+            val participants = available.mapNotNull { pilot -> withKart(pilot)?.let { pilot to it } }
+            val drivers = participants.map { it.second }
             val loading = available.any { it.id !in results && it.id !in errors }
-            fun participant(driver: Driver) = available.singleOrNull { results[it.id] === driver }
+            fun participant(driver: Driver) = participants.firstOrNull { it.second === driver }?.first
             val avatar: @Composable (Driver, Modifier) -> Unit = { driver, modifier ->
                 PrimoAvatar(account.directory, participant(driver)?.member, driver.name, modifier)
             }
@@ -127,7 +138,8 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
             }
             when (page) {
                 RaceAnalysis.CHARTS -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    if (drivers.isNotEmpty()) PrimoCharts(drivers, avatar)
+                    val slots = available.indices.filter { results[available[it].id] != null }
+                    if (drivers.isNotEmpty()) LapChart(drivers, slots) { index, modifier -> avatar(drivers[index], modifier) }
                     else if (!loading) Caption(stringResource(R.string.primo_unavailable))
                 }
                 RaceAnalysis.PACE -> {
@@ -142,11 +154,9 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
     }
     selected?.let { pilot ->
         DetailPage(pilot.name, { selected = null }) {
-            val result = results[pilot.id]
+            val result = withKart(pilot)
             when {
-                result != null -> LapTable(result.copy(kart = standings?.singleOrNull {
-                    pilot.member != null && it.link == pilot.member
-                }?.kart))
+                result != null -> LapTable(result)
                 pilot.id in errors -> PrimoRetry(::reload)
                 pilot.id in results -> Text(stringResource(R.string.primo_unavailable), Modifier.padding(16.dp))
                 else -> LoadingRows()
@@ -158,25 +168,5 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) { PrimoProfile(account, requireNotNull(row.link), row.name) }
         }
-    }
-}
-
-@Composable
-private fun PrimoCharts(drivers: List<Driver>, avatar: @Composable (Driver, Modifier) -> Unit) {
-    var sector by remember { mutableIntStateOf(-1) }
-    val sectors = (0..4).filter { index -> drivers.any { d -> d.laps.any { it.sectors.getOrNull(index) != null } } }
-    if (sectors.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(sector == -1, { sector = -1 }, { Text(stringResource(R.string.lap)) })
-        for (i in sectors) FilterChip(sector == i, { sector = i }, { Text("S" + (i + 1)) })
-    }
-    val lines = if (sector == -1) drivers else drivers.map { driver ->
-        driver.copy(laps = driver.laps.mapNotNull { lap ->
-            lap.sectors.getOrNull(sector)?.let { ms -> lap.copy(milliseconds = ms, time = lapTime(ms)) }
-        })
-    }
-    key(sector, drivers.size) {
-        if (lines.any { d -> d.laps.any { it.milliseconds > 0 } }) {
-            LapChart(lines) { index, modifier -> avatar(drivers[index], modifier) }
-        } else Caption(stringResource(R.string.primo_unavailable))
     }
 }

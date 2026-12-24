@@ -27,7 +27,7 @@ private struct ProtocolInput: Decodable {
     let history: String?
     let laps: String?
 
-    func results() throws -> [Driver] {
+    func results() throws -> RaceReport {
         let primary = session.map { Data($0.utf8) }
         let details = history.map { Data($0.utf8) }
         let source: Data
@@ -37,16 +37,16 @@ private struct ProtocolInput: Decodable {
             source = details
         } else if let primary,
                   (try? JSONDecoder().decode([ActivityBoxRaceParser.Participant].self, from: primary))?.isEmpty == true {
-            return []
+            return RaceReport(HeatDetails())
         } else {
             throw ArchiveError.format
         }
         let heat = try ActivityBoxRaceParser.details(race, results: source, laps: laps.map { Data($0.utf8) },
                                                       history: source == details ? nil : details)
         let personalID = race.personalDriver(in: heat)
-        var rows = resultsForDisplay(heat.drivers)
-        for index in rows.indices { rows[index].personal = heat.drivers[index].id == personalID }
-        return rows
+        var report = RaceReport(heat)
+        for index in report.rows.indices { report.rows[index].personal = heat.drivers[index].id == personalID }
+        return report
     }
 }
 

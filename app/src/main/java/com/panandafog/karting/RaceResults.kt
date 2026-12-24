@@ -25,7 +25,7 @@ private val leaderLap = Regex("Lap +([0-9]+)", RegexOption.IGNORE_CASE)
 private val lapsBehind = Regex("[+]?([0-9]+) +Laps?", RegexOption.IGNORE_CASE)
 
 @Composable
-private fun resultGapLabel(raw: String, hasLapCount: Boolean): String? {
+internal fun resultGapLabel(raw: String, hasLapCount: Boolean): String? {
     val gap = raw.trim()
     val lap = leaderLap.matchEntire(gap)?.groupValues?.get(1)
     // Primo puts the leader's current lap in the gap column, one ahead of completed laps.
@@ -104,7 +104,7 @@ internal fun PaceList(
                 val delta = pace.median - requireNotNull(drivers.first().pace).median
                 val gap = if (delta > 0) "+" + lapTime(delta) else null
                 Caption(listOfNotNull(gap, stringResource(R.string.laps, pace.count)).joinToString(" · "))
-            }, colors[pace.median]) { open(driver) }
+            }, tint = colors[pace.median]) { open(driver) }
         }
     }
 }
@@ -115,26 +115,40 @@ internal fun DriverAvatar(driver: Driver, modifier: Modifier) {
     PublicAvatar(driver.publicId, driver.name, person, modifier)
 }
 
+internal fun personalResult(drivers: List<Driver>, person: String?, archive: Long?): Driver? {
+    if (drivers.any { it.personal }) return drivers.singleOrNull { it.personal }
+    return drivers.singleOrNull {
+        when {
+            person != null && it.person != null -> person == it.person
+            else -> archive != null && archive == it.publicId
+        }
+    }
+}
+
 internal fun LazyListScope.driverRows(
     drivers: List<Driver>, personal: Driver? = null, profile: ((Long) -> Unit)? = null,
-    primo: PrimoLinks? = null, open: (Driver) -> Unit
+    primo: PrimoLinks? = null, source: Provider = Provider.ARCHIVE, book: PilotBook? = null, open: (Driver) -> Unit
 ) {
-    fun mine(driver: Driver) = driver === personal || primo?.mine(driver) == true
+    val owner = personal ?: book?.let { personalResult(drivers, it.ownerPerson, it.myArchiveId) }
+    fun mine(driver: Driver) = driver === owner || primo?.mine(driver) == true
     fun openProfile(driver: Driver): (() -> Unit)? =
         if (profile != null && driver.publicId != null) ({ profile(driver.publicId) }) else primo?.open(driver)
     fun action(driver: Driver): (() -> Unit)? =
-        if (driver.laps.isEmpty()) openProfile(driver) else ({ open(driver) })
+        if (driver.laps.isEmpty() && !driver.details.hasData && driver.gap == null && driver.nickname == null &&
+            (driver.person == null || driver.publicId != null)) openProfile(driver) else ({ open(driver) })
     val avatar: @Composable (Driver, Modifier) -> Unit = { driver, modifier ->
         if (primo != null) primo.Avatar(driver, modifier)
         else DriverAvatar(driver, modifier)
     }
     val bestColors = PaceColors(drivers.mapNotNull { displayedLap(it.best) })
+    if (BuildConfig.DEBUG) item { diagnostics()?.Results(LocalPilots.current.club, source, drivers) }
     val podium = podiumOrder(drivers) { it.position }
     if (podium.isNotEmpty()) item {
         RacePodium(podium, bestColors, Driver::name, Driver::best, ::action, avatar)
     }
+    raceSummary(drivers)
     val comparison = drivers.filter { it.pace != null }.sortedBy { it.pace?.order }
-    val charts = drivers.any { d -> d.laps.count { it.milliseconds > 0 } > 1 }
+    val charts = drivers.any(::canChart) || publishedSectors(drivers).isNotEmpty()
     if (charts || comparison.size > 1) item {
         var page by rememberSaveable { mutableStateOf<RaceAnalysis?>(null) }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -169,6 +183,12 @@ internal fun LazyListScope.driverRows(
             if (primo != null && showProfile != null && driver.laps.isNotEmpty()) {
                 TextButton(showProfile) { Text(stringResource(R.string.pilot_profile)) }
             }
-        }, bestColors[driver.best], action(driver))
+        }, tint = bestColors[driver.best], open = action(driver))
+    }
+    drivers.firstOrNull()?.details?.report?.source?.let { url ->
+        item {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            TextButton({ context.openClubLink(url) }) { Text(stringResource(R.string.report_source)) }
+        }
     }
 }

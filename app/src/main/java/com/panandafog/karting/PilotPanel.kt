@@ -34,7 +34,7 @@ internal fun PilotPanel(club: Club, id: Long, initialRace: PilotHeat? = null, ex
         // Profile heat IDs always refer to the public archive, even for Drive.
         val loaded = read { Archive.results(club, selected.id, publicCatalog = true) }
         protocol = loaded
-        if (loaded is Load.Ready && book.signedIn) book.observe(selected.id, selected.timestamp, loaded.items)
+        if (loaded is Load.Ready && book.club.usesBox) book.observe(selected.id, selected.timestamp, loaded.items)
     }
     val back = {
         when {
@@ -49,7 +49,8 @@ internal fun PilotPanel(club: Club, id: Long, initialRace: PilotHeat? = null, ex
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = back) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
                 Column(Modifier.weight(1f)) {
-                    Caption(stringResource(R.string.public_archive) + " · " + stringResource(club.title))
+                    Caption(stringResource(club.title))
+                    if (driver != null) diagnostics()?.Source(Provider.ARCHIVE)
                     Text(driver?.name ?: race?.name ?: stringResource(R.string.pilot_profile),
                         style = MaterialTheme.typography.titleLarge)
                     race?.let { Caption(it.date) }
@@ -57,15 +58,22 @@ internal fun PilotPanel(club: Club, id: Long, initialRace: PilotHeat? = null, ex
             }
             HeaderDivider()
             val person = driver
+            val saved = book.rows.firstOrNull { it.id == id }
             when {
                 person != null -> LapTable(person)
                 race != null -> Results(protocol, rosterScroll, { retry++ }) { items ->
-                    driverRows(items) { driver = it }
+                    driverRows(items, book = book) { driver = it }
+                }
+                profile == Load.Error && saved != null -> LazyColumn(contentPadding = PaddingValues(16.dp)) {
+                    item { PilotSummary(saved) }
+                    item { Caption(stringResource(R.string.failed)) }
+                    item { TextButton({ refresh++ }) { Text(stringResource(R.string.retry)) } }
                 }
                 else -> Results(profile, historyScroll, { refresh++ }) { data ->
                     val pilot = data.single()
                     item {
-                        PilotSummary(book.rows.firstOrNull { it.id == id } ?: PilotRow(id, null, pilot.name))
+                        PilotSummary(saved ?: PilotRow(id, null, pilot.name))
+                        OlderPilotLookup(id, pilot)
                         val races = pilot.races?.let { stringResource(R.string.race_count, it) }
                         val laps = pilot.laps?.let { stringResource(R.string.laps, it) }
                         Caption(listOfNotNull(races, laps).joinToString("  ·  "))

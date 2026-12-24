@@ -41,7 +41,7 @@ internal val Club.address get() = when (this) {
     Club.PRIMO -> R.string.address_primo
 }
 
-private fun Context.openClubLink(url: String) {
+internal fun Context.openClubLink(url: String) {
     try {
         startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
     } catch (_: ActivityNotFoundException) {
@@ -119,12 +119,14 @@ internal fun ClubHome(model: RacesModel, account: BoxAccount, refresh: Int, scro
                 Text(stringResource(R.string.mine))
             }
         }
+        if (club.usesBox) item { SavedFinishesLink() }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.races), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 TextButton(archive) { Text(stringResource(R.string.full_archive)) }
             }
         }
+        if (BuildConfig.DEBUG) item { diagnostics()?.Source(club.raceSource) }
         when (val history = model.history) {
             Load.Loading -> item { LoadingRows() }
             Load.Error -> item {

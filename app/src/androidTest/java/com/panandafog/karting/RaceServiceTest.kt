@@ -29,10 +29,40 @@ class RaceServiceTest {
         while (!condition()) delay(100)
     }
 
+    @Test fun manualSelectionIsIndependentOfPersonalRaceDetection() = runBlocking {
+        assumeTrue(RadioOptions.read(app).voiceEnabled)
+        val driver = LiveRow("12", "A", "3", 1, 2, 33000, 33025)
+        val board = Board("Heat", listOf(driver), null, phase = BoxPhase.RUNNING, raceID = "manual")
+        val boards = MutableStateFlow(board)
+        val target = DisplayTarget(Club.PREMIUM, board, driver)
+        withContext(Dispatchers.Main) {
+            RaceAssistant.init(app)
+            RaceAssistant.visibility(true)
+            try {
+                val monitor = RaceMonitor()
+                check(RaceAssistant.startVoice(target, board) { boards })
+                val run = checkNotNull(RaceAssistant.active)
+                check(run.selected && run.voiceActive)
+                RaceAssistant.check(monitor, emptyMap(), null)
+                check(RaceAssistant.active === run && monitor.feeds.values.all { it.mine == null })
+                check(!RaceAssistant.startVoice(target, board) { boards })
+                run.stopVoice()
+                check(RaceAssistant.active == null)
+                check(RaceAssistant.startVoice(target, board) { boards })
+                boards.value = board.copy(raceID = "next")
+                awaitState { RaceAssistant.active == null }
+                check(!RaceAssistant.startVoice(target, boards.value) { boards })
+            } finally {
+                RaceAssistant.active?.end()
+                RaceAssistant.visibility(false)
+            }
+        }
+    }
+
     @Test fun followsOnlyTheCurrentHeatAfterLeavingTheApp() = runBlocking {
         assumeTrue(RaceService.canNotify(app))
         val options = RadioOptions.read(app)
-        assumeTrue(options.background && !options.enabled)
+        assumeTrue(options.background)
         val driver = LiveRow("12", "A", "3", 1, 2, 33000, 33025)
         val initial = Board("Heat", listOf(driver), null, phase = BoxPhase.RUNNING, raceID = "7")
         val boards = MutableStateFlow(initial)
@@ -57,7 +87,7 @@ class RaceServiceTest {
     @Test fun primoDetectionToBackgroundNotification() = runBlocking {
         assumeTrue(RaceService.canNotify(app))
         val options = RadioOptions.read(app)
-        assumeTrue(options.background && !options.enabled)
+        assumeTrue(options.background)
         val pilot = PrimoPilot("87901", "Blue")
         val row = LiveRow("r12", "Blue", "7", 2, 4)
         val initial = Board("Heat", listOf(row), null, raceID = "alpha", state = BoxPhase.RUNNING)
@@ -135,13 +165,19 @@ class RaceServiceTest {
     @Test fun checkSystemVoiceWithoutPlayback() = runBlocking {
         withContext(Dispatchers.Main) {
             val speech = RaceSpeech(app)
+            val sample = RaceSpeech(app)
             try {
                 speech.prepare(true)
+                sample.prepareSample(VoiceOptions())
+                awaitState { sample.status != R.string.radio_starting }
+                check(sample.status == R.string.radio_ready) { app.getString(sample.status) }
                 awaitState { speech.status != R.string.radio_starting }
-                check(speech.status == R.string.radio_headset || speech.status == R.string.radio_ready) {
-                    app.getString(speech.status)
-                }
-            } finally { speech.close() }
+                val expected = if (speech.headphonesConnected()) R.string.radio_ready else R.string.radio_headset
+                check(speech.status == expected) { app.getString(speech.status) }
+            } finally {
+                sample.close()
+                speech.close()
+            }
         }
     }
 }

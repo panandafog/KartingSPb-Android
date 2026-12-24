@@ -21,11 +21,13 @@ class BoxClub(val key: String, val title: Int, internal val config: JSONObject) 
         step: String, session: JSONObject? = null, response: String? = null,
         guest: String? = null, code: String? = null, action: String? = null, race: String? = null,
         previous: JSONObject? = null, email: String? = null, person: String? = null,
-        started: Long? = null, earlier: Boolean = false, fields: JSONObject? = null, photo: ByteArray? = null
+        started: Long? = null, earlier: Boolean = false, fields: JSONObject? = null, photo: ByteArray? = null,
+        points: Boolean = false, periodEnd: Long? = null, bill: String? = null
     ): JSONObject {
         val input = JSONObject().put("step", step).put("club", config).put("previous", previous).put("session", session)
             .put("fields", fields).put("photo", photo?.let { java.util.Base64.getEncoder().encodeToString(it) })
             .put("started", started).put("earlier", earlier)
+            .put("points", points).put("periodEnd", periodEnd).put("bill", bill)
             .put("email", email).put("person", person).put("response", response).put("guest", guest).put("code", code).put("action", action).put("race", race)
         val output = NativeArchive.account(input.toString().encodeToByteArray(), key)
             ?: throw IOException("Invalid Activity Box response")

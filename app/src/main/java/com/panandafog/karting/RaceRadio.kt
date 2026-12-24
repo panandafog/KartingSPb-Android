@@ -1,42 +1,76 @@
 package com.panandafog.karting
 
 import android.content.Context
+import android.content.res.Configuration
+import java.util.Locale
 import androidx.core.content.edit
 import org.json.JSONObject
 
+internal data class VoiceOptions(val language: String = "", val voice: String = "", val speed: Int = 100) {
+    fun locale(system: Locale): Locale = if (language.ifEmpty { system.language } == "ru")
+        Locale.forLanguageTag("ru-RU") else Locale.US
+
+    fun strings(app: Context): Context {
+        val config = app.resources.configuration
+        val desired = locale(config.locales[0])
+        return app.createConfigurationContext(Configuration(config).apply { setLocale(desired) })
+    }
+
+    fun changeLanguage(value: String) = if (value == language) this else copy(language = value, voice = "")
+}
+
 internal data class RadioOptions(
-    val enabled: Boolean = false,
+    val automaticStart: Boolean = true,
     val headphones: Boolean = true,
     val background: Boolean = true,
     val frequency: Int = 1,
     val position: Boolean = true,
     val time: Boolean = true,
-    val delta: Boolean = true,
-    val records: Boolean = true,
+    val delta: Boolean = false,
+    val records: Boolean = false,
     val remaining: Boolean = true,
-    val finish: Boolean = true
+    val finish: Boolean = true,
+    val speech: VoiceOptions = VoiceOptions(),
+    val voiceEnabled: Boolean = true
 ) {
+    val requiresHeadphones get() = automaticStart && headphones
+
     fun save(context: Context) {
         context.getSharedPreferences("radio", Context.MODE_PRIVATE).edit {
-            putBoolean("enabled", enabled).putBoolean("headphones", headphones)
+            putBoolean("voiceEnabled", voiceEnabled)
+            putBoolean("automaticStart", automaticStart).putBoolean("headphones", headphones)
             .putBoolean("background", background).putInt("frequency", frequency)
             .putBoolean("position", position).putBoolean("time", time).putBoolean("delta", delta)
             .putBoolean("records", records).putBoolean("remaining", remaining).putBoolean("finish", finish)
+            .putString("language", speech.language).putString("voice", speech.voice).putInt("speed", speech.speed)
         }
     }
 
     companion object {
         fun read(context: Context) = with(context.getSharedPreferences("radio", Context.MODE_PRIVATE)) {
-            RadioOptions(getBoolean("enabled", false), getBoolean("headphones", true),
-                getBoolean("background", true), getInt("frequency", 1).coerceIn(1, 3),
-                getBoolean("position", true), getBoolean("time", true), getBoolean("delta", true),
-                getBoolean("records", true), getBoolean("remaining", true), getBoolean("finish", true))
+            val defaults = RadioOptions()
+            RadioOptions(
+                voiceEnabled = getBoolean("voiceEnabled", defaults.voiceEnabled),
+                automaticStart = getBoolean("automaticStart", defaults.automaticStart),
+                headphones = getBoolean("headphones", defaults.headphones),
+                background = getBoolean("background", defaults.background),
+                frequency = getInt("frequency", defaults.frequency).coerceIn(1, 3),
+                position = getBoolean("position", defaults.position),
+                time = getBoolean("time", defaults.time),
+                delta = getBoolean("delta", defaults.delta),
+                records = getBoolean("records", defaults.records),
+                remaining = getBoolean("remaining", defaults.remaining),
+                finish = getBoolean("finish", defaults.finish),
+                speech = VoiceOptions(getString("language", null)?.takeIf { it == "ru" || it == "en" }.orEmpty(),
+                    getString("voice", "").orEmpty(), getInt("speed", 100).coerceIn(70, 140))
+            )
         }
     }
 }
 
 internal data class RadioCue(val finish: Boolean, val record: Boolean, val previous: Int?, val remaining: Int?) {
-    fun message(context: Context, driver: LiveRow, options: RadioOptions): String {
+    fun message(app: Context, driver: LiveRow, options: RadioOptions): String {
+        val context = options.speech.strings(app)
         fun time(ms: Int): String {
             val value = (ms + 5L) / 10
             return context.getString(R.string.radio_seconds, (value / 100).toString(),
@@ -67,7 +101,7 @@ internal class LapRadio(private val club: Club) {
     private var state: JSONObject? = null
 
     fun step(board: Board, driver: LiveRow, options: RadioOptions): RadioCue? {
-        if (!options.enabled || board.disconnected) {
+        if (board.disconnected) {
             state = null
             return null
         }
@@ -88,6 +122,41 @@ internal class LapRadio(private val club: Club) {
 
 internal fun Board.trackable(now: Long) = fresh(now) && raceID != null &&
     (state == BoxPhase.RUNNING || state == BoxPhase.WARMUP)
+
+// A manual selection can also use a fresh live snapshot without a published heat ID.
+internal fun Board.canSelectVoice(now: Long) = fresh(now) && when (state) {
+    BoxPhase.RUNNING, BoxPhase.WARMUP -> true
+    BoxPhase.SNAPSHOT, null -> lastPassing?.let { now - it in -2000L..180_000L } == true || rows.any { it.currentLapTime != null }
+    else -> false
+}
+
+internal fun DisplayTarget.refreshed(board: Board?, now: Long, voice: Boolean): DisplayTarget? {
+    if (board == null || !board.fresh(now) || (voice && !board.canSelectVoice(now))) return null
+    val current = resolve(board) ?: return null
+    if (driver.name != current.name || driver.kart != current.kart) return null
+    return copy(initial = board, driver = current)
+}
+
+internal enum class VoiceMode { OFF, AUTOMATIC, MANUAL }
+
+// Keep a manual stop local to the detected heat, including after a service reconnect.
+internal class RaceVoicePolicy {
+    private val muted = mutableMapOf<Club, DisplayTarget>()
+
+    fun stop(target: DisplayTarget) { muted[target.club] = target }
+    fun resume(club: Club) { muted.remove(club) }
+
+    fun mode(current: VoiceMode, options: RadioOptions, club: Club, board: Board, now: Long,
+             headphonesConnected: () -> Boolean): VoiceMode = when {
+        !options.voiceEnabled -> VoiceMode.OFF
+        current == VoiceMode.MANUAL -> current
+        !options.automaticStart -> VoiceMode.OFF
+        current == VoiceMode.AUTOMATIC -> current // Keep the session while audio is paused.
+        !board.trackable(now) || muted[club]?.resolve(board) != null -> VoiceMode.OFF
+        options.requiresHeadphones && !headphonesConnected() -> VoiceMode.OFF
+        else -> VoiceMode.AUTOMATIC
+    }
+}
 
 internal enum class RaceUpdate { CURRENT, LOST, END, FINISH }
 

@@ -11,6 +11,21 @@ class PrimoTest {
         <tr><td>A</td><td>12</td><td>29.030</td></tr></table></div>"""
     private val date = """<p class="session-sub">Track — <time dateTime="2026-01-03T08:30:00.000Z"></time></p>"""
 
+    @Test fun comparePublishedSectorsAcrossTheNativeBridge() {
+        val html = """<h1>Race</h1>$date<h2>Final classification</h2><div><table>
+            <tr><th>Driver</th><th>Kart</th><th>S4</th><th>S5</th></tr>
+            <tr><td>A</td><td>12</td><td>6.200</td><td>5.710</td></tr>
+            <tr><td>B</td><td>13</td><td>6.100</td><td>5.800</td></tr></table></div>"""
+        val replay = """{"frames":[{"rows":[{"kart_no":"12","driver":"A","last_lap":"29.030","s5":"5.900","laps":3}]}]}"""
+        val drivers = Primo.parseResults(18, html, replay)
+        val published = publishedSectors(drivers).toMap()
+        check(published.keys == setOf(4, 5))
+        check(published[4]?.first() == ChartReading(1, 6100))
+        check(published[5]?.first() == ChartReading(0, 5710))
+        check(sectorIndices(drivers) == listOf(4))
+        check(chartLines(drivers, false, 4).single().values == mapOf(3 to 5900))
+    }
+
     @Test fun archiveReplayAndKartRanking() {
         check(!club.usesBox && !club.requests.directLive)
         check(club.requests.archive(0, 1700000000).url.endsWith("?to=2023-11-14"))

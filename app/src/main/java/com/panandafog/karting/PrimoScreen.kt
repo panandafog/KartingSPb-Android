@@ -21,6 +21,7 @@ internal fun PrimoScreen(account: PrimoAccount) {
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(pagePadding()),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val config = account.ranking
+            if (config == null) diagnostics()?.Account(Club.PRIMO, false, false, license = null)
             if (account.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             account.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             when {
@@ -56,6 +57,8 @@ private fun PrimoLogin(account: PrimoAccount) {
     }
     Button({ account.login(email, password, save) }, Modifier.fillMaxWidth(),
         enabled = !account.busy && email.isNotBlank() && password.isNotEmpty()) { Text(stringResource(R.string.login)) }
+    Caption(stringResource(if (save) R.string.primo_remember_help else R.string.sign_in_temporary))
+    SignInInfo()
 }
 
 @Composable
@@ -90,6 +93,9 @@ internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Stri
             }
         }
     }
+    diagnostics()?.Source(Provider.APEX)
+    if (linked == null) diagnostics()?.Account(Club.PRIMO, account.ranking != null, profile != null,
+        card?.value("qrPayload") != null)
     ProfileHeader(
         name = profile?.value("nickname") ?: fallback.orEmpty(), photo = avatar,
         payload = card?.value("qrPayload"), titleId = R.string.primo_card,

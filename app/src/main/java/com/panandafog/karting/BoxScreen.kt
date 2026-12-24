@@ -47,6 +47,10 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(pagePadding()),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (account.club == club) {
+                diagnostics()?.Source(Provider.ACTIVITY_BOX)
+                diagnostics()?.Account(selected, club in account.saved, profile != null, account.license != null)
+            }
             if (account.club != club || (account.busy && profile == null)) {
                 if (club in account.saved) {
                     LoadingRows(1)
@@ -69,30 +73,41 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                     }
                 }
                 BoxStats(profile)
+                val book = LocalPilots.current
+                val member = book.rows.firstOrNull { it.person == profile.personId }
+                    ?: PilotRow(null, profile.personId, profile.name, profile.alias, me = true)
+                PilotLinkControls(member)
+                SavedFinishesLink(profile.personId)
                 val races = (history as? Load.Ready)?.items
                 BoxRaceHistory(account, club, races)
                 AccountLinks(account, club, profile)
                 TextButton(onClick = { account.forget(club); account.select(club) }) { Text(stringResource(R.string.logout)) }
             } else {
                 Text(stringResource(R.string.box_sign_in), style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(account.email, { account.email = it }, label = { Text(stringResource(R.string.email)) },
+                OutlinedTextField(account.email, account::enterEmail, label = { Text(stringResource(R.string.email)) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true, readOnly = account.awaitingCode,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                if (account.awaitingCode) {
+                if (account.awaitingCode || account.hasCode) {
                     OutlinedTextField(account.emailCode, { account.emailCode = it }, singleLine = true,
                         label = { Text(stringResource(R.string.email_code)) }, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         visualTransformation = PasswordVisualTransformation())
+                    if (account.usingSavedCode) Caption(stringResource(R.string.box_code_hint))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.remember), Modifier.weight(1f))
                     Switch(account.remember, { account.remember = it })
                 }
-                if (account.awaitingCode) {
-                    Button(onClick = { account.connect(club, confirmEmail = true) }, enabled = account.emailCode.isNotBlank(),
+                Caption(stringResource(if (account.remember) R.string.box_remember_help else R.string.sign_in_temporary))
+                if (account.canSignIn) {
+                    Button(onClick = { account.connect(club, confirmEmail = true) },
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.login)) }
-                    TextButton(onClick = account::changeEmail) { Text(stringResource(R.string.change_email)) }
                 }
+                if (account.awaitingCode) TextButton(onClick = account::changeEmail) { Text(stringResource(R.string.change_email)) }
+                if (account.hasCode && club !in account.saved) {
+                    TextButton(onClick = account::forgetCode) { Text(stringResource(R.string.box_forget_code)) }
+                }
+                HorizontalDivider()
                 OutlinedButton(onClick = { account.requestCode(club) }, enabled = account.email.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(if (account.awaitingCode) R.string.resend else R.string.request_code))
@@ -103,6 +118,7 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                     camera.launch(Manifest.permission.CAMERA)
                 }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan, title)) }
                 account.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                SignInInfo()
                 if (club !in account.saved && !account.awaitingCode) publicProfile()
                 if (club in account.saved) {
                     TextButton(onClick = { account.connect(club) }) { Text(stringResource(R.string.retry)) }

@@ -114,7 +114,15 @@ internal fun Metric(label: Int, value: String) {
 }
 
 @Composable
-private fun ProgressPlot(points: List<TrendPoint>) {
+internal fun ProgressPlot(points: List<TrendPoint>, runningMean: Boolean = false) {
+    val averages = remember(points, runningMean) {
+        var total = 0L
+        if (runningMean) points.mapIndexed { index, point ->
+            total += point.ms
+            (total.toDouble() / (index + 1)).roundToInt()
+        } else emptyList()
+    }
+    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val fastest = remember(points) { points.minOf { it.ms } }
     val range = remember(points) { points.maxOf { it.ms } - fastest }
     var selected by remember(points) { mutableIntStateOf(points.lastIndex) }
@@ -138,8 +146,8 @@ private fun ProgressPlot(points: List<TrendPoint>) {
             detectTapGestures { selected = (it.x / size.width.coerceAtLeast(1) * points.lastIndex)
                 .roundToInt().coerceIn(0, points.lastIndex) }
         }) {
-        fun point(i: Int) = Offset(size.width * i / points.lastIndex,
-            if (range == 0) size.height / 2 else size.height * (points[i].ms - fastest) / range)
+        fun point(i: Int, time: Int = points[i].ms) = Offset(size.width * i / points.lastIndex,
+            if (range == 0) size.height / 2 else size.height * (time - fastest) / range)
         val path = Path()
         points.indices.forEach { index ->
             val p = point(index)
@@ -151,10 +159,20 @@ private fun ProgressPlot(points: List<TrendPoint>) {
         path.lineTo(0f, size.height)
         path.close()
         drawPath(path, primary.copy(alpha = .12f))
+        if (averages.isNotEmpty()) {
+            val mean = Path()
+            averages.forEachIndexed { index, ms ->
+                val p = point(index, ms)
+                if (index == 0) mean.moveTo(p.x, p.y) else mean.lineTo(p.x, p.y)
+            }
+            val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
+            drawPath(mean, secondary, style = Stroke(width = 1.5.dp.toPx(), pathEffect = dash))
+        }
         val cursor = point(selected)
         drawLine(primary.copy(alpha = .45f), cursor.copy(y = 0f), cursor.copy(y = size.height), 1.dp.toPx())
         drawCircle(primary, 5.dp.toPx(), cursor)
     }
+    if (averages.isNotEmpty()) Caption(stringResource(R.string.kart_running_average, lapTime(averages[selected])))
     Text(current.run.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         minLines = 2, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }

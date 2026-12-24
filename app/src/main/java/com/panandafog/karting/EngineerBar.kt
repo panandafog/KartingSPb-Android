@@ -1,6 +1,7 @@
 package com.panandafog.karting
 
 import android.Manifest
+import android.app.Application
 import androidx.core.content.edit
 import android.content.Context
 import android.content.Intent
@@ -40,48 +41,38 @@ internal fun RacePermission() {
 }
 
 @Composable
-internal fun EngineerBar(club: Club) {
-    var show by remember { mutableStateOf(false) }
-    val options = RaceAssistant.options
-    val run = RaceAssistant.active?.takeIf { it.club == club }
-    val stopped = RaceAssistant.isStopped(club, LocalMonitor.current.feeds.getValue(club).board)
-    val status = when {
-        stopped -> R.string.stopped
-        run?.lost == true -> R.string.reconnect
-        !options.enabled -> R.string.radio_off
-        run == null -> R.string.radio_waiting
-        else -> RaceAssistant.speech.status
-    }
+internal fun EngineerBar(run: RaceAssistant.RaceRun, openSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
         .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large)
         .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.radio_title), style = MaterialTheme.typography.titleSmall)
+            val row = run.tracker.driver
+            Text(listOfNotNull(stringResource(run.club.title), row.kart?.let { "#$it" }, row.name).joinToString(" · "),
+                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            val status = when {
+                run.lost -> R.string.reconnect
+                RaceAssistant.speech.status != R.string.radio_ready -> RaceAssistant.speech.status
+                run.backgroundActive -> R.string.radio_background_active
+                else -> R.string.radio_foreground
+            }
             Caption(stringResource(status))
         }
-        if (stopped && (options.enabled || options.background)) {
-            TextButton(RaceAssistant::resume) { Text(stringResource(R.string.radio_resume)) }
-        } else {
-            Switch(options.enabled, {
-                if (it) RaceAssistant.resume()
-                RaceAssistant.configure(options.copy(enabled = it))
-            })
-        }
-        IconButton({ show = true }) {
+        TextButton(run::stopVoice) { Text(stringResource(R.string.radio_voice_stop)) }
+        IconButton(openSettings) {
             Icon(painterResource(R.drawable.voice_controls), stringResource(R.string.radio_title),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    if (show) RadioSettings { show = false }
 }
 
 @Composable
 internal fun RadioSettings(close: () -> Unit) {
     val context = LocalContext.current
     val options = RaceAssistant.options
-    val speech = RaceAssistant.speech
-    val previewText = stringResource(R.string.radio_preview_text)
+    // The sample must never relax the output restrictions of an active race.
+    val app = context.applicationContext as Application
+    val sample = remember(app) { RaceSpeech(app) }
     val set = RaceAssistant::configure
     var preview by remember { mutableStateOf(false) }
     var notify by remember { mutableStateOf(RaceService.canNotify(context)) }
@@ -91,10 +82,29 @@ internal fun RadioSettings(close: () -> Unit) {
     val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         notify = RaceService.canNotify(context)
     }
-    DisposableEffect(Unit) {
-        onDispose { if (RaceAssistant.active == null || !RaceAssistant.options.enabled) speech.close() }
+    DisposableEffect(sample) {
+        onDispose { sample.close() }
+    }
+    LaunchedEffect(sample, options.speech) {
+        sample.prepareSample(options.speech)
     }
     MenuSheet(R.string.radio_title, close) {
+        SettingsGroup {
+            Toggle(R.string.radio_enabled, options.voiceEnabled) {
+                set(options.copy(voiceEnabled = it))
+            }
+            if (options.voiceEnabled) Toggle(R.string.radio_auto_start, options.automaticStart) {
+                preview = false
+                set(options.copy(automaticStart = it))
+            }
+            if (options.voiceEnabled && options.automaticStart) {
+                Toggle(R.string.radio_headphones, options.headphones) {
+                    preview = false
+                    set(options.copy(headphones = it))
+                }
+            }
+            if (options.voiceEnabled) Caption(stringResource(if (options.automaticStart) R.string.radio_auto_hint else R.string.radio_manual_hint))
+        }
         SettingsGroup {
             Toggle(R.string.radio_background, options.background) { set(options.copy(background = it)) }
             Caption(stringResource(R.string.radio_help))
@@ -112,19 +122,34 @@ internal fun RadioSettings(close: () -> Unit) {
             }
             if (options.background && RaceAssistant.backgroundFailed) Caption(stringResource(R.string.radio_no_background))
         }
-        SettingsGroup {
-            Toggle(R.string.radio_enabled, options.enabled) { set(options.copy(enabled = it)) }
-            Toggle(R.string.radio_headphones, options.headphones) {
-                if (preview) speech.stop()
-                preview = false
-                set(options.copy(headphones = it))
+        SettingsGroup(R.string.radio_voice) {
+            val voice = options.speech
+            val system = stringResource(R.string.radio_default)
+            VoiceChoice(R.string.radio_language, voice.language, listOf("" to system, "ru" to "Русский", "en" to "English")) {
+                set(options.copy(speech = voice.changeLanguage(it)))
             }
+            VoiceChoice(R.string.radio_voice, voice.voice, listOf("" to system) + sample.voices.map { it to it }) {
+                set(options.copy(speech = voice.copy(voice = it)))
+            }
+            Caption(stringResource(if (sample.fallback) R.string.radio_voice_missing else R.string.radio_voices_hint))
+            val rate = rememberSliderState(value = voice.speed.toFloat(), trackRange = 70f..140f, steps = 13)
+            LaunchedEffect(voice.speed) { rate.value = voice.speed.toFloat() }
+            Text(stringResource(R.string.radio_speed) + " · " + rate.value.toInt() + "%")
+            Slider(rate, onValueChange = { rate.value = it }, onValueChangeFinished = {
+                set(options.copy(speech = voice.copy(speed = kotlin.math.round(rate.value / 5).toInt() * 5)))
+            })
             TextButton({
                 preview = true
-                speech.prepare(options.headphones)
-                speech.speak(previewText)
+                sample.prepareSample(voice)
+                sample.speak(voice.strings(context).getString(R.string.radio_preview_text))
             }) { Text(stringResource(R.string.radio_preview)) }
-            if (preview || (RaceAssistant.active != null && options.enabled)) Caption(stringResource(speech.status))
+            when {
+                preview || sample.status == R.string.radio_unavailable -> Caption(stringResource(sample.status))
+                RaceAssistant.active?.voiceActive == true -> Caption(stringResource(RaceAssistant.speech.status))
+            }
+            if (voice != VoiceOptions()) TextButton({ set(options.copy(speech = VoiceOptions())) }) {
+                Text(stringResource(R.string.radio_reset))
+            }
         }
         SettingsGroup(R.string.radio_frequency) {
             listOf(R.string.radio_one, R.string.radio_every_two, R.string.radio_every_three).forEachIndexed { index, label ->
@@ -149,6 +174,26 @@ internal fun RadioSettings(close: () -> Unit) {
             }
         }
         TextButton(close, Modifier.fillMaxWidth()) { Text(stringResource(R.string.radio_done)) }
+    }
+}
+
+@Composable
+private fun VoiceChoice(title: Int, selected: String, choices: List<Pair<String, String>>, select: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton({ expanded = true }, Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Caption(stringResource(title))
+                Text(choices.firstOrNull { it.first == selected }?.second ?: choices.first().second)
+            }
+            Chevron(expanded = expanded)
+        }
+        DropdownMenu(expanded, { expanded = false }, Modifier.heightIn(max = 320.dp)) {
+            for ((value, label) in choices) DropdownMenuItem(text = { Text(label) }, onClick = {
+                expanded = false
+                select(value)
+            })
+        }
     }
 }
 

@@ -12,6 +12,62 @@ class PilotDirectoryTest {
     private val owner = PilotRow(null, member, "Rocket", favorite = true)
     private fun rows(input: JSONObject) = JSONArray(club.directory(input)).objects().map(PilotRow::decode)
 
+    @Test fun portraitsRequireAnUnambiguousResultOrCorroboratedRoster() {
+        val rocket = Driver("1", "Rocket", "7", "30.210", null, null, null, emptyList())
+        val other = rocket.copy(position = "2", name = "Other", best = "31.210", kart = "8")
+        val records = """[{"position":1,"participant":"Rocket","personId":$member,
+            "score":"30.210","kart":"7","date":"1970-01-01T00:00:00Z"},
+            {"position":2,"participant":"Other","personId":123,
+            "score":"31.210","kart":"8","date":"1970-01-01T00:00:00Z"}]"""
+        fun resolve(vararg rows: Driver) = PilotLinks.enrich(club, rows.toList(), 3600, listOf(records))
+        check(resolve(rocket).single().person == member)
+        check(resolve(rocket.copy(kart = "8")).single().person == null)
+        check(resolve(rocket, rocket.copy(position = "2")).all { it.person == null })
+        check(resolve(rocket.copy(kart = null)).single().person == null)
+        check(resolve(rocket.copy(kart = null), other).map { it.person } == listOf(member, "123"))
+        check(resolve(rocket.copy(person = "456")).single().person == "456")
+        val ambiguous = listOf(records, records.replace(member, "999"))
+        check(PilotLinks.enrich(club, listOf(rocket), 3600, ambiguous).single().person == null)
+    }
+
+    @Test fun manualLinksSurviveRelaunchAndRejectConflicts() {
+        val automatic = first.copy(person = member)
+        val people = JSONArray(listOf(first.json(), second.json(), owner.json(), automatic.json()))
+        fun resolve(choices: PilotChoices) = rows(PilotChoices.read(choices.json().toString()).json()
+            .put("operation", "directory").put("rows", people).put("signedIn", true).put("owner", owner.json()))
+        val choices = checkNotNull(PilotChoices().connect(second, owner))
+        check(choices.connect(first, owner) == null)
+        check(choices.connect(second, owner.copy(person = "456")) == null)
+        val linked = resolve(choices)
+        check(linked.size == 2 && linked.single { it.me && it.favorite }.id == 2L)
+        val restored = rows(PilotChoices.read(choices.json().toString()).json().put("operation", "directory"))
+        check(restored.single().name == "Driver" && restored.single().alias == "Rocket")
+        val search = JSONObject().put("operation", "filter").put("rows", JSONArray(restored.map { it.json() }))
+        for (query in listOf("Rocket", "Driver", "2", member)) {
+            check(JSONArray(club.directory(search.put("query", query))).getInt(0) == 0)
+        }
+        val unlinked = choices.disconnect(member)
+        check(resolve(unlinked).single { it.me }.id == null)
+        check(resolve(checkNotNull(unlinked.connect(first, owner))).single { it.me }.id == 1L)
+    }
+
+    @Test fun evidenceFromSeparateVisitsIsScopedAndAmbiguityCancelsALink() {
+        fun records(id: String) = JSONArray().put("""[{"position":1,"participant":"Rocket","personId":$id,
+            "score":"30.210","kart":"7","date":"1970-01-01T00:00:00Z"}]""")
+        val raw = JSONObject().put("operation", "directory").put("persistIndex", true)
+            .put("raceRecords", records(member))
+        val cache = JSONObject(club.directory(raw)).getString("index")
+        val next = JSONObject().put("operation", "directory").put("persistIndex", true)
+            .put("cachedIndex", cache).put("rows", JSONArray().put(first.json()))
+            .put("facts", JSONArray("""[{"id":1,"name":"Rocket","kart":"7","best":"30.210","heat":11,"time":3600}]"""))
+        fun matched(track: Club) = JSONObject(track.directory(next)).getJSONArray("rows")
+            .objects().map(PilotRow::decode).single { it.id == 1L }.person
+        check(matched(Club.REVO) == null)
+        check(matched(club) == member)
+        next.put("raceRecords", records("123456"))
+        check(matched(club) == null)
+    }
+
     @Test fun nicknameAloneDoesNotLinkAndSavedSelectionIsIgnoredAfterLogin() {
         val input = JSONObject().put("operation", "directory")
             .put("rows", JSONArray(listOf(first.json(), second.json(), owner.json())))

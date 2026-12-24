@@ -29,6 +29,19 @@ private struct Board: Encodable {
         let duration: Double?
         let publicID: Int?
         let person: String?
+        let kartModel: String?
+        let lapBeforePrevious: Int?
+        let currentLapTime: Int?
+        let sessionTime: Int?
+        let pitTime: Int?
+        let stint: Stint?
+    }
+
+    struct Stint: Encodable {
+        let number: Int?
+        let laps: Int?
+        let average: Int?
+        let best: Int?
     }
 
     let raceID: String?
@@ -39,6 +52,7 @@ private struct Board: Encodable {
     let rows: [Row]
     let state: String
     let started: Double?
+    let actualStart: Double?
     let fastest: Int?
     var remaining: Int?
     var seconds: Int?
@@ -53,7 +67,8 @@ private struct Board: Encodable {
         metrics.laps = metrics.laps.filter { ids.contains($0.key) }
         state = race.phase(at: now).rawValue.uppercased()
         fastest = race.fastestLap
-        started = (race.startedAt ?? race.rankingSlot)?.timeIntervalSince1970
+        actualStart = race.startedAt?.timeIntervalSince1970
+        started = actualStart ?? race.rankingSlot?.timeIntervalSince1970
         switch race.progress(at: now) {
         case .remainingLaps(let count, _): remaining = count
         case .remainingTime(let value): seconds = value
@@ -85,7 +100,10 @@ private struct Board: Encodable {
                        passing: driver.lapStartedAt.map { $0.timeIntervalSince1970 * 1000 },
                        duration: progressing ? duration.map { $0 * 1000 } : nil,
                        publicID: direct ? nil : driver.archiveReference(on: track)?.id,
-                       person: direct ? ActivityBoxPilotIdentity.id(driver.activityBoxPersonID) : nil)
+                       person: direct ? ActivityBoxPilotIdentity.id(driver.activityBoxPersonID) : nil,
+                       kartModel: driver.kartModel, lapBeforePrevious: driver.lapBeforePrevious,
+                       currentLapTime: driver.currentLapTime, sessionTime: driver.sessionTime, pitTime: driver.pitTime,
+                       stint: driver.stint.map { Stint(number: $0.number, laps: $0.laps, average: $0.averageLap, best: $0.bestLap) })
         }
     }
 }

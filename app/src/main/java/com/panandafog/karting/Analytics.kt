@@ -18,6 +18,19 @@ data class DriverPace(val order: Int, val gap: Int, val median: Int, val count: 
     }
 }
 
+internal fun observedPace(club: Club, drivers: List<Driver>): List<Driver> {
+    val laps = JSONArray(drivers.map { driver ->
+        JSONArray(driver.laps.filter { it.pace && it.counted }.map { it.milliseconds })
+    })
+    val bytes = NativeArchive.observedPace(laps.toString().encodeToByteArray(), club.key) ?: return drivers
+    val results = drivers.toMutableList()
+    for (row in JSONArray(bytes.decodeToString()).objects()) {
+        val index = row.getInt("index")
+        results[index] = drivers[index].copy(pace = DriverPace.from(row))
+    }
+    return results
+}
+
 internal data class ProgressRun(val id: String, val date: Long?, val time: String?, val label: String, val position: Int? = null) {
     constructor(race: PersonalRace) : this(race.id, race.start?.atZone(moscow)?.toEpochSecond(), race.best,
         listOfNotNull(race.name, race.date).joinToString(" · "), race.position)
@@ -49,33 +62,104 @@ internal fun Club.progress(runs: List<ProgressRun>, period: String, start: Long?
         data.getInt("wins"), data.getInt("podiums"), points)
 }
 
-internal data class KartMetrics(val id: Long, val average: Int?, val count: Int, val group: Int?, val percent: Double?, val comparisons: Int?)
+internal data class BoxRank(val rank: Int, val name: String?, val person: String?, val kart: String?,
+                            val ms: Int, val date: Long?) {
+    companion object {
+        fun decode(club: Club, raw: String): List<BoxRank> {
+            val request = JSONObject().put("operation", "leaderboard").put("records", raw)
+            return JSONArray(club.directory(request)).objects().map {
+                BoxRank(it.getInt("position"), it.value("name"), it.value("person"), it.value("kart"),
+                    it.getInt("ms"), it.optLong("date").takeIf { date -> date > 0 })
+            }
+        }
+    }
+}
+
+internal data class KartPage(val id: Long, val raw: String)
+internal data class KartHeat(val archive: Long?, val finish: LiveFinish?, val title: String, val date: Long?,
+                             val label: String?, val driver: String?, val ms: Int)
+internal data class KartMetrics(val id: String, val best: Int?, val average: Int?, val heats: List<KartHeat>,
+                                val group: Int?, val percent: Double?, val comparisons: Int?) {
+    val count get() = heats.size
+}
+
+internal data class KartEntry(val number: String, val best: Int, val published: List<BoxRank>,
+                              val archiveBest: Int?, val metrics: KartMetrics?, val missing: Boolean) {
+    val average get() = metrics?.average?.takeUnless { missing }
+}
 
 internal object KartAnalysis {
     private val slots = Semaphore(4)
 
-    fun scores(club: Club, days: Int, samples: List<String>): List<KartMetrics> {
-        val data = samples.joinToString(",", "[", "]").encodeToByteArray()
+    private fun observation(finish: LiveFinish): JSONObject {
+        val laps = JSONArray()
+        for (driver in finish.drivers) {
+            // A live best without a witnessed lap may have been set before a kart swap.
+            driver.laps.filter { it.live?.kart != null && it.milliseconds > 0 && it.counted }
+                .groupBy { it.live?.kart }.forEach { (kart, rows) ->
+                    laps.put(JSONObject().put("kart", kart).put("person", driver.person)
+                        .put("driver", driver.name).put("ms", rows.minOf { it.milliseconds }))
+                }
+        }
+        return JSONObject().put("title", finish.title).put("start", finish.start)
+            .put("seen", finish.seen).put("end", finish.end).put("laps", laps)
+    }
+
+    fun scores(club: Club, days: Int, samples: List<String>, finishes: List<LiveFinish> = emptyList(),
+               now: Long = System.currentTimeMillis() / 1000): List<KartMetrics> {
+        val archive = samples.joinToString(",", "[", "]")
+        val saved = JSONArray(finishes.map(::observation))
+        val data = """{"samples":$archive,"finishes":$saved,"now":$now}""".encodeToByteArray()
         val output = NativeArchive.kartScores(data, days, club.key) ?: throw IOException("Invalid kart samples")
         return JSONArray(output.decodeToString()).objects().map { row ->
-            KartMetrics(row.getLong("id"), row.positive("average"), row.getInt("count"), row.positive("group"),
-                row.optDouble("percent").takeIf { it.isFinite() }, row.positive("comparisons"))
+            val heats = row.getJSONArray("heats").objects().map { heat ->
+                KartHeat(heat.optLong("archive").takeIf { it > 0 }, finishes.getOrNull(heat.optInt("saved", -1)),
+                    heat.getString("title"), heat.optLong("date").takeIf { it > 0 }, heat.value("label"),
+                    heat.value("driver"), heat.getInt("ms"))
+            }
+            KartMetrics(row.getString("id"), row.positive("best"), row.positive("average"), heats,
+                row.positive("group"), row.optDouble("percent").takeIf { it.isFinite() }, row.positive("comparisons"))
         }
     }
 
-    suspend fun load(club: Club, days: Int, records: List<Record>): List<KartMetrics> = withContext(Dispatchers.IO) {
+    // Published records can improve a best lap. They do not identify a unique heat.
+    fun combine(archive: List<Record>, published: List<BoxRank>, metrics: List<KartMetrics>,
+                loaded: Set<Long>): List<KartEntry> {
+        val profiles = metrics.associateBy { it.id }
+        val public = archive.filter { it.kart }.groupBy { it.id.toString() }.mapValues { (_, rows) ->
+            rows.minBy { displayedLap(it.time) ?: Int.MAX_VALUE }
+        }
+        val box = published.filter { it.kart != null }.groupBy { it.kart!! }
+        return (public.keys + box.keys + profiles.keys).mapNotNull { number ->
+            val page = profiles[number]
+            val records = box[number].orEmpty().sortedBy { it.ms }
+            val best = displayedLap(public[number]?.time)
+            val fastest = listOfNotNull(best, records.firstOrNull()?.ms, page?.best).minOrNull() ?: return@mapNotNull null
+            KartEntry(number, fastest, records, best, page, public[number]?.id?.let { it !in loaded } == true)
+        }.sortedWith(compareBy({ it.best }, { it.number.toLongOrNull() ?: Long.MAX_VALUE }, { it.number }))
+    }
+
+    // Keep an older page on screen only for the same fleet and period if part of a refresh failed.
+    fun refreshedPages(ids: Set<Long>, previous: List<KartPage>, fresh: List<KartPage>): List<KartPage> =
+        (fresh + previous).filter { it.id in ids }.distinctBy { it.id }
+
+    suspend fun pages(club: Club, days: Int, records: List<Record>): List<KartPage> = withContext(Dispatchers.IO) {
         val samples = records.filter { it.kart }.distinctBy { it.id }.map { record ->
             async {
                 slots.withPermit {
                     try {
                         val bytes = PublicReads.load(club, club.requests.kartProfile(record.id, days))
                         ensureActive()
-                        NativeArchive.kartSample(bytes, record.id, club.key)?.decodeToString()
+                        NativeArchive.kartSample(bytes, record.id, club.key)?.let { KartPage(record.id, it.decodeToString()) }
                     } catch (_: IOException) { null }
                 }
             }
         }.awaitAll().filterNotNull()
         if (samples.isEmpty() && records.isNotEmpty()) throw IOException("No kart profiles")
-        scores(club, days, samples)
+        samples
+    }
+
+    suspend fun load(club: Club, days: Int, records: List<Record>): List<KartMetrics> = withContext(Dispatchers.Default) {
+        scores(club, days, pages(club, days, records).map { it.raw })
     }
 }

@@ -10,7 +10,30 @@ import java.time.ZoneId
 internal object PilotLinks {
     private val zone = ZoneId.of("Europe/Moscow")
 
+    // On a recorded kart change the finish kart need not be the one that set the fastest lap.
+    private val Driver.matchingKart: String? get() = bestKart ?: kart?.takeUnless { laps.any { it.live != null } }
+
     data class LinkedHeat(val drivers: List<Driver>, val archive: Race? = null, val roster: List<Driver> = emptyList())
+
+    fun enrich(club: Club, drivers: List<Driver>, started: Long, records: List<String>): List<Driver> {
+        if (!club.usesBox || started <= 0 || records.isEmpty()) return drivers
+        val standings = JSONArray(drivers.map { driver ->
+            JSONObject().put("name", driver.nickname ?: driver.name).put("kart", driver.matchingKart)
+                .put("position", driver.position.removePrefix("P").toIntOrNull()).put("best", displayedLap(driver.best))
+        })
+        val input = JSONObject().put("operation", "portraits").put("standings", standings)
+            .put("start", started).put("raceRecords", JSONArray(records))
+        val ids = JSONArray(club.directory(input))
+        val candidates = drivers.mapIndexed { i, driver ->
+            driver.person ?: if (ids.isNull(i)) null else ids.getString(i)
+        }
+        val occurrences = candidates.filterNotNull().groupingBy { it }.eachCount()
+        return drivers.mapIndexed { i, driver ->
+            val person = candidates[i]
+            if (driver.person == null && person != null && occurrences[person] == 1) driver.copy(person = person)
+            else driver
+        }
+    }
 
     // Match locally. Never send the account or a driver's alias to the archive.
     suspend fun forHeat(club: Club, race: PersonalRace, drivers: List<Driver>): LinkedHeat {
@@ -18,7 +41,7 @@ internal object PilotLinks {
         val start = race.start ?: return fallback
         if (!club.usesBox || drivers.none { it.best != null }) return fallback
         val input = JSONObject().put("operation", "candidates").put("start", start.atZone(zone).toEpochSecond())
-            .put("title", race.name).put("wide", drivers.any { it.laps.size >= 4 })
+            .put("title", race.name).put("wide", drivers.any { it.laps.count(::timedLap) >= 4 })
         return try {
             val cursor = JSONObject(club.directory(input)).getLong("cursor")
             val page = Archive.races(club, cursor)
@@ -42,12 +65,14 @@ internal object PilotLinks {
         } catch (_: Exception) { fallback }
     }
 
+    private fun timedLap(lap: Lap) = lap.number > 0 && lap.milliseconds > 0
+
     private fun roster(drivers: List<Driver>) = JSONArray(drivers.map { driver ->
-        val laps = JSONArray(driver.laps.map {
+        val laps = JSONArray(driver.laps.filter(::timedLap).map {
             JSONObject().put("number", it.number).put("milliseconds", it.milliseconds).put("counted", it.counted)
         })
         JSONObject().put("name", driver.name).put("nickname", driver.nickname).put("position", driver.position)
-            .put("kart", driver.bestKart ?: driver.kart).put("best", driver.best)
+            .put("kart", driver.matchingKart).put("best", driver.best)
             .put("publicID", driver.publicId).put("laps", laps)
     })
 

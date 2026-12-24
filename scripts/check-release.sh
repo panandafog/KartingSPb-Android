@@ -10,6 +10,12 @@ bundle=app/build/outputs/bundle/release/app-release.aab
 "$tools/zipalign" -c -P 16 4 "$apk"
 badging=$("$tools/aapt" dump badging "$apk")
 grep -F "package: name='com.panandafog.karting'" <<< "$badging"
+version=$(sed -n 's/^kartingVersion=//p' gradle.properties)
+code=$(sed -n 's/^kartingVersionCode=//p' gradle.properties)
+grep -Fq "versionCode='$code' versionName='$version'" <<< "$badging" || {
+    echo "Release APK does not match gradle.properties ($version, $code)" >&2
+    exit 1
+}
 grep -Fx "sdkVersion:'28'" <<< "$badging"
 grep -Fx "native-code: 'arm64-v8a'" <<< "$badging"
 if grep -q '^application-debuggable' <<< "$badging"; then
@@ -20,6 +26,11 @@ fi
 # R8 must preserve the class referenced by name from the JNI entry points.
 grep -Fx 'com.panandafog.karting.NativeArchive -> com.panandafog.karting.NativeArchive:' \
     app/build/outputs/mapping/release/mapping.txt
+if grep -Eq '^com\.panandafog\.karting\.(DebugApplication|DebugReport|VoicePreviewKt)' \
+    app/build/outputs/mapping/release/mapping.txt; then
+    echo "Debug implementation in release mapping" >&2
+    exit 1
+fi
 for archive in "$apk" "$bundle"; do
     prefix=""
     if [[ "$archive" == "$bundle" ]]; then prefix=base/; fi
@@ -29,6 +40,10 @@ for archive in "$apk" "$bundle"; do
     dex="classes*.dex"
     if [[ "$archive" == "$bundle" ]]; then dex="base/dex/$dex"; fi
     unzip -p "$archive" "$dex" | LC_ALL=C grep -aF 'https://github.com/panandafog/KartingSPb-Android/releases' >/dev/null
+    if unzip -p "$archive" "$dex" | LC_ALL=C grep -aF 'Karting SPb debug report' >/dev/null; then
+        echo "Debug reporting code in $archive" >&2
+        exit 1
+    fi
     if grep -Fq 'update_demo_network' <<< "$entries" ||
         unzip -p "$archive" "$dex" | LC_ALL=C grep -aF '127.0.0.1:18765' >/dev/null; then
         echo "Test update feed found in $archive" >&2

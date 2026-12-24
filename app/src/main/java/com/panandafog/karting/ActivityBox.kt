@@ -39,7 +39,12 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
             previous = previous?.data, email = challenge?.email), code)
     }
 
-    // A GET may renew once. A failed login, forbidden route or transport error never replays credentials.
+    fun signInSaved(club: BoxClub, saved: SavedBoxLogin, input: String = saved.code): BoxSession {
+        require(saved.venue == club.venue && input.isNotBlank())
+        return confirmEmail(club, EmailChallenge(start(club), saved.email), input)
+    }
+
+    // A read may renew once. A failed login, forbidden route or transport error never replays credentials.
     fun <T> withRenewal(current: BoxSession, fetch: (BoxSession) -> T): Pair<BoxSession, T> {
         return try {
             current to fetch(current)
@@ -51,11 +56,15 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         }
     }
 
-    fun start(club: BoxClub): BoxSession {
+    internal fun guestCatalogue(club: BoxClub): BoxSession {
         require(club in clubs)
         val guest = request(club.step("connect"))
         val catalogue = request(club.step("catalogue", guest = guest))
-        val session = BoxSession(club, club.step("routes", response = catalogue, guest = guest))
+        return BoxSession(club, club.step("routes", response = catalogue, guest = guest))
+    }
+
+    fun start(club: BoxClub): BoxSession {
+        val session = guestCatalogue(club)
         val device = request(club.step("device", session.data))
         return BoxSession(club, club.step("register", session.data, device))
     }
@@ -97,12 +106,39 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
             fetch("activity-history.details"), fetch("racestatistics.laps"))
     }
 
+    fun periodRecords(session: BoxSession, days: Int, cutoff: Long = System.currentTimeMillis() / 1000): String {
+        require(days == 1 || days == 7 || days == 14)
+        val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
+        val settings = current.read("ranking.settingsV2")
+        return request(current.club.step("ranking", current.data, settings,
+            started = cutoff - days * 86400L, periodEnd = cutoff))
+    }
+
     fun pilotRecords(session: BoxSession, started: Long? = null): List<String> {
         val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
         val settings = current.read("ranking.settingsV2")
-        val windows = if (started == null) listOf(false) else listOf(false, true)
-        return windows.map { earlier ->
-            request(current.club.step("ranking", current.data, settings, started = started, earlier = earlier))
+        if (started == null) return listOf(request(current.club.step("ranking", current.data, settings)))
+        return (0..3).mapNotNull { order ->
+            try {
+                request(current.club.step("ranking", current.data, settings, started = started,
+                    earlier = order % 2 == 1, points = order >= 2))
+            } catch (e: Rejected) { throw e }
+            catch (_: IOException) { null }
+        }.ifEmpty { throw IOException("Rankings unavailable") }
+    }
+
+    // Three slices share one settings request and cutoff. Rotate daily to cover more than the first page.
+    fun indexRecords(session: BoxSession, cutoff: Long, plan: Int): List<String> {
+        val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
+        val settings = current.read("ranking.settingsV2")
+        val slices = when (plan) {
+            1 -> listOf(Triple(0, 4, true), Triple(4, 9, true), Triple(9, 14, true))
+            2 -> listOf(Triple(0, 7, false), Triple(7, 14, false), Triple(0, 7, true))
+            else -> listOf(Triple(0, 7, false), Triple(0, 7, true), Triple(7, 14, true))
+        }
+        return slices.map { (end, start, points) ->
+            request(current.club.step("ranking", current.data, settings,
+                started = cutoff - start * 86400L, periodEnd = cutoff - end * 86400L, points = points))
         }
     }
 
@@ -116,6 +152,19 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
     fun profile(session: BoxSession): BoxProfile {
         val data = session.club.step("profile", response = session.read("profile"))
         return BoxProfile(data)
+    }
+
+    fun recoverLicense(session: BoxSession): BoxSession {
+        if (session.license != null) return session
+        val route = "person.hasPerson"
+        return try {
+            val raw = session.withRoute(route).read(route)
+            val result = session.club.step("license", session.data, raw, code = session.code)
+            BoxSession(session.club, result, session.code)
+        } catch (_: IOException) {
+            // Some clubs do not provide this optional endpoint. The signed-in profile is still valid.
+            session
+        }
     }
 
     fun hours(session: BoxSession): List<ClubDay> {
@@ -139,6 +188,29 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         return session.club.step("messages", response = raw).getJSONArray("messages").objects().map(::InboxMessage)
     }
 
+    fun orders(session: BoxSession): List<ClubOrder> {
+        val route = "orders.listV2"
+        val raw = session.withRoute(route).read(route)
+        val orders = session.club.step("orders", response = raw).getJSONArray("orders")
+        return orders.objects().sortedByDescending { it.optLong("placed", Long.MIN_VALUE) }
+            .map { ClubOrder(it, session.club) }
+    }
+
+    fun receipt(session: BoxSession, bill: ClubBill, download: (JSONObject) -> ByteArray = { sendBytes(it, pdf = true) }): ByteArray {
+        require(bill.club == session.club)
+        val current = session.withRoute("orders.downloadReceipt")
+        val bytes = download(current.club.step("receipt", current.data, bill = bill.id))
+        if (bytes.size !in 5..MAX_PAGE_BYTES || !bytes.copyOfRange(0, 5).contentEquals("%PDF-".encodeToByteArray())) {
+            throw IOException("Invalid receipt")
+        }
+        return bytes
+    }
+
+    fun raceCards(session: BoxSession, race: PersonalRace): RaceCards {
+        val route = "activity-history.activity-results"
+        return RaceCards(JSONObject(session.withRoute(route).read(route, race.id)))
+    }
+
     // Only the preflight GET may renew. Never replay a POST when its result is uncertain.
     fun prepareEdit(session: BoxSession, owner: String, fields: BoxFields?, jpeg: ByteArray?): JSONObject {
         val route = if (fields != null) "person.setProfile" else "person.setPicture"
@@ -154,13 +226,13 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
 
 private fun sendRequest(call: JSONObject) = sendBytes(call).decodeToString()
 
-private fun sendBytes(call: JSONObject, image: Boolean = false): ByteArray {
+private fun sendBytes(call: JSONObject, image: Boolean = false, pdf: Boolean = false): ByteArray {
     val connection = URL(call.getString("url")).openConnection() as HttpURLConnection
     try {
         connection.instanceFollowRedirects = false
         connection.useCaches = false
         connection.connectTimeout = 12_000
-        connection.readTimeout = 15_000
+        connection.readTimeout = if (pdf) 60_000 else 15_000
         connection.requestMethod = call.getString("method")
         val headers = call.getJSONObject("headers")
         for (key in headers.keys()) connection.setRequestProperty(key, headers.getString(key))

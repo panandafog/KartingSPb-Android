@@ -99,8 +99,10 @@ class MainActivity : ComponentActivity() {
                         if (book.signedIn) book.load()
                     }
                 }
-                CompositionLocalProvider(LocalPilots provides book, LocalMonitor provides monitor) {
+                CompositionLocalProvider(LocalPilots provides book, LocalMonitor provides monitor,
+                    LocalPreferBox provides raceSettings.preferBox) {
                     val live = model.club.takeIf { tab == MainTab.LIVE && pilotId == null }
+                    PilotIndexing(books, raceSettings.preferBox && raceSettings.refreshPilots)
                     MonitorClubs(books, account, primo.pilot, live)
                     ObserveRace(monitor, books, primo)
                     RacePermission()
@@ -137,17 +139,24 @@ class MainActivity : ComponentActivity() {
                         val racing = monitor.display != null || RaceAssistant.active != null ||
                             monitor.feeds.values.any { it.mine != null && it.board?.state != BoxPhase.FINISHED }
                         if (settings) RaceSettingsPage(this@MainActivity, raceSettings, updates, racing) { settings = false }
+                        val tools = diagnostics()
+                        val preview = tools?.banner
                         UpdateHost(updates, racing,
-                            !settings && !account.busy && !history && pilotId == null && race == null && dockHeight > 0 &&
+                            preview == null && !settings && !account.busy && !history && pilotId == null && race == null && dockHeight > 0 &&
                                 (!raceSettings.banner || monitor.feeds.none { (club, feed) ->
                                     club != live && feed.mine != null && feed.dismissed != feed.mine
                                 }),
                             Modifier.align(Alignment.BottomCenter).padding(bottom = with(LocalDensity.current) { dockHeight.toDp() }))
-                        if (monitor.display == null && !settings && raceSettings.banner && !account.busy) {
+                        if (monitor.display == null && !settings && (raceSettings.banner || preview != null) && !account.busy) {
                             val inset = if (race == null && pilotId == null && !history) {
                                 with(LocalDensity.current) { dockHeight.toDp() }
                             } else 0.dp
-                            RaceBanner(monitor, live, Modifier.align(Alignment.BottomCenter).padding(bottom = inset), ::openLive)
+                            val modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = inset)
+                            if (preview == null) RaceBanner(monitor, live, modifier, ::openLive)
+                            else RaceBannerContent(preview, modifier, {
+                                tools.dismiss()
+                                openLive(it)
+                            }, tools::dismiss)
                         }
                         monitor.display?.let {
                             DriverDisplay(this@MainActivity, raceSettings, it, monitor.feeds.getValue(it.club)) {
@@ -168,6 +177,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
     var archive by rememberSaveable { mutableStateOf(false) }
     val race = model.race
     val driver = model.driver
+    val raceBook = if (model.club != Club.PRIMO) LocalPilots.current else null
     val rankingState = rememberSaveableStateHolder()
     val links = if (model.club == Club.PRIMO && (tab == MainTab.CLUB || race != null))
         primoArchiveLinks(model, primo, profile) else null
@@ -210,6 +220,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                 if (race == null) {
                     ClubHeading(model.club, if (inArchive) R.string.full_archive else tab.label,
                         openActions, Modifier.weight(1f))
+                    if (tab == MainTab.LIVE && !covered) LiveActions(model.club)
                     IconButton(onClick = settings) {
                         Icon(painterResource(R.drawable.settings), stringResource(R.string.radio_menu),
                             Modifier.size(26.dp), tint = colors.onSurfaceVariant)
@@ -259,19 +270,22 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                             when {
                                 driver != null -> LapTable(driver, openPilot, links)
                                 race != null -> Results(model.results, resultScroll, model::reload) { drivers ->
-                                    if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() }) {
+                                    if (model.club == Club.PRIMO && drivers.all { it.laps.isEmpty() } &&
+                                        drivers.firstOrNull()?.details?.report?.unavailable != true) {
                                         item { Caption(stringResource(R.string.no_replay)) }
                                     }
-                                    driverRows(drivers, profile = openPilot, primo = links, open = model::laps)
+                                    driverRows(drivers, profile = openPilot, primo = links, book = raceBook,
+                                        source = model.club.raceSource, open = model::laps)
                                 }
                                 tab == MainTab.LIVE -> if (!covered) LivePanel(model.club, primo, profile, openPilot)
                                 tab == MainTab.PROFILE -> ClubProfile(model.club, account, primo, openPilot)
                                 tab == MainTab.RANKINGS -> rankingState.SaveableStateProvider("rankings") {
                                     if (model.club == Club.PRIMO) PrimoRankings(refresh, primo, profile, covered, model.history, openRace)
-                                    else RankingPanel(model.club, refresh, openPilot)
+                                    else RankingPanel(model.club, refresh, LocalPreferBox.current, openPilot)
                                 }
                                 !archive -> ClubHome(model, account, refresh, homeScroll, links, mine, { archive = true }, openRace)
                                 else -> Results(model.history, historyScroll, model::reload) { races ->
+                                    if (BuildConfig.DEBUG) item { diagnostics()?.Source(model.club.raceSource) }
                                     races.groupBy { it.date }.forEach { (day, rows) ->
                                         item { Text(day, Modifier.padding(top = 12.dp, bottom = 4.dp), color = colors.primary) }
                                         items(rows, key = { it.id }) { row -> RaceEntry(row, links, false, openRace) }
@@ -324,8 +338,10 @@ internal fun <T> Results(
 
 @Composable
 internal fun Entry(title: String, value: String?, leading: @Composable () -> Unit,
-                  detail: @Composable () -> Unit, tint: Color = Color.Unspecified, open: (() -> Unit)? = null) {
+                  detail: @Composable () -> Unit, modifier: Modifier = Modifier,
+                  tint: Color = Color.Unspecified, open: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surface)
+        .then(modifier)
         .then(if (open == null) Modifier else Modifier.clickable(onClick = open))
         .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         leading()
@@ -347,13 +363,25 @@ internal fun Caption(value: String) {
 @Composable
 internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: PrimoLinks? = null) {
     primo?.Resolve(driver)
+    val book = LocalPilots.current
+    val archiveId = driver.publicId ?: driver.person?.let { id -> book.rows.firstOrNull { it.person == id }?.id }
+    var showMember by remember(driver) { mutableStateOf(false) }
+    if (showMember && profile != null) {
+        MemberDialog(PilotRow(null, driver.person, driver.name), profile) { showMember = false }
+    }
     val paceColors = remember(driver.laps) {
         PaceColors(driver.laps.filter { it.pace && it.milliseconds > 0 }.map { it.milliseconds })
+    }
+    val sectorColors = remember(driver.laps) {
+        val clean = driver.laps.filter { it.pace || it.details.sectorOnly }
+        List(driver.laps.maxOfOrNull { it.sectors.size } ?: 0) { i ->
+            PaceColors(clean.mapNotNull { it.sectors.getOrNull(i)?.takeIf { ms -> ms > 0 } })
+        }
     }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                driver.kart?.let { Text(stringResource(R.string.kart, it)) }
+                driver.kart?.let { KartLink(it) }
                 driver.best?.let { Column { Caption(stringResource(R.string.best)); Text(it, color = colors.primary) } }
                 driver.average?.let { Column { Caption(stringResource(R.string.average)); Text(it) } }
             }
@@ -371,30 +399,42 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: 
         primo?.open(driver)?.let { show ->
             item { Entry(stringResource(R.string.pilot_profile), null, { primo.Avatar(driver) }, { Caption(driver.name) }, open = show) }
         }
-        if (driver.publicId != null && profile != null) item {
+        if (profile != null && (archiveId != null || driver.person != null)) item {
             Entry(stringResource(R.string.pilot_profile), null, {
                 DriverAvatar(driver, Modifier.padding(end = 12.dp).size(36.dp))
-            }, { Caption(driver.name) }) { profile(driver.publicId) }
+            }, { Caption(driver.name) }) { if (archiveId != null) profile(archiveId) else showMember = true }
         }
-        if (driver.laps.size > 1) item { LapChart(listOf(driver)) }
-        item {
+        driverFacts(driver)
+        if (canChart(driver)) item {
+            Text(stringResource(R.string.chart_single), style = MaterialTheme.typography.titleMedium)
+            LapChart(listOf(driver))
+        }
+        if (driver.laps.isNotEmpty()) item {
             LapRow(stringResource(R.string.lap), stringResource(R.string.position),
                 stringResource(R.string.time), stringResource(R.string.average), colors.onSurfaceVariant)
         }
         items(driver.laps) { lap ->
-            val color = when {
-                !lap.pace -> colors.onSurfaceVariant
-                else -> paceColors[lap.milliseconds]
+            val color = if (lap.pace) paceColors[lap.milliseconds] else colors.onSurfaceVariant
+            val label = when {
+                lap.number > 0 -> lap.number.toString()
+                lap.details.start -> stringResource(R.string.report_start)
+                else -> stringResource(R.string.report_split)
             }
-            LapRow(lap.number.toString(), lap.position ?: "–", lap.time + if (lap.pace) "" else "*",
+            LapRow(label, lap.position ?: "–", lap.time + if (!lap.pace && lap.milliseconds > 0) "*" else "",
                 lap.average ?: "–", color)
-            if (lap.sectors.any { it != null }) {
-                Caption(lap.sectors.mapIndexedNotNull { i, ms ->
-                    ms?.let { "S${i + 1} · ${lapTime(it)}" }
-                }.joinToString("   "))
+            lapNotes(lap).takeIf { it.isNotBlank() }?.let { Caption(it) }
+            if (lap.sectors.any { (it ?: 0) > 0 }) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    lap.sectors.forEachIndexed { index, ms ->
+                        if (ms != null && ms > 0) {
+                            Text("S" + (index + 1) + " · " + lapTime(ms), style = MaterialTheme.typography.bodySmall,
+                                color = if (lap.pace || lap.details.sectorOnly) sectorColors[index][ms] else colors.onSurfaceVariant)
+                        }
+                    }
+                }
             }
         }
-        if (driver.laps.any { !it.pace }) item { Caption(stringResource(R.string.omitted)) }
+        if (driver.laps.any { !it.pace && it.milliseconds > 0 }) item { Caption(stringResource(R.string.omitted)) }
     }
 }
 
