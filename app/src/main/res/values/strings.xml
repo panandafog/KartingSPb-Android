@@ -142,7 +142,7 @@
     <string name="radio_help">Starts when Live identifies you on the timing board. Only this race continues when the screen is locked.</string>
     <string name="radio_notify">Allow race notifications</string>
     <string name="radio_no_background">Background tracking unavailable</string>
-    <string name="radio_preview">Test voice</string>
+    <string name="radio_preview">Play sample</string>
     <string name="radio_starting">Preparing voice…</string>
     <string name="radio_ready">Voice ready</string>
     <string name="radio_error">Could not play audio</string>

@@ -135,13 +135,19 @@ class RaceServiceTest {
     @Test fun checkSystemVoiceWithoutPlayback() = runBlocking {
         withContext(Dispatchers.Main) {
             val speech = RaceSpeech(app)
+            val sample = RaceSpeech(app)
             try {
                 speech.prepare(true)
+                sample.prepareSample(VoiceOptions())
+                awaitState { sample.status != R.string.radio_starting }
+                check(sample.status == R.string.radio_ready) { app.getString(sample.status) }
                 awaitState { speech.status != R.string.radio_starting }
-                check(speech.status == R.string.radio_headset || speech.status == R.string.radio_ready) {
-                    app.getString(speech.status)
-                }
-            } finally { speech.close() }
+                val expected = if (speech.headphonesConnected()) R.string.radio_ready else R.string.radio_headset
+                check(speech.status == expected) { app.getString(speech.status) }
+            } finally {
+                sample.close()
+                speech.close()
+            }
         }
     }
 }

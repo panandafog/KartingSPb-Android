@@ -1,6 +1,7 @@
 package com.panandafog.karting
 
 import android.Manifest
+import android.app.Application
 import androidx.core.content.edit
 import android.content.Context
 import android.content.Intent
@@ -75,7 +76,9 @@ internal fun EngineerBar(run: RaceAssistant.RaceRun?, stopped: Boolean, openSett
 internal fun RadioSettings(close: () -> Unit) {
     val context = LocalContext.current
     val options = RaceAssistant.options
-    val speech = RaceAssistant.speech
+    // The sample must never relax the output restrictions of an active race.
+    val app = context.applicationContext as Application
+    val sample = remember(app) { RaceSpeech(app) }
     val set = RaceAssistant::configure
     var preview by remember { mutableStateOf(false) }
     var notify by remember { mutableStateOf(RaceService.canNotify(context)) }
@@ -85,11 +88,11 @@ internal fun RadioSettings(close: () -> Unit) {
     val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         notify = RaceService.canNotify(context)
     }
-    DisposableEffect(Unit) {
-        onDispose { if (RaceAssistant.active?.voiceActive != true) speech.close() }
+    DisposableEffect(sample) {
+        onDispose { sample.close() }
     }
-    LaunchedEffect(options.speech, options.headphones, options.automaticStart) {
-        speech.prepare(options.requiresHeadphones, options.speech)
+    LaunchedEffect(sample, options.speech) {
+        sample.prepareSample(options.speech)
     }
     MenuSheet(R.string.radio_title, close) {
         SettingsGroup {
@@ -128,10 +131,10 @@ internal fun RadioSettings(close: () -> Unit) {
             VoiceChoice(R.string.radio_language, voice.language, listOf("" to system, "ru" to "Русский", "en" to "English")) {
                 set(options.copy(speech = voice.changeLanguage(it)))
             }
-            VoiceChoice(R.string.radio_voice, voice.voice, listOf("" to system) + speech.voices.map { it to it }) {
+            VoiceChoice(R.string.radio_voice, voice.voice, listOf("" to system) + sample.voices.map { it to it }) {
                 set(options.copy(speech = voice.copy(voice = it)))
             }
-            Caption(stringResource(if (speech.fallback) R.string.radio_voice_missing else R.string.radio_voices_hint))
+            Caption(stringResource(if (sample.fallback) R.string.radio_voice_missing else R.string.radio_voices_hint))
             val rate = rememberSliderState(value = voice.speed.toFloat(), trackRange = 70f..140f, steps = 13)
             LaunchedEffect(voice.speed) { rate.value = voice.speed.toFloat() }
             Text(stringResource(R.string.radio_speed) + " · " + rate.value.toInt() + "%")
@@ -140,11 +143,12 @@ internal fun RadioSettings(close: () -> Unit) {
             })
             TextButton({
                 preview = true
-                speech.prepare(options.requiresHeadphones, voice)
-                speech.speak(voice.strings(context).getString(R.string.radio_preview_text))
+                sample.prepareSample(voice)
+                sample.speak(voice.strings(context).getString(R.string.radio_preview_text))
             }) { Text(stringResource(R.string.radio_preview)) }
-            if (preview || RaceAssistant.active?.voiceActive == true || speech.status == R.string.radio_unavailable) {
-                Caption(stringResource(speech.status))
+            when {
+                preview || sample.status == R.string.radio_unavailable -> Caption(stringResource(sample.status))
+                RaceAssistant.active?.voiceActive == true -> Caption(stringResource(RaceAssistant.speech.status))
             }
             if (voice != VoiceOptions()) TextButton({ set(options.copy(speech = VoiceOptions())) }) {
                 Text(stringResource(R.string.radio_reset))

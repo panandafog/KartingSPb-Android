@@ -86,6 +86,8 @@ internal class RaceSpeech(private val context: android.app.Application) {
         } catch (_: SecurityException) { false }
     }
 
+    fun prepareSample(voice: VoiceOptions) = prepare(onlyHeadphones = false, voice = voice)
+
     fun prepare(onlyHeadphones: Boolean, voice: VoiceOptions = VoiceOptions()) {
         val requested = voice.locale(context.resources.configuration.locales[0])
         val changed = voice != settings || locale != requested
