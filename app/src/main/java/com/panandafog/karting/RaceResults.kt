@@ -109,9 +109,11 @@ internal fun PaceList(
     }
 }
 
+internal fun Driver.profilePerson(owner: String?): String? = person ?: owner?.takeIf { personal }
+
 @Composable
 internal fun DriverAvatar(driver: Driver, modifier: Modifier) {
-    val person = driver.person ?: if (driver.personal) LocalPilots.current.ownerPerson else null
+    val person = driver.profilePerson(LocalPilots.current.ownerPerson)
     PublicAvatar(driver.publicId, driver.name, person, modifier)
 }
 
@@ -135,7 +137,7 @@ internal fun LazyListScope.driverRows(
         if (profile != null && driver.publicId != null) ({ profile(driver.publicId) }) else primo?.open(driver)
     fun action(driver: Driver): (() -> Unit)? =
         if (driver.laps.isEmpty() && !driver.details.hasData && driver.gap == null && driver.nickname == null &&
-            (driver.person == null || driver.publicId != null)) openProfile(driver) else ({ open(driver) })
+            (driver.profilePerson(book?.ownerPerson) == null || driver.publicId != null)) openProfile(driver) else ({ open(driver) })
     val avatar: @Composable (Driver, Modifier) -> Unit = { driver, modifier ->
         if (primo != null) primo.Avatar(driver, modifier)
         else DriverAvatar(driver, modifier)

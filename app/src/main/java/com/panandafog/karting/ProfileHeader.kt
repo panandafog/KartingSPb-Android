@@ -41,7 +41,8 @@ internal fun ProfileHeader(
     code: String? = null, transferPayload: String? = null, titleId: Int = R.string.license,
     waiting: Boolean = false
 ) {
-    var preview by remember(photo) { mutableStateOf(false) }
+    // Loading the full-size image replaces the thumbnail while the viewer may already be open.
+    var preview by remember(photo != null) { mutableStateOf(false) }
     var expanded by remember(payload) { mutableStateOf(false) }
     val image = payload?.let { rememberQR(it) }
     val title = stringResource(titleId)

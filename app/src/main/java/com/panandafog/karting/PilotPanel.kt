@@ -86,7 +86,8 @@ private fun PilotBody(row: PilotRow) {
     val colors = remember(times) { PaceColors(times) }
     val name = row.name.ifBlank { profile?.name ?: stringResource(R.string.pilot_profile) }
     val subtitle = listOfNotNull(row.alias, profile?.name).firstOrNull { it.isNotBlank() && !it.equals(name, true) }
-    var selected by remember(row.id, person) { mutableStateOf<PilotResult?>(null) }
+    // PilotPage keys this body by entry identity. A late account match must not close an open protocol.
+    var selected by remember { mutableStateOf<PilotResult?>(null) }
     val scope = rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {

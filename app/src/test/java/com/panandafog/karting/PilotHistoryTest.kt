@@ -11,6 +11,14 @@ class PilotHistoryTest {
     private val race = PersonalRace("99", "Final", "24.11", "35.100", 6, start, "Driver", pilot.person)
     private val heat = PilotHeat(5, "Final", "24.11", "7", "30.011", time + 25)
 
+    @Test fun onlyPersonalRowsCanUseTheSignedInAccountForPhotoAndProfile() {
+        val row = Driver("1", pilot.name, "1", null, null, null, null, emptyList())
+        check(row.profilePerson(pilot.person) == null)
+        check(row.copy(personal = true).profilePerson(pilot.person) == pilot.person)
+        check(row.copy(personal = true).profilePerson(null) == null)
+        check(row.copy(person = "234", personal = true).profilePerson(pilot.person) == "234")
+    }
+
     @Test fun noOwnerDataLeaksToWinnersOrNamesakes() {
         val win = pilotHistory(pilot, emptyList(), listOf(race), emptyMap(), emptyList()).single()
         check(win.position == 1 && win.best == null && win.box == race)
