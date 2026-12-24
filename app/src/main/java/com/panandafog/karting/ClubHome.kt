@@ -126,6 +126,7 @@ internal fun ClubHome(model: RacesModel, account: BoxAccount, refresh: Int, scro
                 TextButton(archive) { Text(stringResource(R.string.full_archive)) }
             }
         }
+        if (BuildConfig.DEBUG) item { diagnostics()?.Source(club.raceSource) }
         when (val history = model.history) {
             Load.Loading -> item { LoadingRows() }
             Load.Error -> item {

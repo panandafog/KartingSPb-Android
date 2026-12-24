@@ -58,6 +58,12 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Caption(listOfNotNull(heat.date, heat.track, heat.kart).joinToString(" · "))
+                val source = when {
+                    roster == null -> Provider.APEX
+                    standings == null -> Provider.PRIMO_MOBILE
+                    else -> Provider.PRIMO_COMBINED
+                }
+                diagnostics()?.Results(Club.PRIMO, source, results.values.filterNotNull())
                 if (failed) PrimoRetry(::reload)
                 else if (roster == null && standings.isNullOrEmpty()) LoadingRows()
             }

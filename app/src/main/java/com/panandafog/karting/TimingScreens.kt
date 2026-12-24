@@ -78,7 +78,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
                 race != null -> Results(protocol, rosterScroll, { retry++ }) { items ->
                     val personal = items.singleOrNull { it.personal }
                     race?.let { selected -> item { RaceCardsLink(account, club, selected) } }
-                    driverRows(items, personal, openPilot) { driver = it }
+                    driverRows(items, personal, openPilot, source = Provider.ACTIVITY_BOX) { driver = it }
                 }
                 else -> Results(history, historyScroll, { refresh++ }) { list ->
                     val winners = listOfWinners(list)
@@ -135,8 +135,11 @@ fun RankingPanel(club: Club, refresh: Int, preferBox: Boolean, openPilot: (Long)
     }
     rankingState.SaveableStateProvider(if (karts) "karts" else "pilots") {
         if (karts) KartRankings(club, days, refresh, records, useBox, published) { retry++ }
-        else if (boxPilots) BoxPilotRankings(days, published, { retry++ }, openPilot)
-        else {
+        else if (boxPilots) {
+            diagnostics()?.Source(Provider.ACTIVITY_BOX)
+            BoxPilotRankings(days, published, { retry++ }, openPilot)
+        } else {
+            diagnostics()?.Source(Provider.ARCHIVE)
             if (useBox) RankingFallback(published) { retry++ }
             PilotRankings(days, records, { retry++ }, openPilot)
         }
@@ -174,6 +177,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
     val mine = feed.participant(now)
     val colors = remember(data) { PaceColors(data?.rows.orEmpty().mapNotNull { it.last }) }
     EngineerBar(club)
+    diagnostics()?.Live(club, data)
     var selected by remember { mutableStateOf<Pair<Board, LiveRow>?>(null) }
     selected?.let { (snapshot, row) ->
         if (club == Club.PRIMO) {

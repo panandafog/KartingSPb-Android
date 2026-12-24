@@ -101,6 +101,11 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
             }
             val groups = ranked.groupBy { if (adjusted) it.metrics?.group else null }
             item {
+                diagnostics()?.Source(when {
+                    box.isEmpty() && finishes.isEmpty() -> Provider.ARCHIVE
+                    archive.isEmpty() -> Provider.ACTIVITY_BOX
+                    else -> Provider.ARCHIVE_AND_BOX
+                })
                 if (pending) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (records == Load.Error) TextButton(reload) {
                     Text(stringResource(R.string.partial_directory, stringResource(R.string.public_archive)))

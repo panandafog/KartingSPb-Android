@@ -1,0 +1,31 @@
+package com.panandafog.karting
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+
+// Only the debug manifest provides a Diagnostics implementation.
+@Composable
+internal fun diagnostics() = LocalContext.current.applicationContext as? Diagnostics
+
+internal interface Diagnostics {
+    val spinner: Boolean
+    val banner: Club?
+    fun dismiss()
+    @Composable fun Settings(club: Club, close: () -> Unit)
+    @Composable fun Source(source: Provider)
+    @Composable fun Account(club: Club, signedIn: Boolean, loaded: Boolean, license: Boolean? = null)
+    @Composable fun Pilot(row: PilotRow)
+    @Composable fun Results(club: Club, source: Provider, drivers: List<Driver>)
+    @Composable fun Live(club: Club, board: Board?, display: Boolean = false)
+}
+
+internal enum class Provider {
+    ARCHIVE, ACTIVITY_BOX, KART_CHRONO, KART_CENTER, APEX, APEX_AND_CENTER, ARCHIVE_AND_BOX, SAVED_LIVE,
+    PRIMO_MOBILE, PRIMO_COMBINED, SAMPLE
+}
+
+internal val Club.raceSource get() = when (this) {
+    Club.PRIMO -> Provider.KART_CENTER
+    Club.DRIVE -> Provider.KART_CHRONO
+    else -> Provider.ARCHIVE
+}

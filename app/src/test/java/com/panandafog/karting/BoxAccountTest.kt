@@ -32,6 +32,22 @@ class BoxAccountTest {
             {"name":"picture","method":"GET","url":"api/picture/{clientKey}"}]}]}
     """
     private val posts = mutableListOf<JSONObject>()
+    @Test fun readingGuestCatalogueDoesNotRegisterADeviceOrSignIn() {
+        val calls = mutableListOf<String>()
+        val client = ActivityBox(config) { call ->
+            val path = URI(call.getString("url")).path
+            calls += path
+            when (path) {
+                "/api/connectioninfo/encrypted" ->
+                    """{"ServiceAddress":"mobile-api1.sms-timing.com","AccessToken":"fixture","ClientKey":"premium"}"""
+                "/api/features/version/premium" -> catalogue
+                else -> error("Unexpected request")
+            }
+        }
+        val session = client.guestCatalogue(client.clubs.single { it.key == "premium" })
+        check(calls.size == 2 && session.has("ranking.recordsV2") && !session.has("livetiming.settings"))
+    }
+
     private var editAllowed = true
     private var logins = 0
     private var accepted = true

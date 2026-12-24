@@ -1,0 +1,17 @@
+<resources>
+    <string name="debug_title">Отладка</string>
+    <string name="debug_sources">Показывать источники данных</string>
+    <string name="debug_source">Источник · %1$s</string>
+    <string name="debug_toggle">Показывать опции отладки</string>
+    <string name="debug_spinner">Индикатор вместо мерцания</string>
+    <string name="debug_banner">Проверить баннер заезда</string>
+    <string name="debug_copy">Скопировать диагностику</string>
+    <string name="debug_help">Диагностику можно скопировать на табло, в Driver Display, профиле и результатах. Отчёт содержит только техническое состояние и счётчики.</string>
+    <string name="debug_copied">Диагностика скопирована</string>
+    <string name="debug_catalogue">Проверить каталог Activity Box</string>
+    <string name="debug_catalogue_help">Маршруты, указанные в гостевом каталоге. Доступность для конкретного аккаунта может отличаться.</string>
+    <string name="debug_saved">Сохранённое табло</string>
+    <string name="debug_voice">Проверить голосового инженера</string>
+    <string name="debug_stop">Остановить тест</string>
+    <string name="debug_voice_help">Выберите пилота для объявлений о кругах, пока открыто табло. Используются ваши настройки голоса и наушников. Профиль не изменится.</string>
+</resources>

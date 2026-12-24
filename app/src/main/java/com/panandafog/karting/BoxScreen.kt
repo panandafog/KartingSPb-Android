@@ -47,6 +47,10 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(pagePadding()),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (account.club == club) {
+                diagnostics()?.Source(Provider.ACTIVITY_BOX)
+                diagnostics()?.Account(selected, club in account.saved, profile != null, account.license != null)
+            }
             if (account.club != club || (account.busy && profile == null)) {
                 if (club in account.saved) {
                     LoadingRows(1)

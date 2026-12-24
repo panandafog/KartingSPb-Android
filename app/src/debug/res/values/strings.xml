@@ -1,0 +1,17 @@
+<resources>
+    <string name="debug_title">Debug options</string>
+    <string name="debug_sources">Show data sources</string>
+    <string name="debug_source">Source · %1$s</string>
+    <string name="debug_toggle">Show debug options</string>
+    <string name="debug_spinner">Use a spinner instead of shimmer</string>
+    <string name="debug_banner">Preview race banner</string>
+    <string name="debug_copy">Copy debug info</string>
+    <string name="debug_help">Copy reports from Live, Driver Display, profiles and results. Reports contain technical status and counts only.</string>
+    <string name="debug_copied">Diagnostics copied</string>
+    <string name="debug_catalogue">Check Activity Box catalogue</string>
+    <string name="debug_catalogue_help">Lists routes advertised to a guest. Availability for a specific account may differ.</string>
+    <string name="debug_saved">Saved live timing</string>
+    <string name="debug_voice">Test race engineer</string>
+    <string name="debug_stop">Stop test</string>
+    <string name="debug_voice_help">Select a live driver for lap announcements while Live is open. Uses your voice and headphone settings. Your profile stays unchanged.</string>
+</resources>

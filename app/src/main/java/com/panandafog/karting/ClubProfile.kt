@@ -35,6 +35,7 @@ internal fun ClubProfile(club: Club, account: BoxAccount, primo: PrimoAccount, o
 private fun ArchiveProfile(openPilot: (Long) -> Unit, find: () -> Unit) {
     val book = LocalPilots.current
     val id = book.myArchiveId
+    diagnostics()?.Source(Provider.ARCHIVE)
     Text(stringResource(R.string.archive_profile), style = MaterialTheme.typography.titleLarge)
     if (id == null) {
         Caption(stringResource(R.string.choose_driver))

@@ -50,7 +50,8 @@ internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, update
             }
         }
         UpdateSettings(updates, racing)
-        SettingsGroup { SignInInfo() }
+        AppInfo(racing || updates.percent != null || updates.pendingInstall)
+        diagnostics()?.Settings(LocalPilots.current.club, close)
         if (radio) RadioSettings { radio = false }
         editing?.let { finish -> LayoutEditor(activity, settings, finish) { editing = null } }
     }
@@ -73,6 +74,7 @@ internal fun SignInInfo() {
                 Text(stringResource(R.string.primo_remember_help))
             } }
             item { Text(stringResource(R.string.storage_files)) }
+            item { PrivacyLink() }
         }
     }
 }
@@ -89,7 +91,7 @@ internal fun SettingsGroup(title: Int? = null, content: @Composable ColumnScope.
 }
 
 @Composable
-private fun SettingsLink(label: Int, value: String? = null, open: () -> Unit) {
+internal fun SettingsLink(label: Int, value: String? = null, open: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {

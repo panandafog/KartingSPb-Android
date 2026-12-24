@@ -139,17 +139,24 @@ class MainActivity : ComponentActivity() {
                         val racing = monitor.display != null || RaceAssistant.active != null ||
                             monitor.feeds.values.any { it.mine != null && it.board?.state != BoxPhase.FINISHED }
                         if (settings) RaceSettingsPage(this@MainActivity, raceSettings, updates, racing) { settings = false }
+                        val tools = diagnostics()
+                        val preview = tools?.banner
                         UpdateHost(updates, racing,
-                            !settings && !account.busy && !history && pilotId == null && race == null && dockHeight > 0 &&
+                            preview == null && !settings && !account.busy && !history && pilotId == null && race == null && dockHeight > 0 &&
                                 (!raceSettings.banner || monitor.feeds.none { (club, feed) ->
                                     club != live && feed.mine != null && feed.dismissed != feed.mine
                                 }),
                             Modifier.align(Alignment.BottomCenter).padding(bottom = with(LocalDensity.current) { dockHeight.toDp() }))
-                        if (monitor.display == null && !settings && raceSettings.banner && !account.busy) {
+                        if (monitor.display == null && !settings && (raceSettings.banner || preview != null) && !account.busy) {
                             val inset = if (race == null && pilotId == null && !history) {
                                 with(LocalDensity.current) { dockHeight.toDp() }
                             } else 0.dp
-                            RaceBanner(monitor, live, Modifier.align(Alignment.BottomCenter).padding(bottom = inset), ::openLive)
+                            val modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = inset)
+                            if (preview == null) RaceBanner(monitor, live, modifier, ::openLive)
+                            else RaceBannerContent(preview, modifier, {
+                                tools.dismiss()
+                                openLive(it)
+                            }, tools::dismiss)
                         }
                         monitor.display?.let {
                             DriverDisplay(this@MainActivity, raceSettings, it, monitor.feeds.getValue(it.club)) {
@@ -265,7 +272,8 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                                         drivers.firstOrNull()?.details?.report?.unavailable != true) {
                                         item { Caption(stringResource(R.string.no_replay)) }
                                     }
-                                    driverRows(drivers, profile = openPilot, primo = links, open = model::laps)
+                                    driverRows(drivers, profile = openPilot, primo = links,
+                                        source = model.club.raceSource, open = model::laps)
                                 }
                                 tab == MainTab.LIVE -> if (!covered) LivePanel(model.club, primo, profile, openPilot)
                                 tab == MainTab.PROFILE -> ClubProfile(model.club, account, primo, openPilot)
@@ -275,6 +283,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                                 }
                                 !archive -> ClubHome(model, account, refresh, homeScroll, links, mine, { archive = true }, openRace)
                                 else -> Results(model.history, historyScroll, model::reload) { races ->
+                                    if (BuildConfig.DEBUG) item { diagnostics()?.Source(model.club.raceSource) }
                                     races.groupBy { it.date }.forEach { (day, rows) ->
                                         item { Text(day, Modifier.padding(top = 12.dp, bottom = 4.dp), color = colors.primary) }
                                         items(rows, key = { it.id }) { row -> RaceEntry(row, links, false, openRace) }

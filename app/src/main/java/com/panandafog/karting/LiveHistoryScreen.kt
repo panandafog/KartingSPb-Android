@@ -60,7 +60,7 @@ internal fun FinishDetails(heat: LiveFinish, close: () -> Unit) {
                 Caption(change.driver + " · " + stringResource(R.string.lap) + " " + change.lap + " · " +
                     stringResource(R.string.kart, change.from) + " → " + change.to)
             }
-            driverRows(drivers, profile = open) { row ->
+            driverRows(drivers, profile = open, source = Provider.SAVED_LIVE) { row ->
                 selected = drivers.indexOfFirst { it === row }.takeIf { it >= 0 }
             }
         }

@@ -117,7 +117,7 @@ internal fun DriverAvatar(driver: Driver, modifier: Modifier) {
 
 internal fun LazyListScope.driverRows(
     drivers: List<Driver>, personal: Driver? = null, profile: ((Long) -> Unit)? = null,
-    primo: PrimoLinks? = null, open: (Driver) -> Unit
+    primo: PrimoLinks? = null, source: Provider = Provider.ARCHIVE, open: (Driver) -> Unit
 ) {
     fun mine(driver: Driver) = driver === personal || primo?.mine(driver) == true
     fun openProfile(driver: Driver): (() -> Unit)? =
@@ -130,6 +130,7 @@ internal fun LazyListScope.driverRows(
         else DriverAvatar(driver, modifier)
     }
     val bestColors = PaceColors(drivers.mapNotNull { displayedLap(it.best) })
+    if (BuildConfig.DEBUG) item { diagnostics()?.Results(LocalPilots.current.club, source, drivers) }
     val podium = podiumOrder(drivers) { it.position }
     if (podium.isNotEmpty()) item {
         RacePodium(podium, bestColors, Driver::name, Driver::best, ::action, avatar)

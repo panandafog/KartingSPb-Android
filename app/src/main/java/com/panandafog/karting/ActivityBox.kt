@@ -56,11 +56,15 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         }
     }
 
-    fun start(club: BoxClub): BoxSession {
+    internal fun guestCatalogue(club: BoxClub): BoxSession {
         require(club in clubs)
         val guest = request(club.step("connect"))
         val catalogue = request(club.step("catalogue", guest = guest))
-        val session = BoxSession(club, club.step("routes", response = catalogue, guest = guest))
+        return BoxSession(club, club.step("routes", response = catalogue, guest = guest))
+    }
+
+    fun start(club: BoxClub): BoxSession {
+        val session = guestCatalogue(club)
         val device = request(club.step("device", session.data))
         return BoxSession(club, club.step("register", session.data, device))
     }

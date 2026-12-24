@@ -29,6 +29,20 @@ Android 9 or later on ARM64. For iPhone, see [Karting SPb on the App Store](http
 - Open the driver directory from Rankings, search the loaded entries by name or ID, and load earlier races. Favorites and manual profile selections are stored per club.
 - Sign in to Activity Box by email and code or by scanning your own QR code. A signed-in account takes precedence over a manual selection. Photos appear when the club provides an identifiable profile and image.
 
+## Settings and privacy
+
+Open Settings for the installed version, project links and the offline privacy policy in English or Russian. **About Karting SPb → Sample race** opens a fictional race with lap times, positions, sectors and pace comparisons. Exploring it requires no club credentials and does not change your race history.
+
+**Delete app data** asks for confirmation before Android clears storage and closes the app. It signs you out of every club and removes saved codes, local race results, profile links, favorites and settings. Club accounts, server records and files you exported elsewhere remain intact.
+
+### Debug builds
+
+**Settings → Debug options** has separate switches for source labels and diagnostic tools. Both start off. The debug implementation and its resources live in [app/src/debug](app/src/debug).
+
+- Copy status and counts from Live, Driver Display, account screens and results. Reports omit names, identifiers, times, QR codes, credentials, response bodies and request URLs. Review the clipboard before sharing.
+- Preview the race banner, compare loading indicators or check the selected Activity Box club’s guest catalogue. An advertised route does not guarantee access or data.
+- On Live, select a driver to test announcements during a fresh running heat. This uses the current speech and headphone settings even if automatic announcements are off. Leaving Live ends the test. The preview never identifies that driver as you or starts a background service.
+
 ## Build on macOS
 
 The APK targets Android 9 or later on ARM64 devices (`arm64-v8a`). The project uses Android SDK 37. Gradle uses the exact KartingCore release in [core/Package.swift](core/Package.swift). [Package.resolved](core/Package.resolved) pins the commit. The first build fetches it automatically. You only need this repository.
@@ -121,9 +135,11 @@ JNI_JDK="$JAVA_HOME" ./gradlew :app:lintRelease :app:assembleRelease :app:bundle
 bash scripts/check-release.sh
 ```
 
-The check verifies the application ID, minimum SDK, ARM64 ABI, JNI class name, club configuration and 16 KB alignment. Before distributing a build, test the optimized APK on a device and retain the matching `app/build/outputs/mapping/release/mapping.txt` for crash reports. Keep signing keys outside the repository. Regular CI leaves release builds unsigned.
+The check verifies the application ID, version, minimum SDK, ARM64 ABI, JNI class name, club configuration and 16 KB alignment. It rejects debug reporting code and the local update feed in release artifacts. Before distributing a build, test the optimized APK on a device and retain the matching `app/build/outputs/mapping/release/mapping.txt` for crash reports. Keep signing keys outside the repository. Regular CI leaves release builds unsigned.
 
 ### Releasing Android
+
+Use the matching [release notes](release-notes) in the optional **Notes** field when running the workflow.
 
 1. Update `kartingVersion` and `kartingVersionCode` in [gradle.properties](gradle.properties) on `dev`. Open a release pull request into `main`, wait for CI and merge it. Open [Release Android](https://github.com/panandafog/KartingSPb-Android/actions/workflows/release.yml), select **Run workflow** on `main` and enter that same version. Release notes are optional.
 2. Leave **Sign with the permanent key and publish on GitHub after approval** unchecked for a preview. This runs the build and verification with a temporary key. The preview cannot update an existing release installation. Its artifacts expire after seven days.

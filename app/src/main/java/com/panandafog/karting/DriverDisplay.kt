@@ -45,15 +45,20 @@ internal fun RaceBanner(monitor: RaceMonitor, visible: Club?, modifier: Modifier
     val now = timingClock()
     val club = monitor.feeds.filter { (club, feed) -> club != visible && feed.offersBanner(now) }
         .maxByOrNull { (_, feed) -> if (feed.board?.state == BoxPhase.RUNNING) 1 else 0 }?.key ?: return
-    val dismiss = stringResource(R.string.dismiss_banner)
     val feed = monitor.feeds.getValue(club)
+    RaceBannerContent(club, modifier, open) { feed.dismissed = feed.mine }
+}
+
+@Composable
+internal fun RaceBannerContent(club: Club, modifier: Modifier, open: (Club) -> Unit, hide: () -> Unit) {
+    val dismiss = stringResource(R.string.dismiss_banner)
     Surface(modifier.safeDrawingPadding().padding(12.dp), shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.primary, shadowElevation = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton({ open(club) }, Modifier.weight(1f, fill = false)) {
                 Text(stringResource(R.string.your_race, stringResource(club.title)) + "  →", color = Color.Black)
             }
-            IconButton({ feed.dismissed = feed.mine }) {
+            IconButton(hide) {
                 Text("×", fontSize = 24.sp, color = Color.Black, modifier = Modifier.semantics {
                     contentDescription = dismiss
                 })
@@ -81,12 +86,12 @@ internal fun DriverDisplay(activity: Activity, settings: RaceSettings, target: D
                            close: () -> Unit) {
     val now = timingClock(200)
     val board = feed.board ?: target.initial
-    DisplayWindow(activity, settings, board, target.resolve(board), now, close)
+    DisplayWindow(activity, settings, board, target.resolve(board), now, close, target.club)
 }
 
 @Composable
 internal fun DisplayWindow(activity: Activity, settings: RaceSettings, board: Board, row: LiveRow?, now: Long,
-                           close: () -> Unit) {
+                           close: () -> Unit, club: Club? = null) {
     BackHandler(onBack = close)
     DisposableEffect(activity, settings.landscape) {
         val orientation = activity.requestedOrientation
@@ -111,6 +116,7 @@ internal fun DisplayWindow(activity: Activity, settings: RaceSettings, board: Bo
                     Modifier.weight(1f).padding(start = 8.dp), maxLines = 1,
                     style = TextStyle(color = if (status != null) Color(0xFFFF9687) else MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold), autoSize = TextAutoSize.StepBased(10.sp, 18.sp))
+                if (club != null) diagnostics()?.Live(club, board, display = true)
                 TextButton(close) { Text(stringResource(R.string.back)) }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

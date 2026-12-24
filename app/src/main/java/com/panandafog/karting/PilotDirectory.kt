@@ -79,6 +79,7 @@ internal fun PilotSummary(row: PilotRow) {
     }
     row.best?.let { Caption("Activity Box · " + stringResource(R.string.best) + " " + lapTime(it)) }
     row.wins?.let { Caption(stringResource(R.string.wins_in_mine, it)) }
+    diagnostics()?.Pilot(row)
     TextButton(onClick = { scope.launch { book.toggleFavorite(row) } }) {
         Text(stringResource(if (row.favorite) R.string.remove_favorite else R.string.add_favorite))
     }
