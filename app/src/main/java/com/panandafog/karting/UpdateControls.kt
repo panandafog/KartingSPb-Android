@@ -88,8 +88,12 @@ internal fun UpdateHost(updates: AppUpdates, racing: Boolean, visible: Boolean, 
 @Composable
 internal fun UpdateSettings(updates: AppUpdates, racing: Boolean) {
     SettingsGroup(R.string.updates_title) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.app_version), Modifier.weight(1f))
+            Text(updates.installedVersion, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Toggle(R.string.updates_auto, updates.automatic, updates::setChecks)
-        Caption(stringResource(R.string.updates_info, updates.current))
+        Caption(stringResource(R.string.updates_info))
         TextButton({ updates.check(manual = true) },
             enabled = !updates.checking && updates.percent == null && !updates.pendingInstall) {
             Text(stringResource(if (updates.checking) R.string.updates_checking else R.string.updates_check))

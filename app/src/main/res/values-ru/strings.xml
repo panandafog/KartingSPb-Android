@@ -282,7 +282,8 @@
     <string name="club_picker">Выбор клуба</string>
     <string name="updates_title">Обновления приложения</string>
     <string name="updates_auto">Автоматически проверять обновления</string>
-    <string name="updates_info">Версия %1$s · GitHub Releases. Автопроверка раз в сутки при открытом приложении.</string>
+    <string name="app_version">Версия</string>
+    <string name="updates_info">Автопроверка обновлений на GitHub раз в сутки, пока приложение открыто.</string>
     <string name="updates_check">Проверить обновления</string>
     <string name="updates_checking">Проверка…</string>
     <string name="updates_current">Установлена последняя версия.</string>

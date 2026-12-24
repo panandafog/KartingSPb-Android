@@ -280,7 +280,8 @@
     <string name="club_picker">Choose a club</string>
     <string name="updates_title">App updates</string>
     <string name="updates_auto">Check for updates automatically</string>
-    <string name="updates_info">Version %1$s · GitHub Releases. Automatic checks run once a day while the app is open.</string>
+    <string name="app_version">Version</string>
+    <string name="updates_info">When enabled, the app checks GitHub Releases once a day while open.</string>
     <string name="updates_check">Check for updates</string>
     <string name="updates_checking">Checking…</string>
     <string name="updates_current">You have the latest version.</string>
