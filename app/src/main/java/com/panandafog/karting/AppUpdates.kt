@@ -17,6 +17,11 @@ class UpdateFileProvider : FileProvider()
 
 private fun PackageInfo.signer() = signingInfo?.apkContentsSigners?.singleOrNull()
 
+// Older Android parsers only collect APK certificates when GET_SIGNATURES is set.
+// Always compare the actual current signer from SigningInfo, never a legacy signer.
+@Suppress("DEPRECATION")
+private const val ARCHIVE_FLAGS = PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+
 internal class AppUpdates(private val app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("github-updates", Context.MODE_PRIVATE)
     private val installed = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
@@ -122,8 +127,7 @@ internal class AppUpdates(private val app: Application) : AndroidViewModel(app) 
                             ensureActive()
                             percent = value
                         }
-                        val apk = requireNotNull(app.packageManager.getPackageArchiveInfo(
-                            file.path, PackageManager.GET_SIGNING_CERTIFICATES))
+                        val apk = requireNotNull(app.packageManager.getPackageArchiveInfo(file.path, ARCHIVE_FLAGS))
                         require(apk.packageName == installed.packageName && apk.versionName == item.version &&
                             apk.longVersionCode == item.code && item.code > installed.longVersionCode)
                         require(apk.signer() != null && apk.signer() == installed.signer())
