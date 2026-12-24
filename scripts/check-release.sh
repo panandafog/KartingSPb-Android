@@ -25,6 +25,15 @@ for archive in "$apk" "$bundle"; do
     if [[ "$archive" == "$bundle" ]]; then prefix=base/; fi
     unzip -tq "$archive"
     entries=$(unzip -Z1 "$archive")
+    # Neither the local feed nor its cleartext exception belongs in a public build.
+    dex="classes*.dex"
+    if [[ "$archive" == "$bundle" ]]; then dex="base/dex/$dex"; fi
+    unzip -p "$archive" "$dex" | LC_ALL=C grep -aF 'https://github.com/panandafog/KartingSPb-Android/releases' >/dev/null
+    if grep -Fq 'update_demo_network' <<< "$entries" ||
+        unzip -p "$archive" "$dex" | LC_ALL=C grep -aF '127.0.0.1:18765' >/dev/null; then
+        echo "Test update feed found in $archive" >&2
+        exit 1
+    fi
     for path in assets/ActivityBoxVenues.json lib/arm64-v8a/{libKartingAndroid,libc++_shared}.so; do
         grep -Fx "$prefix$path" <<< "$entries"
     done

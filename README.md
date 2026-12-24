@@ -93,7 +93,24 @@ The `BoxProfileTest` device checks use a synthetic portrait. Passing `-e boxRead
 
 The `PrimoStorageTest` device checks cover encrypted storage, club isolation, live driver details across heat changes, published profile matching, mobile lap splits and progress dates using synthetic fixtures. `DriverSettingsTest` verifies that display and live preferences survive reloading in isolated test storage. The optional `RaceServiceTest` device tests simulate a personal race and check system speech without playing audio. The service test requires notifications, background tracking on, and voice off. The speech tests require a working engine and a voice for the device language.
 
-The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main` and `feature/**`, pull requests into `main`, and manual runs. It uses the same locked KartingCore revision as Gradle, prepares the toolchains, runs offline JNI unit tests and lint, builds the ARM64 debug and test APKs, and validates the release APK and Android App Bundle. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+The [Android workflow](.github/workflows/android.yml) runs on GitHub-hosted macOS for pushes to `main`, `dev` and `feature/**`, pull requests into `main` or `dev`, and manual runs. It uses the same locked KartingCore revision as Gradle, prepares the toolchains, runs offline JNI unit tests and lint, builds the ARM64 debug and test APKs, and validates the release APK and Android App Bundle. Download the APK and reports from the workflow run's **Artifacts** section for seven days. The runner does not use a device or sign in to a club.
+
+### Testing APK updates over USB
+
+The GitHub build checks for a stable release once a day while open. In **Settings → App updates**, disable automatic checks or check manually. **Later** hides a version for a day. **Update** downloads the APK and verifies its checksum, package, version and signing certificate before opening the Android installer.
+
+Use the debug-signed `updateDemo` variant to try this flow without a public release. The test app has a separate ID and storage. Connect one ARM64 device with USB debugging enabled, put `adb` on your PATH, then run these commands from the repository root.
+
+```sh
+bash scripts/build-update-demo.sh
+adb reverse --no-rebind tcp:18765 tcp:18765
+adb install .tools/update-demo/0.1.1.apk
+python3 scripts/update-demo.py
+```
+
+Open **Karting SPb Update Test**. Check the update banner, tap **Update**, allow installation from the test app if prompted and confirm the upgrade. Reopen the app and check for version 0.1.2 in Settings. For a negative test, start the server with `--corrupt` before updating. Restart it without the flag to retry with the original file.
+
+Stop the server with Ctrl+C and run `adb reverse --remove tcp:18765`. To repeat from a clean test install, `adb uninstall com.panandafog.karting.updatetest` removes only the demo and its data.
 
 ### Release checks
 

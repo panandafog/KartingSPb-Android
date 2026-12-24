@@ -8,7 +8,7 @@ import java.io.File
 
 class GitHubReleaseTest {
     private val hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    private val tag = "https://github.com/panandafog/KartingSPb-Android/releases/tag/"
+    private val tag = "${BuildConfig.RELEASES_URL}/tag/"
     private val checksum = "$hash  KartingSPb-arm64-v8a.apk\n"
 
     @Test fun onlyOfferNewerSignedChannelVersions() {
@@ -19,7 +19,7 @@ class GitHubReleaseTest {
         assertNull(GitHubRelease.newerVersion(tag + "v0.1.1", 2000))
         assertEquals("0.1.1", GitHubRelease.newerVersion(tag + "v0.1.1", 1))
         val next = GitHubRelease.fromChecksum("0.1.1", 3, checksum)
-        assertEquals("https://github.com/panandafog/KartingSPb-Android/releases/download/v0.1.1/KartingSPb-arm64-v8a.apk", next.url)
+        assertEquals("${BuildConfig.RELEASES_URL}/download/v0.1.1/KartingSPb-arm64-v8a.apk", next.url)
         assertEquals(next, GitHubRelease.restore(next.cached()))
         assertEquals("KartingSPb-0.1.0-arm64-v8a.apk", GitHubRelease.apkName("0.1.0"))
     }
@@ -62,7 +62,18 @@ class GitHubReleaseTest {
         assertTrue(elapsedSince(100, 200, UPDATE_DAY))
     }
 
+    @Test fun releaseOriginIsIsolated() {
+        if (BuildConfig.BUILD_TYPE == "updateDemo") {
+            assertTrue(BuildConfig.DEBUG)
+            assertEquals("com.panandafog.karting.updatetest", BuildConfig.APPLICATION_ID)
+            assertEquals("http://127.0.0.1:18765/releases", BuildConfig.RELEASES_URL)
+        } else {
+            assertEquals("https://github.com/panandafog/KartingSPb-Android/releases", BuildConfig.RELEASES_URL)
+        }
+    }
+
     @Test fun publicReleaseDownload() {
+        assumeTrue(BuildConfig.BUILD_TYPE != "updateDemo")
         assumeTrue(java.lang.Boolean.getBoolean("liveSmoke"))
         val item = requireNotNull(GitHubUpdates.latest(0))
         val file = File.createTempFile("github-update", ".apk")

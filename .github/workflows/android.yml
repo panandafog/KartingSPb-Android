@@ -2,9 +2,9 @@ name: Android
 
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, dev, 'feature/**']
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -54,7 +54,7 @@ jobs:
             export ORG_GRADLE_PROJECT_kartingVersion="$RELEASE_VERSION"
             export ORG_GRADLE_PROJECT_kartingVersionCode="$RELEASE_CODE"
           fi
-          JNI_JDK="$JAVA_HOME" ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:lintRelease \
+          JNI_JDK="$JAVA_HOME" ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:lintUpdateDemo \
             :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :app:bundleRelease
           bash scripts/check-release.sh
       - name: Upload reports

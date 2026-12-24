@@ -9,7 +9,7 @@ import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-private const val RELEASES = "https://github.com/panandafog/KartingSPb-Android/releases"
+private const val RELEASES = BuildConfig.RELEASES_URL
 private const val MAX_APK = 200L * 1024 * 1024
 internal const val UPDATE_DAY = 24 * 60 * 60 * 1000L
 
