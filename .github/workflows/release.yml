@@ -110,7 +110,7 @@ jobs:
         with:
           name: release-${{ needs.plan.outputs.version }}
           path: signed
-      - name: Publish APK and checksum for the tested commit
+      - name: Publish matching install and update APKs with checksums
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
