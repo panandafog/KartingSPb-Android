@@ -81,7 +81,6 @@ internal fun RadioSettings(close: () -> Unit) {
     val context = LocalContext.current
     val options = RaceAssistant.options
     val speech = RaceAssistant.speech
-    val previewText = stringResource(R.string.radio_preview_text)
     val set = RaceAssistant::configure
     var preview by remember { mutableStateOf(false) }
     var notify by remember { mutableStateOf(RaceService.canNotify(context)) }
@@ -93,6 +92,9 @@ internal fun RadioSettings(close: () -> Unit) {
     }
     DisposableEffect(Unit) {
         onDispose { if (RaceAssistant.active == null || !RaceAssistant.options.enabled) speech.close() }
+    }
+    LaunchedEffect(options.speech, options.headphones, options.enabled) {
+        speech.prepare(options.headphones, options.speech)
     }
     MenuSheet(R.string.radio_title, close) {
         SettingsGroup {
@@ -119,12 +121,32 @@ internal fun RadioSettings(close: () -> Unit) {
                 preview = false
                 set(options.copy(headphones = it))
             }
+        }
+        SettingsGroup(R.string.radio_voice) {
+            val voice = options.speech
+            val system = stringResource(R.string.radio_default)
+            VoiceChoice(R.string.radio_language, voice.language, listOf("" to system, "ru" to "Русский", "en" to "English")) {
+                set(options.copy(speech = voice.changeLanguage(it)))
+            }
+            VoiceChoice(R.string.radio_voice, voice.voice, listOf("" to system) + speech.voices.map { it to it }) {
+                set(options.copy(speech = voice.copy(voice = it)))
+            }
+            Caption(stringResource(if (speech.fallback) R.string.radio_voice_missing else R.string.radio_voices_hint))
+            val rate = rememberSliderState(value = voice.speed.toFloat(), trackRange = 70f..140f, steps = 13)
+            LaunchedEffect(voice.speed) { rate.value = voice.speed.toFloat() }
+            Text(stringResource(R.string.radio_speed) + " · " + rate.value.toInt() + "%")
+            Slider(rate, onValueChange = { rate.value = it }, onValueChangeFinished = {
+                set(options.copy(speech = voice.copy(speed = kotlin.math.round(rate.value / 5).toInt() * 5)))
+            })
             TextButton({
                 preview = true
-                speech.prepare(options.headphones)
-                speech.speak(previewText)
+                speech.prepare(options.headphones, voice)
+                speech.speak(voice.strings(context).getString(R.string.radio_preview_text))
             }) { Text(stringResource(R.string.radio_preview)) }
-            if (preview || (RaceAssistant.active != null && options.enabled)) Caption(stringResource(speech.status))
+            if (preview || options.enabled || speech.status == R.string.radio_unavailable) Caption(stringResource(speech.status))
+            if (voice != VoiceOptions()) TextButton({ set(options.copy(speech = VoiceOptions())) }) {
+                Text(stringResource(R.string.radio_reset))
+            }
         }
         SettingsGroup(R.string.radio_frequency) {
             listOf(R.string.radio_one, R.string.radio_every_two, R.string.radio_every_three).forEachIndexed { index, label ->
@@ -149,6 +171,26 @@ internal fun RadioSettings(close: () -> Unit) {
             }
         }
         TextButton(close, Modifier.fillMaxWidth()) { Text(stringResource(R.string.radio_done)) }
+    }
+}
+
+@Composable
+private fun VoiceChoice(title: Int, selected: String, choices: List<Pair<String, String>>, select: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton({ expanded = true }, Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Caption(stringResource(title))
+                Text(choices.firstOrNull { it.first == selected }?.second ?: choices.first().second)
+            }
+            Chevron(expanded = expanded)
+        }
+        DropdownMenu(expanded, { expanded = false }, Modifier.heightIn(max = 320.dp)) {
+            for ((value, label) in choices) DropdownMenuItem(text = { Text(label) }, onClick = {
+                expanded = false
+                select(value)
+            })
+        }
     }
 }
 

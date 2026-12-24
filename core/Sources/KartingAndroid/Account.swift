@@ -4,7 +4,7 @@ import KartingCore
 // The bridge has no account state. Only the platform keeps sessions and performs HTTP calls.
 private struct AccountInput: Decodable {
     enum Step: String, Decodable {
-        case schedule, membership, messages, update, saved
+        case schedule, membership, messages, update, saved, orders, receipt, license
         case connect, catalogue, routes, device, register, email, sent, login, confirm, restore, read, profile, portrait, ranking
     }
     let step: Step
@@ -24,6 +24,9 @@ private struct AccountInput: Decodable {
     let periodEnd: Double?
     let fields: ActivityBoxProfileFields?
     let photo: Data?
+    let bill: String?
+
+    private static let clubReads: Set<String> = ["orders.listV2", "activity-history.activity-results", "person.hasPerson"]
 
     private func required<T>(_ value: T?) throws -> T {
         guard let value else { throw ArchiveError.format }
@@ -71,7 +74,9 @@ private struct AccountInput: Decodable {
         case .catalogue:
             return try call(connection().catalogueCall())
         case .routes:
-            return try save(connection().session(catalogue: Data(required(response).utf8), refreshing: session))
+            return try save(connection().session(catalogue: Data(required(response).utf8),
+                                                 additionalRoutes: Self.clubReads.union(["orders.downloadReceipt"]),
+                                                 refreshing: session))
         case .device:
             return try call(required(session).deviceCall(.phone, platform: .android))
         case .register:
@@ -115,7 +120,8 @@ private struct AccountInput: Decodable {
         case .read:
             let current = try required(session)
             let key = action == "profile" ? current.profileAction : try required(action)
-            guard ActivityBoxConnection.accountRoutes.contains(key), key != "device.token", key != "login.basicLogin" else {
+            guard ActivityBoxConnection.accountRoutes.contains(key) || Self.clubReads.contains(key),
+                  key != "device.token", key != "login.basicLogin" else {
                 throw ArchiveError.format
             }
             if key == "dashboard.dataV7" {
@@ -123,6 +129,33 @@ private struct AccountInput: Decodable {
             }
             let query = race.map { [URLQueryItem(name: "sessionId", value: $0)] } ?? []
             return try call(current.call(key, method: "GET", query: query))
+        case .license:
+            var current = try required(session)
+            let status = try JSONDecoder().decode(ActivityBoxSession.RaceLicenseStatus.self, from: Data(required(response).utf8))
+            guard current.deviceToken != nil, current.raceLicenseQR == nil, let tag = status.verifiedTag else {
+                throw ArchiveError.format
+            }
+            current.raceLicenseTag = tag
+            return try save(current)
+        case .orders:
+            struct Order: Codable {
+                struct Bill: Codable {
+                    let id: String
+                    let number: String?
+                }
+                let displayName, orderDate: String?
+                let bills: [Bill]?
+                var placed: Double?
+            }
+            var orders = try JSONDecoder().decode([Order].self, from: Data(required(response).utf8))
+            for index in orders.indices {
+                orders[index].placed = ActivityBoxDate.parse(orders[index].orderDate)?.timeIntervalSince1970
+            }
+            return try encoder.encode(["orders": orders])
+        case .receipt:
+            guard let bill, !bill.isEmpty else { throw ArchiveError.format }
+            return try call(required(session).call("orders.downloadReceipt", method: "POST",
+                                                  body: encoder.encode([bill]), accept: "application/pdf"))
         case .schedule:
             let items = try JSONDecoder().decode([ClubDashboardItem].self, from: Data(required(response).utf8))
             return try encoder.encode(items.compactMap(\.schedule).first ?? .init(closed: nil, days: []))

@@ -77,6 +77,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
                 person != null -> LapTable(person, openPilot)
                 race != null -> Results(protocol, rosterScroll, { retry++ }) { items ->
                     val personal = items.singleOrNull { it.personal }
+                    race?.let { selected -> item { RaceCardsLink(account, club, selected) } }
                     driverRows(items, personal, openPilot) { driver = it }
                 }
                 else -> Results(history, historyScroll, { refresh++ }) { list ->

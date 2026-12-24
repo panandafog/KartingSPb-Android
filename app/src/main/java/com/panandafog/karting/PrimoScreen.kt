@@ -56,6 +56,8 @@ private fun PrimoLogin(account: PrimoAccount) {
     }
     Button({ account.login(email, password, save) }, Modifier.fillMaxWidth(),
         enabled = !account.busy && email.isNotBlank() && password.isNotEmpty()) { Text(stringResource(R.string.login)) }
+    Caption(stringResource(if (save) R.string.primo_remember_help else R.string.sign_in_temporary))
+    SignInInfo()
 }
 
 @Composable

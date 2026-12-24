@@ -23,6 +23,12 @@ internal class RaceSpeech(private val context: android.app.Application) {
     private var current: String? = null
     private var serial = 0L
     private var locale: Locale? = null
+    private var settings = VoiceOptions()
+    private var initialized = false
+    var voices by mutableStateOf(emptyList<String>())
+        private set
+    var fallback by mutableStateOf(false)
+        private set
     private var pending: String? = null
     var status by mutableIntStateOf(R.string.radio_starting)
         private set
@@ -79,17 +85,18 @@ internal class RaceSpeech(private val context: android.app.Application) {
         } catch (_: SecurityException) { false }
     }
 
-    fun prepare(onlyHeadphones: Boolean) {
-        if (headphones != onlyHeadphones) stop()
+    fun prepare(onlyHeadphones: Boolean, voice: VoiceOptions = VoiceOptions()) {
+        val requested = voice.locale(context.resources.configuration.locales[0])
+        val changed = voice != settings || locale != requested
+        if (headphones != onlyHeadphones || changed) stop()
         headphones = onlyHeadphones
-        val language = context.resources.configuration.locales[0].language
-        val requested = if (language == "ru") Locale.forLanguageTag("ru-RU") else Locale.US
-        if (tts != null && locale == requested) {
-            refresh()
+        settings = voice
+        locale = requested
+        if (tts != null && (initialized || status == R.string.radio_starting)) {
+            if (initialized && changed) applyVoice(checkNotNull(tts)) else refresh()
             return
         }
         close()
-        locale = requested
         status = R.string.radio_starting
         audio.registerAudioDeviceCallback(devices, main)
         val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
@@ -100,16 +107,31 @@ internal class RaceSpeech(private val context: android.app.Application) {
             main.post {
                 val engine = tts ?: return@post
                 if (generation != serial) return@post
-                ready = result == TextToSpeech.SUCCESS && engine.setLanguage(requested) >= 0 &&
-                    engine.setAudioAttributes(attributes) == TextToSpeech.SUCCESS
-                if (ready) {
+                initialized = result == TextToSpeech.SUCCESS && engine.setAudioAttributes(attributes) == TextToSpeech.SUCCESS
+                if (initialized) {
                     engine.setOnUtteranceProgressListener(listener)
-                    refresh()
-                    pending?.let { speak(it) }
+                    applyVoice(engine)
+                    if (ready) pending?.let { speak(it) }
                 } else status = R.string.radio_unavailable
                 pending = null
             }
         }
+    }
+
+    private fun applyVoice(engine: TextToSpeech) {
+        val language = checkNotNull(locale)
+        val candidates = engine.voices.orEmpty().filter {
+            it.locale.language == language.language && !it.isNetworkConnectionRequired &&
+                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+        }
+        voices = candidates.map { it.name }.distinct().sorted()
+        val choice = candidates.firstOrNull { it.name == settings.voice }
+        val selected = choice != null && engine.setVoice(choice) == TextToSpeech.SUCCESS
+        fallback = settings.voice.isNotEmpty() && !selected
+        ready = (selected || engine.setLanguage(language) >= 0) &&
+            engine.setSpeechRate(settings.speed / 100f) == TextToSpeech.SUCCESS
+        status = if (ready) R.string.radio_ready else R.string.radio_unavailable
+        refresh()
     }
 
     fun refresh() {
@@ -162,6 +184,9 @@ internal class RaceSpeech(private val context: android.app.Application) {
         }
         serial++
         ready = false
+        initialized = false
+        voices = emptyList()
+        fallback = false
         tts = null
     }
 }

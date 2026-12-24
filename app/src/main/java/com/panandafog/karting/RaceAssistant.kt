@@ -36,8 +36,8 @@ internal object RaceAssistant {
         val old = options
         options = value
         value.save(app)
-        if (!value.enabled) speech.close()
-        else if (active != null) speech.prepare(value.headphones)
+        if (!value.enabled && old.enabled) speech.close()
+        else if (value.enabled && active != null) speech.prepare(value.headphones, value.speech)
         if (value.enabled != old.enabled) active?.resetVoice()
         if (!value.background) active?.stopBackground()
         if (!value.background && !value.enabled) active?.end()
@@ -187,7 +187,7 @@ internal object RaceAssistant {
         }
 
         fun listen(boards: Flow<Board>) {
-            if (options.enabled) speech.prepare(options.headphones)
+            if (options.enabled) speech.prepare(options.headphones, options.speech)
             radio.step(tracker.board, tracker.driver, options)
             scope.launch {
                 boards.collect { board ->

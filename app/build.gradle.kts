@@ -5,6 +5,8 @@ plugins {
 android {
     namespace = "com.panandafog.karting"
     compileSdk = 37
+    // Both sets of race announcements must be available offline regardless of the phone language.
+    bundle { language { enableSplit = false } }
     defaultConfig {
         applicationId = "com.panandafog.karting"
         minSdk = 28

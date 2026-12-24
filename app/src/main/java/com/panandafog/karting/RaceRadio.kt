@@ -1,8 +1,23 @@
 package com.panandafog.karting
 
 import android.content.Context
+import android.content.res.Configuration
+import java.util.Locale
 import androidx.core.content.edit
 import org.json.JSONObject
+
+internal data class VoiceOptions(val language: String = "", val voice: String = "", val speed: Int = 100) {
+    fun locale(system: Locale): Locale = if (language.ifEmpty { system.language } == "ru")
+        Locale.forLanguageTag("ru-RU") else Locale.US
+
+    fun strings(app: Context): Context {
+        val config = app.resources.configuration
+        val desired = locale(config.locales[0])
+        return app.createConfigurationContext(Configuration(config).apply { setLocale(desired) })
+    }
+
+    fun changeLanguage(value: String) = if (value == language) this else copy(language = value, voice = "")
+}
 
 internal data class RadioOptions(
     val enabled: Boolean = false,
@@ -14,7 +29,8 @@ internal data class RadioOptions(
     val delta: Boolean = false,
     val records: Boolean = false,
     val remaining: Boolean = true,
-    val finish: Boolean = true
+    val finish: Boolean = true,
+    val speech: VoiceOptions = VoiceOptions()
 ) {
     fun save(context: Context) {
         context.getSharedPreferences("radio", Context.MODE_PRIVATE).edit {
@@ -22,6 +38,7 @@ internal data class RadioOptions(
             .putBoolean("background", background).putInt("frequency", frequency)
             .putBoolean("position", position).putBoolean("time", time).putBoolean("delta", delta)
             .putBoolean("records", records).putBoolean("remaining", remaining).putBoolean("finish", finish)
+            .putString("language", speech.language).putString("voice", speech.voice).putInt("speed", speech.speed)
         }
     }
 
@@ -38,14 +55,17 @@ internal data class RadioOptions(
                 delta = getBoolean("delta", defaults.delta),
                 records = getBoolean("records", defaults.records),
                 remaining = getBoolean("remaining", defaults.remaining),
-                finish = getBoolean("finish", defaults.finish)
+                finish = getBoolean("finish", defaults.finish),
+                speech = VoiceOptions(getString("language", null)?.takeIf { it == "ru" || it == "en" }.orEmpty(),
+                    getString("voice", "").orEmpty(), getInt("speed", 100).coerceIn(70, 140))
             )
         }
     }
 }
 
 internal data class RadioCue(val finish: Boolean, val record: Boolean, val previous: Int?, val remaining: Int?) {
-    fun message(context: Context, driver: LiveRow, options: RadioOptions): String {
+    fun message(app: Context, driver: LiveRow, options: RadioOptions): String {
+        val context = options.speech.strings(app)
         fun time(ms: Int): String {
             val value = (ms + 5L) / 10
             return context.getString(R.string.radio_seconds, (value / 100).toString(),

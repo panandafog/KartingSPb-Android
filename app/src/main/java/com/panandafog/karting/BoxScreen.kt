@@ -80,24 +80,30 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                 TextButton(onClick = { account.forget(club); account.select(club) }) { Text(stringResource(R.string.logout)) }
             } else {
                 Text(stringResource(R.string.box_sign_in), style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(account.email, { account.email = it }, label = { Text(stringResource(R.string.email)) },
+                OutlinedTextField(account.email, account::enterEmail, label = { Text(stringResource(R.string.email)) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true, readOnly = account.awaitingCode,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                if (account.awaitingCode) {
+                if (account.awaitingCode || account.hasCode) {
                     OutlinedTextField(account.emailCode, { account.emailCode = it }, singleLine = true,
                         label = { Text(stringResource(R.string.email_code)) }, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         visualTransformation = PasswordVisualTransformation())
+                    if (account.usingSavedCode) Caption(stringResource(R.string.box_code_hint))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.remember), Modifier.weight(1f))
                     Switch(account.remember, { account.remember = it })
                 }
-                if (account.awaitingCode) {
-                    Button(onClick = { account.connect(club, confirmEmail = true) }, enabled = account.emailCode.isNotBlank(),
+                Caption(stringResource(if (account.remember) R.string.box_remember_help else R.string.sign_in_temporary))
+                if ((account.awaitingCode && account.emailCode.isNotBlank()) || account.usingSavedCode) {
+                    Button(onClick = { account.connect(club, confirmEmail = true) },
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.login)) }
-                    TextButton(onClick = account::changeEmail) { Text(stringResource(R.string.change_email)) }
                 }
+                if (account.awaitingCode) TextButton(onClick = account::changeEmail) { Text(stringResource(R.string.change_email)) }
+                if (account.hasCode && club !in account.saved) {
+                    TextButton(onClick = account::forgetCode) { Text(stringResource(R.string.box_forget_code)) }
+                }
+                HorizontalDivider()
                 OutlinedButton(onClick = { account.requestCode(club) }, enabled = account.email.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(if (account.awaitingCode) R.string.resend else R.string.request_code))
@@ -108,6 +114,7 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                     camera.launch(Manifest.permission.CAMERA)
                 }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan, title)) }
                 account.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                SignInInfo()
                 if (club !in account.saved && !account.awaitingCode) publicProfile()
                 if (club in account.saved) {
                     TextButton(onClick = { account.connect(club) }) { Text(stringResource(R.string.retry)) }

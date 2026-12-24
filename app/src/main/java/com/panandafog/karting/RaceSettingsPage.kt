@@ -50,8 +50,30 @@ internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, update
             }
         }
         UpdateSettings(updates, racing)
+        SettingsGroup { SignInInfo() }
         if (radio) RadioSettings { radio = false }
         editing?.let { finish -> LayoutEditor(activity, settings, finish) { editing = null } }
+    }
+}
+
+@Composable
+internal fun SignInInfo() {
+    var show by rememberSaveable { mutableStateOf(false) }
+    SettingsLink(R.string.sign_in_info) { show = true }
+    if (show) DetailPage(stringResource(R.string.sign_in_info), { show = false }) {
+        androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { Text(stringResource(R.string.storage_enabled)) }
+            item { SettingsGroup(R.string.box_sign_in) {
+                Text(stringResource(R.string.box_service_info))
+                Text(stringResource(R.string.box_remember_help))
+            } }
+            item { SettingsGroup(R.string.primo) {
+                Text(stringResource(R.string.primo_service_info))
+                Text(stringResource(R.string.primo_remember_help))
+            } }
+            item { Text(stringResource(R.string.storage_files)) }
+        }
     }
 }
 

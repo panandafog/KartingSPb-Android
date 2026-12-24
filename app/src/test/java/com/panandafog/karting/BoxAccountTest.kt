@@ -20,7 +20,11 @@ class BoxAccountTest {
             {"name":"recordsV2","method":"GET","url":"api/records/{clientKey}"}]},
          {"name":"dashboard","actions":[{"name":"dataV7","method":"GET","url":"api/dashboard/{clientKey}"}]},
          {"name":"inbox","actions":[{"name":"messages","method":"GET","url":"api/inbox/{clientKey}"}]},
+         {"name":"orders","actions":[{"name":"listV2","method":"GET","url":"api/orders/{clientKey}"},
+            {"name":"downloadReceipt","method":"POST","url":"api/pdf/{clientKey}"}]},
+         {"name":"activity-history","actions":[{"name":"activity-results","method":"GET","url":"api/share/{clientKey}"}]},
          {"name":"person","actions":[
+            {"name":"hasPerson","method":"GET","url":"api/status-person/{clientKey}"},
             {"name":"hasValidMembershipsV2","method":"GET","url":"api/status/{clientKey}"},
             {"name":"setProfile","method":"POST","url":"api/edit/{clientKey}"},
             {"name":"setPicture","method":"POST","url":"api/upload/{clientKey}"},
@@ -70,6 +74,13 @@ class BoxAccountTest {
                   {"day":"Mon","isCurrent":true,"value":"10:00–21:00"},{"day":"Tue"}]}}]"""
             }
             "/api/status/premium" -> """{"hasMembership":true}"""
+            "/api/status-person/premium" -> """{"hasPerson":$accepted,"tag":"verified01"}"""
+            "/api/orders/premium" -> """[{"displayName":"Older","orderDate":"2025-01-02"},
+                {"displayName":"Race","orderDate":"2026-03-01T22:04:00Z","bills":[{"id":"abc","number":"23"},{"id":""}]}]"""
+            "/api/share/premium" -> {
+                check(url.query == "sessionId=r-1")
+                """{"text":"Race results","images":["Y2FyZA==","!",""]}"""
+            }
             "/api/inbox/premium" -> """[{"title":"Test","date":"2026-03-01T22:04:00Z","isRead":false},{"text":"Info"}]"""
             "/api/edit/premium", "/api/upload/premium" -> {
                 check(call.getString("method") == "POST")
@@ -176,6 +187,63 @@ class BoxAccountTest {
         }
         check(logins == 3 && fresh.code == restored.code)
         check(fresh.data.getJSONObject("signInAddress").getString("email") == "driver@example.org")
+    }
+
+    @Test fun ordersAndPdfStayInSelectedClub() {
+        val session = api.login(club, qr)
+        session.data.getJSONObject("routes").remove("orders.listV2")
+        val orders = api.orders(session)
+        check(orders.last().bills.isEmpty() && orders.first().date == "02.03.2026  01:04")
+        val bill = orders.first().bills.single()
+        check(bill.number == "23")
+        val pdf = "%PDF-1.6".encodeToByteArray()
+        val result = api.receipt(session, bill) {
+            check(URI(it.getString("url")).path == "/api/pdf/premium")
+            check(it.getString("method") == "POST" && it.getString("body") == """["abc"]""")
+            check(it.getJSONObject("headers").getString("Accept") == "application/pdf")
+            pdf
+        }
+        check(result.contentEquals(pdf))
+        check(runCatching { api.receipt(session, bill) { "<html>".encodeToByteArray() } }.exceptionOrNull() is IOException)
+        val wrongClub = ClubBill(api.clubs.first { it != club }, "abc", null)
+        check(runCatching { api.receipt(session, wrongClub) { pdf } }.isFailure)
+    }
+
+    @Test fun personalRaceCardsKeepTextAndSkipInvalidImages() {
+        val cards = api.raceCards(api.login(club, qr), PersonalRace("r-1", null, "", null, null))
+        check(cards.text == "Race results" && cards.images.single().decodeToString() == "card")
+        check(RaceCards(JSONObject()).images.isEmpty())
+    }
+
+    @Test fun savedCodeOnlyMatchesTheConfirmedEmailAndVenue() {
+        val sent = api.requestCode(club, " DRIVER@example.org ")
+        val session = api.confirmEmail(club, sent, " SAMPLE11 ")
+        val saved = checkNotNull(SavedBoxLogin.fromSession(club, session.data))
+        val other = api.clubs.first { it != club }
+        val hints = BoxLoginHints.forClub(club, listOf(saved), "other@example.org")
+        check(hints.email == "driver@example.org" && hints.match(club, " DRIVER@example.org ") === saved)
+        check(hints.match(club, "other@example.org") == null)
+        val suggested = BoxLoginHints.forClub(other, listOf(saved), hints.email)
+        check(suggested.email == hints.email && suggested.match(other, suggested.email) == null)
+        check(runCatching { api.signInSaved(other, saved) }.isFailure && logins == 2)
+        val result = api.signInSaved(club, saved)
+        check(logins == 3 && result.code == saved.code && !result.data.has("scannedCode"))
+        check(SavedBoxLogin.fromSession(club, api.login(club, qr).data) == null)
+        accepted = false
+        check(runCatching { api.signInSaved(club, saved) }.exceptionOrNull() is Rejected && logins == 5)
+    }
+
+    @Test fun licenseRecoveryRequiresAConfirmedTagAndPreservesLoginCode() {
+        val session = api.login(club, qr)
+        session.data.remove("raceLicenseTag")
+        val missing = BoxSession.restore(club, session.data)
+        check(missing.license == null)
+        accepted = false
+        check(api.recoverLicense(missing) === missing)
+        accepted = true
+        val recovered = api.recoverLicense(missing)
+        check(recovered.license?.contains("verified01") == true && recovered.code == qr.code)
+        check(api.recoverLicense(recovered) === recovered)
     }
 
     @Test fun loginRestoreAndClubIsolation() {

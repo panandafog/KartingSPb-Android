@@ -3,6 +3,17 @@ package com.panandafog.karting
 import org.junit.Test
 
 class RadioTest {
+    @Test fun languageCanDifferFromInterfaceAndResetsOnlyTheVoice() {
+        val russian = java.util.Locale.forLanguageTag("ru-RU")
+        val english = java.util.Locale.US
+        check(VoiceOptions().locale(russian) == russian)
+        check(VoiceOptions().locale(java.util.Locale.FRANCE) == english)
+        val options = VoiceOptions("en", "selected", 120)
+        check(options.locale(russian) == english && options.changeLanguage("en") == options)
+        val changed = options.changeLanguage("ru")
+        check(changed.voice.isEmpty() && changed.speed == 120 && changed.locale(english) == russian)
+    }
+
     private val driver = LiveRow("12", "A", "3", 1, 2, 33000, 33025, person = "101")
     private val board = Board("Heat", listOf(driver), null, phase = BoxPhase.RUNNING, raceID = "7", received = 1000)
     private val options = RadioOptions(enabled = true)

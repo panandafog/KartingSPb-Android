@@ -40,8 +40,11 @@ internal fun BoxStats(profile: BoxProfile) {
 internal fun AccountLinks(account: BoxAccount, club: BoxClub, profile: BoxProfile) {
     var membership by rememberSaveable(club.key, profile.personId) { mutableStateOf(false) }
     var inbox by rememberSaveable(club.key, profile.personId) { mutableStateOf(false) }
+    var orders by rememberSaveable(club.key, profile.personId) { mutableStateOf(false) }
     OutlinedButton({ membership = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.box_membership)) }
     OutlinedButton({ inbox = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.box_inbox)) }
+    OutlinedButton({ orders = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.box_orders)) }
+    if (orders) OrdersPage(account, club) { orders = false }
     if (profile.editable) {
         OutlinedButton(account::editProfile, Modifier.fillMaxWidth()) { Text(stringResource(R.string.box_edit)) }
     }

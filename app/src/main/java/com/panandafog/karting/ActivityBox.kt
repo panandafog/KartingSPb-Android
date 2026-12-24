@@ -39,7 +39,12 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
             previous = previous?.data, email = challenge?.email), code)
     }
 
-    // A GET may renew once. A failed login, forbidden route or transport error never replays credentials.
+    fun signInSaved(club: BoxClub, saved: SavedBoxLogin): BoxSession {
+        require(saved.venue == club.venue)
+        return confirmEmail(club, EmailChallenge(start(club), saved.email), saved.code)
+    }
+
+    // A read may renew once. A failed login, forbidden route or transport error never replays credentials.
     fun <T> withRenewal(current: BoxSession, fetch: (BoxSession) -> T): Pair<BoxSession, T> {
         return try {
             current to fetch(current)
@@ -145,6 +150,19 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         return BoxProfile(data)
     }
 
+    fun recoverLicense(session: BoxSession): BoxSession {
+        if (session.license != null) return session
+        val route = "person.hasPerson"
+        return try {
+            val raw = session.withRoute(route).read(route)
+            val result = session.club.step("license", session.data, raw, code = session.code)
+            BoxSession(session.club, result, session.code)
+        } catch (_: IOException) {
+            // Some clubs do not provide this optional endpoint. The signed-in profile is still valid.
+            session
+        }
+    }
+
     fun hours(session: BoxSession): List<ClubDay> {
         val route = "dashboard.dataV7"
         val response = session.withRoute(route).read(route)
@@ -166,6 +184,29 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         return session.club.step("messages", response = raw).getJSONArray("messages").objects().map(::InboxMessage)
     }
 
+    fun orders(session: BoxSession): List<ClubOrder> {
+        val route = "orders.listV2"
+        val raw = session.withRoute(route).read(route)
+        val orders = session.club.step("orders", response = raw).getJSONArray("orders")
+        return orders.objects().sortedByDescending { it.optLong("placed", Long.MIN_VALUE) }
+            .map { ClubOrder(it, session.club) }
+    }
+
+    fun receipt(session: BoxSession, bill: ClubBill, download: (JSONObject) -> ByteArray = { sendBytes(it, pdf = true) }): ByteArray {
+        require(bill.club == session.club)
+        val current = session.withRoute("orders.downloadReceipt")
+        val bytes = download(current.club.step("receipt", current.data, bill = bill.id))
+        if (bytes.size !in 5..MAX_PAGE_BYTES || !bytes.copyOfRange(0, 5).contentEquals("%PDF-".encodeToByteArray())) {
+            throw IOException("Invalid receipt")
+        }
+        return bytes
+    }
+
+    fun raceCards(session: BoxSession, race: PersonalRace): RaceCards {
+        val route = "activity-history.activity-results"
+        return RaceCards(JSONObject(session.withRoute(route).read(route, race.id)))
+    }
+
     // Only the preflight GET may renew. Never replay a POST when its result is uncertain.
     fun prepareEdit(session: BoxSession, owner: String, fields: BoxFields?, jpeg: ByteArray?): JSONObject {
         val route = if (fields != null) "person.setProfile" else "person.setPicture"
@@ -181,13 +222,13 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
 
 private fun sendRequest(call: JSONObject) = sendBytes(call).decodeToString()
 
-private fun sendBytes(call: JSONObject, image: Boolean = false): ByteArray {
+private fun sendBytes(call: JSONObject, image: Boolean = false, pdf: Boolean = false): ByteArray {
     val connection = URL(call.getString("url")).openConnection() as HttpURLConnection
     try {
         connection.instanceFollowRedirects = false
         connection.useCaches = false
         connection.connectTimeout = 12_000
-        connection.readTimeout = 15_000
+        connection.readTimeout = if (pdf) 60_000 else 15_000
         connection.requestMethod = call.getString("method")
         val headers = call.getJSONObject("headers")
         for (key in headers.keys()) connection.setRequestProperty(key, headers.getString(key))
