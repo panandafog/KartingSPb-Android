@@ -11,8 +11,8 @@ internal data class RadioOptions(
     val frequency: Int = 1,
     val position: Boolean = true,
     val time: Boolean = true,
-    val delta: Boolean = true,
-    val records: Boolean = true,
+    val delta: Boolean = false,
+    val records: Boolean = false,
     val remaining: Boolean = true,
     val finish: Boolean = true
 ) {
@@ -27,10 +27,19 @@ internal data class RadioOptions(
 
     companion object {
         fun read(context: Context) = with(context.getSharedPreferences("radio", Context.MODE_PRIVATE)) {
-            RadioOptions(getBoolean("enabled", false), getBoolean("headphones", true),
-                getBoolean("background", true), getInt("frequency", 1).coerceIn(1, 3),
-                getBoolean("position", true), getBoolean("time", true), getBoolean("delta", true),
-                getBoolean("records", true), getBoolean("remaining", true), getBoolean("finish", true))
+            val defaults = RadioOptions()
+            RadioOptions(
+                enabled = getBoolean("enabled", defaults.enabled),
+                headphones = getBoolean("headphones", defaults.headphones),
+                background = getBoolean("background", defaults.background),
+                frequency = getInt("frequency", defaults.frequency).coerceIn(1, 3),
+                position = getBoolean("position", defaults.position),
+                time = getBoolean("time", defaults.time),
+                delta = getBoolean("delta", defaults.delta),
+                records = getBoolean("records", defaults.records),
+                remaining = getBoolean("remaining", defaults.remaining),
+                finish = getBoolean("finish", defaults.finish)
+            )
         }
     }
 }

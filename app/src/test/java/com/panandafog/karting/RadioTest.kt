@@ -8,16 +8,25 @@ class RadioTest {
     private val options = RadioOptions(enabled = true)
     private val target = DisplayTarget(Club.PREMIUM, board, driver)
 
-    @Test fun noReplayOrDuplicateFinish() {
+    @Test fun noComparisonsOrPersonalBestAnnouncementsByDefault() {
+        check(options.position && options.time && !options.delta && !options.records)
         val radio = LapRadio(Club.PREMIUM)
         check(radio.step(board, driver, options) == null)
         val next = driver.copy(laps = 3, last = 32700, best = 32700)
+        check(radio.step(board.copy(received = 34000), next, options)?.record == false)
+    }
+
+    @Test fun noReplayOrDuplicateFinish() {
+        val withRecords = options.copy(records = true)
+        val radio = LapRadio(Club.PREMIUM)
+        check(radio.step(board, driver, withRecords) == null)
+        val next = driver.copy(laps = 3, last = 32700, best = 32700)
         val lap = board.copy(remaining = 1, received = 34000)
-        check(radio.step(lap, next, options) == RadioCue(false, true, 33025, 1))
-        check(radio.step(lap, next, options) == null)
+        check(radio.step(lap, next, withRecords) == RadioCue(false, true, 33025, 1))
+        check(radio.step(lap, next, withRecords) == null)
         val finish = lap.copy(state = BoxPhase.FINISHED)
-        check(radio.step(finish, next, options)?.finish == true)
-        check(radio.step(finish, next, options) == null)
+        check(radio.step(finish, next, withRecords)?.finish == true)
+        check(radio.step(finish, next, withRecords) == null)
     }
 
     @Test fun silenceWhenDisabledPausedOrReconnected() {
