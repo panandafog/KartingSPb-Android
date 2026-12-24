@@ -27,8 +27,11 @@ internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, update
         }
         SettingsGroup(R.string.live) {
             val options = RaceAssistant.options
-            SettingsLink(R.string.radio_title, stringResource(if (options.automaticStart) R.string.radio_auto_start
-                else R.string.radio_manual)) { radio = true }
+            SettingsLink(R.string.radio_title, stringResource(when {
+                !options.voiceEnabled -> R.string.radio_off
+                options.automaticStart -> R.string.radio_auto_start
+                else -> R.string.radio_manual
+            })) { radio = true }
             Toggle(R.string.race_banner, settings.banner, settings::showBanner)
             Caption(stringResource(R.string.race_banner_help))
         }

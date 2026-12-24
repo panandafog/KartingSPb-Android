@@ -41,30 +41,24 @@ internal fun RacePermission() {
 }
 
 @Composable
-internal fun EngineerBar(run: RaceAssistant.RaceRun?, stopped: Boolean, openSettings: () -> Unit) {
+internal fun EngineerBar(run: RaceAssistant.RaceRun, openSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
         .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large)
         .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.radio_title), style = MaterialTheme.typography.titleSmall)
-            if (run != null && run.voiceActive) {
-                val status = when {
-                    run.lost -> R.string.reconnect
-                    RaceAssistant.speech.status != R.string.radio_ready -> RaceAssistant.speech.status
-                    run.backgroundActive -> R.string.radio_background_active
-                    else -> R.string.radio_foreground
-                }
-                Caption(stringResource(status))
+            val row = run.tracker.driver
+            Text(listOfNotNull(stringResource(run.club.title), row.kart?.let { "#$it" }, row.name).joinToString(" · "),
+                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            val status = when {
+                run.lost -> R.string.reconnect
+                RaceAssistant.speech.status != R.string.radio_ready -> RaceAssistant.speech.status
+                run.backgroundActive -> R.string.radio_background_active
+                else -> R.string.radio_foreground
             }
+            Caption(stringResource(status))
         }
-        if (stopped) {
-            TextButton(RaceAssistant::resume) { Text(stringResource(R.string.radio_resume)) }
-        } else if (run != null) {
-            TextButton(run::toggleVoice) {
-                Text(stringResource(if (run.voiceActive) R.string.radio_voice_stop else R.string.radio_voice_start))
-            }
-        }
+        TextButton(run::stopVoice) { Text(stringResource(R.string.radio_voice_stop)) }
         IconButton(openSettings) {
             Icon(painterResource(R.drawable.voice_controls), stringResource(R.string.radio_title),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -96,17 +90,20 @@ internal fun RadioSettings(close: () -> Unit) {
     }
     MenuSheet(R.string.radio_title, close) {
         SettingsGroup {
-            Toggle(R.string.radio_auto_start, options.automaticStart) {
+            Toggle(R.string.radio_enabled, options.voiceEnabled) {
+                set(options.copy(voiceEnabled = it))
+            }
+            if (options.voiceEnabled) Toggle(R.string.radio_auto_start, options.automaticStart) {
                 preview = false
                 set(options.copy(automaticStart = it))
             }
-            if (options.automaticStart) {
+            if (options.voiceEnabled && options.automaticStart) {
                 Toggle(R.string.radio_headphones, options.headphones) {
                     preview = false
                     set(options.copy(headphones = it))
                 }
             }
-            Caption(stringResource(if (options.automaticStart) R.string.radio_auto_hint else R.string.radio_manual_hint))
+            if (options.voiceEnabled) Caption(stringResource(if (options.automaticStart) R.string.radio_auto_hint else R.string.radio_manual_hint))
         }
         SettingsGroup {
             Toggle(R.string.radio_background, options.background) { set(options.copy(background = it)) }

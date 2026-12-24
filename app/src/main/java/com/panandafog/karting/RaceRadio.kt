@@ -30,12 +30,14 @@ internal data class RadioOptions(
     val records: Boolean = false,
     val remaining: Boolean = true,
     val finish: Boolean = true,
-    val speech: VoiceOptions = VoiceOptions()
+    val speech: VoiceOptions = VoiceOptions(),
+    val voiceEnabled: Boolean = true
 ) {
     val requiresHeadphones get() = automaticStart && headphones
 
     fun save(context: Context) {
         context.getSharedPreferences("radio", Context.MODE_PRIVATE).edit {
+            putBoolean("voiceEnabled", voiceEnabled)
             putBoolean("automaticStart", automaticStart).putBoolean("headphones", headphones)
             .putBoolean("background", background).putInt("frequency", frequency)
             .putBoolean("position", position).putBoolean("time", time).putBoolean("delta", delta)
@@ -48,6 +50,7 @@ internal data class RadioOptions(
         fun read(context: Context) = with(context.getSharedPreferences("radio", Context.MODE_PRIVATE)) {
             val defaults = RadioOptions()
             RadioOptions(
+                voiceEnabled = getBoolean("voiceEnabled", defaults.voiceEnabled),
                 automaticStart = getBoolean("automaticStart", defaults.automaticStart),
                 headphones = getBoolean("headphones", defaults.headphones),
                 background = getBoolean("background", defaults.background),
@@ -120,6 +123,20 @@ internal class LapRadio(private val club: Club) {
 internal fun Board.trackable(now: Long) = fresh(now) && raceID != null &&
     (state == BoxPhase.RUNNING || state == BoxPhase.WARMUP)
 
+// A manual selection can also use a fresh live snapshot without a published heat ID.
+internal fun Board.canSelectVoice(now: Long) = fresh(now) && when (state) {
+    BoxPhase.RUNNING, BoxPhase.WARMUP -> true
+    BoxPhase.SNAPSHOT, null -> lastPassing?.let { now - it in -2000L..180_000L } == true || rows.any { it.currentLapTime != null }
+    else -> false
+}
+
+internal fun DisplayTarget.refreshed(board: Board?, now: Long, voice: Boolean): DisplayTarget? {
+    if (board == null || !board.fresh(now) || (voice && !board.canSelectVoice(now))) return null
+    val current = resolve(board) ?: return null
+    if (driver.name != current.name || driver.kart != current.kart) return null
+    return copy(initial = board, driver = current)
+}
+
 internal enum class VoiceMode { OFF, AUTOMATIC, MANUAL }
 
 // Keep a manual stop local to the detected heat, including after a service reconnect.
@@ -131,6 +148,7 @@ internal class RaceVoicePolicy {
 
     fun mode(current: VoiceMode, options: RadioOptions, club: Club, board: Board, now: Long,
              headphonesConnected: () -> Boolean): VoiceMode = when {
+        !options.voiceEnabled -> VoiceMode.OFF
         current == VoiceMode.MANUAL -> current
         !options.automaticStart -> VoiceMode.OFF
         current == VoiceMode.AUTOMATIC -> current // Keep the session while audio is paused.

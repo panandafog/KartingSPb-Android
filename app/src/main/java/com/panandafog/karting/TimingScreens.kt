@@ -179,13 +179,8 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
     val scales = remember(data?.rows) { LiveScales(data?.rows.orEmpty()) }
     val debug = diagnostics()
     var radioSettings by rememberSaveable(club) { mutableStateOf(false) }
-    val run = RaceAssistant.active?.takeIf { it.club == club && !it.finishing }
-    val personal = mine != null && data?.trackable(now) == true
-    val matchingRun = run?.takeIf {
-        it.voiceActive && it.lost || (mine != null && data != null && it.tracker.target.resolve(data)?.id == mine.id)
-    }
-    if (personal || matchingRun?.voiceActive == true || debug?.showEngineerBar == true) {
-        EngineerBar(matchingRun, personal && RaceAssistant.isStopped(club, data)) { radioSettings = true }
+    RaceAssistant.active?.takeIf { it.voiceActive }?.let { run ->
+        EngineerBar(run) { radioSettings = true }
     }
     if (radioSettings) RadioSettings { radioSettings = false }
     debug?.Live(club, data, display = false)
@@ -238,12 +233,6 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
             }
             if (!data.disconnected && data.rows.isNotEmpty() && data.state != BoxPhase.FINISHED && !data.fresh(now)) {
                 Text(stringResource(R.string.stale), color = MaterialTheme.colorScheme.primary)
-            }
-        }
-        if (mine != null) item {
-            Button({ monitor.display = DisplayTarget(club, data, mine) }, Modifier.fillMaxWidth()) {
-                Text(listOfNotNull(stringResource(R.string.driver_display),
-                    mine.kart?.let { stringResource(R.string.kart, it) }).joinToString(" · "))
             }
         }
         items(data.rows, key = { it.id }) { row ->

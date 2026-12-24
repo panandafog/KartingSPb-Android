@@ -39,6 +39,33 @@ class RadioTest {
         check(radio.step(board.copy(received = 34000), next, options)?.record == false)
     }
 
+    @Test fun manualSelectionChecksTheFreshRowAndRejectsChangedRaces() {
+        val updated = driver.copy(laps = 3, last = 32123)
+        val next = board.copy(rows = listOf(updated), received = 31000)
+        val picked = checkNotNull(target.refreshed(next, 31000, voice = true))
+        check(picked.driver == updated && picked.initial == next)
+        check(target.refreshed(next.copy(raceID = "8"), 31000, true) == null)
+        check(target.refreshed(next.copy(rows = listOf(updated.copy(kart = "4"))), 31000, true) == null)
+        check(target.refreshed(next.copy(rows = listOf(updated.copy(name = "B"))), 31000, true) == null)
+        check(target.refreshed(next.copy(rows = listOf(updated, updated)), 31000, true) == null)
+        check(target.refreshed(next.copy(disconnected = true), 31000, true) == null)
+        check(target.refreshed(next, 130000, true) == null)
+        val finish = next.copy(state = BoxPhase.FINISHED)
+        check(target.refreshed(finish, 31000, true) == null)
+        check(target.refreshed(finish, 31000, false)?.driver == updated)
+        check(!next.copy(state = BoxPhase.WAITING).canSelectVoice(31000))
+        check(!next.copy(state = BoxPhase.PAUSED).canSelectVoice(31000))
+        check(next.copy(state = BoxPhase.SNAPSHOT, lastPassing = 30000).canSelectVoice(31000))
+    }
+
+    @Test fun disablingAnnouncementsBlocksBothStartModes() {
+        check(options.voiceEnabled)
+        for (mode in VoiceMode.entries) {
+            check(RaceVoicePolicy().mode(mode, options.copy(voiceEnabled = false), Club.PREMIUM,
+                board, 1000) { true } == VoiceMode.OFF)
+        }
+    }
+
     @Test fun noReplayOrDuplicateFinish() {
         val withRecords = options.copy(records = true)
         val radio = LapRadio(Club.PREMIUM)

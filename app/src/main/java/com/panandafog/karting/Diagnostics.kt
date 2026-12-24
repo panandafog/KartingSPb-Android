@@ -8,7 +8,6 @@ import androidx.compose.ui.platform.LocalContext
 internal fun diagnostics() = LocalContext.current.applicationContext as? Diagnostics
 
 internal interface Diagnostics {
-    val showEngineerBar: Boolean
     val spinner: Boolean
     val banner: Club?
     fun dismiss()
