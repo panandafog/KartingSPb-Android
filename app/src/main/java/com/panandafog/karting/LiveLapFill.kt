@@ -6,7 +6,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,16 +49,19 @@ internal fun Modifier.lapFill(row: LiveRow, clock: LongState?, now: Long): Modif
     val progress = row.lapFraction(now) ?: return this
     val accent = MaterialTheme.colorScheme.primary
     return progressSemantics(progress).drawWithCache {
-        val top = size.height - minOf(28.dp.toPx(), size.height * .35f)
-        val fill = Brush.verticalGradient(
-            0f to accent.copy(alpha = 0f),
-            .55f to accent.copy(alpha = .14f),
-            1f to accent.copy(alpha = .66f),
-            startY = top, endY = size.height
-        )
+        val top = size.height - minOf(14.dp.toPx(), size.height * .175f)
+        // Ease in from transparent without a visible change of slope mid-fade.
+        val stops = List(17) { index ->
+            val t = index / 16f
+            accent.copy(alpha = .66f * t * t * (1.5f - .5f * t))
+        }
+        val paint = Paint().apply {
+            nativePaint.isDither = true
+            Brush.verticalGradient(stops, top, size.height).applyTo(size, this, 1f)
+        }
         onDrawBehind {
             val fraction = row.lapFraction(clock.longValue) ?: return@onDrawBehind
-            clipRect(top = top, right = size.width * fraction) { drawRect(fill) }
+            drawIntoCanvas { it.drawRect(0f, top, size.width * fraction, size.height, paint) }
         }
     }
 }
