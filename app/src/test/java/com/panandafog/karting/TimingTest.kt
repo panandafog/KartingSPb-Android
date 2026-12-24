@@ -15,6 +15,19 @@ class TimingTest {
         check(state.apply("""{"id":92}""")!!.rows.isEmpty())
     }
 
+    @Test fun liveRowsKeepEarlierLapsAndResetStintMetrics() = TimingStream("premium", false).use { state ->
+        val frame = """{"track":"premium","id":91,"drivers":[{"driver":{"name":"A","id":1},
+            "stint":{"number":2,"length":3,"avgTime":33500,"bestTime":33000},
+            "laps":[{"number":1,"time":33000},{"number":2,"time":33500},{"number":3,"time":34000}]}]}"""
+        val row = checkNotNull(state.apply(frame)).rows.single()
+        check(row.previous == 33500 && row.lapBeforePrevious == 33000)
+        check(row.stint == LiveStint(2, 3, 33500, 33000))
+        val next = """{"id":91,"drivers":[{"driver":{"id":1},"stint":{"number":3}}]}"""
+        check(state.apply(next)!!.rows.single().stint == LiveStint(3, null, null, null))
+        val fresh = state.apply("""{"id":92,"drivers":[{"driver":{"id":1}}]}""")!!.rows.single()
+        check(fresh.stint == null && fresh.previous == null && fresh.lapBeforePrevious == null)
+    }
+
     @Test fun isolateSockets() {
         val first = TimingStream("premium", false)
         val frame = """{"id":91,"drivers":[{"driver":{"name":"A","id":1}}]}"""

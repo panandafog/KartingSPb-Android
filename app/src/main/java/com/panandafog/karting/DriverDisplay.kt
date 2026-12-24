@@ -68,8 +68,11 @@ internal fun RaceBannerContent(club: Club, modifier: Modifier, open: (Club) -> U
 }
 
 @Composable
-internal fun LiveRow.gapLabel() = gap?.let { "+" + lapTime(it) }
-    ?: gapLaps?.let { pluralStringResource(R.plurals.gap_laps, it, it) }
+internal fun LiveRow.gapLabel() = liveGapLabel(gap, gapLaps)
+
+@Composable
+internal fun liveGapLabel(milliseconds: Int?, laps: Int?) = milliseconds?.let { "+" + lapTime(it) }
+    ?: laps?.let { pluralStringResource(R.plurals.gap_laps, it, it) }
 
 @Composable
 internal fun LapProgress(row: LiveRow, now: Long) {

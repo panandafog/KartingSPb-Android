@@ -106,8 +106,8 @@ class LiveHistoryTest {
         val heat = checkNotNull(recorder.observe(board(3, BoxPhase.FINISHED)))
         val partial = heat.copy(drivers = heat.drivers.map { it.copy(laps = it.laps.takeLast(1)) })
         val nearby = heat.copy(start = 1010)
-        check(FinishStore.bounded(partial, listOf(heat, nearby)) == listOf(heat, nearby))
-        check(FinishStore.bounded(partial.copy(start = null), listOf(heat, nearby)).size == 3)
+        check(FinishStore.recent(partial, listOf(heat, nearby)) == listOf(heat, nearby))
+        check(FinishStore.recent(partial.copy(start = null), listOf(heat, nearby)).size == 3)
         val entries = org.json.JSONArray().put(heat.json()).put(JSONObject()).put(nearby.json())
         check(FinishStore.decodeHistory(entries) == listOf(heat, nearby))
     }
@@ -124,15 +124,15 @@ class LiveHistoryTest {
         check(rows.first().laps == saved.laps)
     }
 
-    @Test fun trimOldestAndDeduplicate() {
+    @Test fun workingSetUsesByteBudgetInsteadOfRaceCount() {
         val recorder = FinishRecorder()
         recorder.observe(board(0))
         val finish = checkNotNull(recorder.observe(board(1, BoxPhase.FINISHED)))
         val entries = (1..45).map { finish.copy(heat = "other$it") }
-        val bounded = FinishStore.bounded(finish, entries)
-        check(bounded.size == FinishStore.LIMIT && bounded.last() == entries[FinishStore.LIMIT - 2])
-        check(FinishStore.bounded(finish, bounded) == bounded)
+        val bounded = FinishStore.recent(finish, entries)
+        check(bounded == listOf(finish) + entries)
+        check(FinishStore.recent(finish, bounded) == bounded)
         val large = finish.copy(title = "a".repeat(50000))
-        check(FinishStore.bounded(large, entries.map { it.copy(title = large.title) }).size < FinishStore.LIMIT)
+        check(FinishStore.recent(large, entries.map { it.copy(title = large.title) }).size < entries.size)
     }
 }

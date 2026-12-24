@@ -16,6 +16,46 @@ import java.io.ByteArrayOutputStream
 class AccountFeaturesTest {
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
 
+    @Test fun liveArchiveMigratesAndFindsOldFinishesOutsideTheWorkingSet() {
+        val directory = java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(), "archive").toFile()
+        try {
+            val driver = Driver("1", "Fixture", "7", "31.000", 1, null, null,
+                listOf(Lap(1, "31.000", "1", null, true, 31000)), person = "123")
+            val first = LiveFinish("test", "Original", 120L, 120L, 190L, listOf(driver))
+            val file = directory.resolve("live-${Club.REVO.key}.json")
+            file.writeText(org.json.JSONArray().put(first.json()).toString())
+            kotlinx.coroutines.runBlocking {
+                val store = FinishStore(directory, Club.REVO)
+                store.load()
+                check(store.races.value.single() == first && !file.exists())
+                val other = driver.copy(person = "1234", name = "Other")
+                val laps = (1..500).map { driver.laps.single().copy(number = it) }
+                for (i in 1..55) {
+                    val start = i * 7200L
+                    val drivers = (1..4).map { other.copy(name = "Other $it", laps = laps) }
+                    store.save(LiveFinish("heat$i", "Race $i", start, start, start + 60, drivers))
+                }
+                val restored = FinishStore(directory, Club.REVO)
+                restored.load()
+                check(restored.races.value.none { it.heat == first.heat })
+                check(restored.count(null) == 56 && restored.count("123") == 1)
+                val batch = checkNotNull(restored.browse(null, ""))
+                check(batch.size == FinishStore.PAGE + 1)
+                val page = batch.take(FinishStore.PAGE)
+                val rest = checkNotNull(restored.browse(null, "", page.last().id))
+                check(page.size + rest.size == 56 && rest.last().title == "Original")
+                val found = checkNotNull(restored.browse("123", "fixture")).single()
+                check(restored.details(found.id) == first && found.best == 31000)
+                check(restored.nearby(120L) == listOf(first))
+                restored.save(first.copy(drivers = listOf(driver.copy(laps = emptyList()))))
+                check(restored.count(null) == 56 && restored.details(found.id) == first)
+                check(!restored.storageError.value)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun liveHistoryKeepsClubsSeparateAndReconstructsPaceOnDevice() {
         val directory = java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(), "fixture").toFile()
         try {

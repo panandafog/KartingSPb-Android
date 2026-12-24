@@ -15,33 +15,65 @@ import kotlinx.coroutines.withContext
 internal fun SavedFinishesLink(person: String? = null) {
     val book = LocalPilots.current
     if (!book.club.usesBox) return
-    val all by book.historyStore.races.collectAsState()
-    val races = remember(all, person) {
-        if (person == null) all else all.filter { heat -> heat.drivers.any { it.person == person } }
+    val store = book.historyStore
+    val recent by store.races.collectAsState()
+    val storageError by store.storageError.collectAsState()
+    val count by key(store, person) {
+        produceState<Int?>(null, recent) { value = store.count(person) }
     }
-    if (races.isEmpty() && person != null) return
-    var show by remember(book, person) { mutableStateOf(false) }
-    TextButton({ show = true }) { Text(stringResource(R.string.saved_finishes, races.size)) }
+    if (person != null && (count ?: 0) == 0) return
+    var show by remember(store, person) { mutableStateOf(false) }
+    TextButton({ show = true }) { Text(stringResource(R.string.saved_finishes, count ?: 0)) }
+    if (storageError) Caption(stringResource(R.string.live_storage_error))
     if (show) DetailPage(stringResource(R.string.live_history), { show = false }) {
         var query by remember { mutableStateOf("") }
-        var selected by remember { mutableStateOf<LiveFinish?>(null) }
-        val matches = remember(races, query) { races.filter { it.matches(query) } }
+        var selected by remember { mutableStateOf<Long?>(null) }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Caption(stringResource(R.string.live_history_hint, FinishStore.LIMIT))
+            Caption(stringResource(R.string.live_history_hint))
             OutlinedTextField(query, { query = it }, singleLine = true,
                 label = { Text(stringResource(R.string.search_finishes)) }, modifier = Modifier.fillMaxWidth())
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (matches.isEmpty()) item { Caption(stringResource(R.string.empty)) }
-                items(matches) { heat ->
-                    val best = heat.drivers.filter { person == null || it.person == person }
-                        .mapNotNull { displayedLap(it.best) }.minOrNull()
-                    Entry(heat.title.ifBlank { stringResource(R.string.race) }, best?.let(::lapTime), {}, {
-                        Caption(heat.date + " · " + stringResource(R.string.drivers, heat.drivers.size))
-                    }) { selected = heat }
-                }
+            key(store, person, query.trim(), recent) { FinishList(store, person, query.trim()) { selected = it } }
+        }
+        selected?.let { id ->
+            val heat by produceState<LiveFinish?>(null, id) {
+                value = store.details(id)
+                if (value == null) selected = null
+            }
+            heat?.let { FinishDetails(it) { selected = null } }
+        }
+    }
+}
+
+@Composable
+private fun FinishList(store: FinishStore, person: String?, query: String, open: (Long) -> Unit) {
+    var rows by remember { mutableStateOf(emptyList<FinishItem>()) }
+    var before by remember { mutableStateOf<Long?>(null) }
+    var more by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf(false) }
+    LaunchedEffect(before) {
+        loading = true
+        if (query.isNotEmpty() && before == null) kotlinx.coroutines.delay(200)
+        val page = store.browse(person, query, before)
+        error = page == null
+        rows = rows + page.orEmpty().take(FinishStore.PAGE)
+        more = page.orEmpty().size > FinishStore.PAGE
+        loading = false
+    }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(rows, key = { it.id }) { heat ->
+            Entry(heat.title.ifBlank { stringResource(R.string.race) }, heat.best?.let(::lapTime), {}, {
+                Caption(heat.date + " · " + stringResource(R.string.drivers, heat.count))
+            }) { open(heat.id) }
+        }
+        item {
+            when {
+                loading -> LoadingRows(2)
+                error -> Caption(stringResource(R.string.failed))
+                rows.isEmpty() -> Caption(stringResource(R.string.empty))
+                more -> TextButton({ before = rows.last().id }) { Text(stringResource(R.string.older)) }
             }
         }
-        selected?.let { heat -> FinishDetails(heat) { selected = null } }
     }
 }
 

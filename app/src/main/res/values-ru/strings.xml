@@ -1,4 +1,6 @@
 <resources>
+    <string name="live_earlier">До этого · %1$s</string>
+    <string name="live_on_lap">На круге</string>
     <string name="app_name">Картинг СПб</string>
     <string name="club">Пит-Стоп %1$s</string>
     <string name="drive">Драйв</string>
@@ -313,7 +315,8 @@
     <string name="pilot_lookup_missing">В проверенных заездах нет подтверждённого совпадения.</string>
     <string name="live_history">Финиши с табло</string>
     <string name="saved_finishes">Финиши с табло (%1$d)</string>
-    <string name="live_history_hint">Здесь хранятся до %1$d последних финишей, которые устройство увидело на табло клуба. В покруговке только полученные круги.</string>
+    <string name="live_history_hint">Финиши, записанные на этом устройстве с табло клуба. В покруговке только полученные круги.</string>
+    <string name="live_storage_error">Часть результатов может быть недоступна. Проверьте свободное место на устройстве.</string>
     <string name="search_finishes">Заезд, пилот, карт или дата</string>
     <string name="observed_laps">Только круги, полученные с табло</string>
     <string name="rank_box_login">Показаны данные архива. Для рекордов Activity Box войдите в аккаунт в разделе «Профиль».</string>

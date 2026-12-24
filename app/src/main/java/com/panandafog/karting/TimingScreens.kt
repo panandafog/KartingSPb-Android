@@ -176,7 +176,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
     val data = feed.board
     val now = timingClock()
     val mine = feed.participant(now)
-    val colors = remember(data) { PaceColors(data?.rows.orEmpty().mapNotNull { it.last }) }
+    val scales = remember(data?.rows) { LiveScales(data?.rows.orEmpty()) }
     val debug = diagnostics()
     var radioSettings by rememberSaveable(club) { mutableStateOf(false) }
     if (mine != null || debug?.showEngineerBar == true) {
@@ -241,22 +241,13 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
                     mine.kart?.let { stringResource(R.string.kart, it) }).joinToString(" · "))
             }
         }
-        if (data.rows.any { it.last != null }) {
-            item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Caption(stringResource(R.string.last_lap)) } }
-        }
         items(data.rows, key = { it.id }) { row ->
             val personal = mine === row
             val name = if (personal) row.name + " · " + stringResource(R.string.you) else row.name
-            Entry(name, row.last?.let(::lapTime), {
-                Text(row.position?.toString() ?: "–", Modifier.width(32.dp), color = MaterialTheme.colorScheme.primary)
+            LiveDriverCard(row, name, scales, Modifier.lapFill(row, lapClock, now), avatar = {
                 if (personal && club == Club.PRIMO) PrimoAvatar(primo.directory, primo.pilot?.member, row.name)
                 else PublicAvatar(row.publicId, row.name, row.person)
-            }, {
-                val kart = row.kart?.let { stringResource(R.string.kart, it) }
-                val laps = if (row.hasLapCount) stringResource(R.string.laps, row.laps) else null
-                Caption(listOfNotNull(kart, laps, row.gapLabel()).joinToString(" · "))
-                row.best?.let { Caption(stringResource(R.string.best) + " · " + lapTime(it)) }
-            }, modifier = Modifier.lapFill(row, lapClock, now), tint = colors[row.last]) {
+            }) {
                 selected = data to row
             }
         }

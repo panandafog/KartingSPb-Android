@@ -178,7 +178,7 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         }
         val matched = if (club.usesBox && timestamp != null) {
             historyStore.load()
-            val saved = historyStore.races.value
+            val saved = historyStore.nearby(timestamp)
             withContext(Dispatchers.Default) { finishPairs(club, saved, timestamp, drivers) }
         } else emptyList()
         rebuild(matched)

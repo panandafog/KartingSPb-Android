@@ -13,7 +13,11 @@ data class LiveRow(val id: String, val name: String = "–", val kart: String? =
                    val gapLaps: Int? = null, val interval: Int? = null, val average: Int? = null,
                    val delta: Int? = null, val lapStart: Long? = null, val duration: Long? = null,
                    val passing: Long? = null, val hasLapCount: Boolean = true,
-                   val previous: Int? = null, val pits: Int? = null, val intervalLaps: Int? = null)
+                   val previous: Int? = null, val pits: Int? = null, val intervalLaps: Int? = null,
+                   val kartModel: String? = null, val lapBeforePrevious: Int? = null,
+                   val currentLapTime: Int? = null, val sessionTime: Int? = null,
+                   val pitTime: Int? = null, val stint: LiveStint? = null)
+data class LiveStint(val number: Int, val laps: Int?, val average: Int?, val best: Int?)
 data class Board(val title: String, val rows: List<LiveRow>, val lastPassing: Long?, val disconnected: Boolean = false,
                  val phase: BoxPhase? = null, val raceID: String? = null, val expiresAt: Long? = null,
                  val started: Long? = null, val fastest: Int? = null, val remaining: Int? = null,

@@ -1,15 +1,8 @@
 package com.panandafog.karting
 
-import android.util.AtomicFile
-import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -19,6 +12,8 @@ internal data class LiveFinish(
     val drivers: List<Driver>, val changes: List<KartChange> = emptyList()
 ) {
     data class KartChange(val driver: String, val lap: Int, val from: String, val to: String)
+    // Saving a finish must not re-encode every older lap in the working set.
+    val encodedSize by lazy { json().toString().encodeToByteArray().size }
     val date: String get() = Instant.ofEpochSecond(start ?: seen).atZone(moscow).format(format)
     fun summary() = PersonalRace(heat, title, date, null, null,
         start?.let { Instant.ofEpochSecond(it).atZone(moscow).toLocalDateTime() })
@@ -160,71 +155,5 @@ internal class FinishRecorder {
         val finish = LiveFinish(heat, board.title, start, firstSeen, board.received / 1000, results, changes.toList())
         reset()
         return finish
-    }
-}
-
-internal class FinishStore(directory: File, club: Club) {
-    private val file = AtomicFile(directory.resolve("live-${club.key}.json"))
-    private val mutex = Mutex()
-    private val saved = MutableStateFlow<List<LiveFinish>>(emptyList())
-    val races = saved.asStateFlow()
-    private var loaded = false
-
-    suspend fun load() = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            if (loaded) return@withLock
-            saved.value = runCatching {
-                if (file.baseFile.length() !in 1..BYTE_LIMIT.toLong()) emptyList()
-                else decodeHistory(JSONArray(file.readFully().decodeToString()))
-            }.getOrDefault(emptyList())
-            loaded = true
-        }
-    }
-
-    suspend fun save(finish: LiveFinish) {
-        load()
-        withContext(Dispatchers.IO) {
-            mutex.withLock {
-                val list = bounded(finish, saved.value)
-                saved.value = list
-                // Keep the new finish in memory if the device has run out of space.
-                runCatching {
-                    val bytes = JSONArray(list.map { it.json() }).toString().encodeToByteArray()
-                    val out = file.startWrite()
-                    try {
-                        out.write(bytes)
-                        file.finishWrite(out)
-                    } catch (e: Exception) {
-                        file.failWrite(out)
-                        throw e
-                    }
-                }
-                Unit
-            }
-        }
-    }
-
-    companion object {
-        const val LIMIT = 40
-        const val BYTE_LIMIT = 1536 * 1024
-        fun decodeHistory(entries: JSONArray) = (0 until minOf(entries.length(), LIMIT)).mapNotNull { i ->
-            runCatching { LiveFinish.decode(entries.getJSONObject(i)).also { it.date } }.getOrNull()
-        }
-
-        fun bounded(new: LiveFinish, older: List<LiveFinish>): List<LiveFinish> {
-            var bytes = 2
-            val candidates = older.filter { it.heat == new.heat }
-            val exact = candidates.firstOrNull { new.start != null && it.start == new.start }
-            val duplicate = exact ?: candidates.singleOrNull {
-                (it.start == null || new.start == null) && kotlin.math.abs(it.end - new.end) < 90
-            }
-            val richest = listOfNotNull(new, duplicate).maxWith(compareBy<LiveFinish>(
-                { heat -> heat.drivers.sumOf { it.laps.size } }, { it.drivers.size },
-                { heat -> heat.drivers.count { it.person != null } }, { it.start != null }))
-            return (listOf(richest) + older.filterNot { it === duplicate }).take(LIMIT).takeWhile {
-                bytes += it.json().toString().encodeToByteArray().size + 1
-                bytes <= BYTE_LIMIT
-            }.ifEmpty { older }
-        }
     }
 }
