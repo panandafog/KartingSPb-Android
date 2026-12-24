@@ -1,14 +1,16 @@
 # Karting SPb for Android
 
-Karting SPb is a native Android app for following kart races in Saint Petersburg, Russia. The prototype uses Kotlin and Jetpack Compose for the interface and shares timing and account logic with the iOS app through Swift.
+Karting SPb is a native Android app for following kart races in Saint Petersburg, Russia. It uses Kotlin and Jetpack Compose for the interface and shares timing and account logic with the iOS app through Swift.
 
 [iOS app](https://github.com/panandafog/KartingSPb) · [Shared Swift package](https://github.com/panandafog/KartingCore) · [Project issues](https://github.com/panandafog/KartingSPb/issues)
 
+[Download the latest signed APK](https://github.com/panandafog/KartingSPb-Android/releases/latest) for Android 9 or later on ARM64.
+
 ## Features
 
-- Use the bottom bar to switch between Club, Live, Rankings and Profile. Tap the club name at the top to open the club picker, settings and available refresh actions. The selected club persists across launches.
+- Use the bottom bar to switch between Club, Live, Rankings and Profile. Tap the club name to switch clubs, use the gear to open settings, or pull down to refresh. The selected club persists across launches.
 - Open Club for the address, website, opening hours, My races and the five most recent races. All races opens the full archive. Choose Yandex Maps, 2GIS or Google Maps for directions.
-- Profile shows your progress, statistics and account controls. Use the driver directory to select your public profile at Drive or when signed out of Activity Box.
+- Profile shows your progress, statistics, My races and account controls. Use the driver directory to select your public profile at Drive or when signed out of Activity Box.
 - Browse recent races, driver profiles, lap charts, and results. Drive uses Kart Chrono for race history. Premium, Narvskaya, Pulkovo, and Revo use the public timing archive.
 - At Primo Karting, browse Kart-Center results, replay laps and sectors, and compare the best or average of each kart’s best laps per race. The public leaderboards combine Apex Timing categories and Kart-Center records.
 - Follow live timing through Activity Box where available, with public timing as a fallback. Drive uses public timing. Primo uses the Apex Timing socket with HTTP polling as a fallback. A board can still show a finished race.
@@ -100,7 +102,18 @@ JNI_JDK="$JAVA_HOME" ./gradlew :app:lintRelease :app:assembleRelease :app:bundle
 bash scripts/check-release.sh
 ```
 
-The check verifies the application ID, minimum SDK, ARM64 ABI, JNI class name, club configuration and 16 KB alignment. Before distributing a build, test the optimized APK on a device and retain the matching `app/build/outputs/mapping/release/mapping.txt` for crash reports. Keep signing keys outside the repository. CI does not sign or publish release artifacts.
+The check verifies the application ID, minimum SDK, ARM64 ABI, JNI class name, club configuration and 16 KB alignment. Before distributing a build, test the optimized APK on a device and retain the matching `app/build/outputs/mapping/release/mapping.txt` for crash reports. Keep signing keys outside the repository. Regular CI leaves release builds unsigned.
+
+### Releasing Android
+
+1. Open [Release Android](https://github.com/panandafog/KartingSPb-Android/actions/workflows/release.yml), select **Run workflow** on `main` and enter a new version such as `0.1.1`. Release notes are optional.
+2. Leave **Sign with the permanent key and publish on GitHub after approval** unchecked for a preview. This runs the build and verification with a temporary key. The preview cannot update an existing release installation. Its artifacts expire after seven days.
+3. For a public release, run the workflow with the checkbox selected. After tests and lint pass, check the commit and version under **Review deployments**, choose `android-release` and approve. The workflow verifies the signatures, creates a draft, checks both uploaded files and publishes the APK and SHA-256 checksum on GitHub. It stops if `main` has moved or the tag or release already exists.
+4. Save the matching AAB and R8 `mapping.txt` from the run's release artifact. Actions retains these files for up to 90 days. Artifacts in this public repository are accessible to signed-in GitHub users. There is no Google Play upload.
+
+The version applies to that build only. Each component of `X.Y.Z` must be between 0 and 999. Android's version code is `X × 1000000 + Y × 1000 + Z` (1001 for 0.1.1). The original 0.1.0 uses code 1. For a matching local build, pass `-PkartingVersion=0.1.1 -PkartingVersionCode=1001` to Gradle.
+
+Keep the `android-release` environment restricted to the `main` branch with a required reviewer. The signing job reads `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` from this environment. Gradle and the publication job have no access to the key. Keep a separate backup of the keystore and its password.
 
 ## How the projects fit together
 

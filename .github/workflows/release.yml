@@ -1,0 +1,120 @@
+name: Release Android
+run-name: Android ${{ inputs.version }} · ${{ inputs.publish && 'publish' || 'preview' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New version (X.Y.Z), for example 0.1.1'
+        required: true
+        type: string
+      publish:
+        description: 'Sign with the permanent key and publish on GitHub after approval'
+        type: boolean
+        default: false
+      notes:
+        description: 'Optional release notes'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: karting-android-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'panandafog/KartingSPb-Android' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      code: ${{ steps.plan.outputs.code }}
+      previous: ${{ steps.plan.outputs.previous }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate version and check existing releases
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: bash scripts/release-version.sh "$VERSION" | tee -a "$GITHUB_OUTPUT"
+        shell: bash
+
+  build:
+    needs: plan
+    uses: ./.github/workflows/android.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      code: ${{ needs.plan.outputs.code }}
+
+  sign:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.publish && 'android-release' || 'android-preview' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-inputs
+          path: unsigned
+      - name: Prepare Android build tools
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/37.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;37.0.0'
+          fi
+      - name: Sign and verify APK and App Bundle
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ inputs.publish && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ inputs.publish && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          CODE: ${{ needs.plan.outputs.code }}
+          MODE: ${{ inputs.publish && 'publish' || 'preview' }}
+        run: bash scripts/sign-release.sh "$MODE" "$VERSION" "$CODE" unsigned signed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.publish && 'release' || 'preview' }}-${{ needs.plan.outputs.version }}
+          path: signed/
+          if-no-files-found: error
+          retention-days: ${{ inputs.publish && 90 || 7 }}
+          overwrite: true
+      - name: Report signed artifacts
+        env:
+          MODE: ${{ inputs.publish && 'Release' || 'Preview with a temporary key' }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          CODE: ${{ needs.plan.outputs.code }}
+        run: |
+          echo "### $MODE · $VERSION (build $CODE)" >> "$GITHUB_STEP_SUMMARY"
+          cat signed/*.sha256 >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    if: inputs.publish
+    needs: [plan, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.plan.outputs.version }}
+          path: signed
+      - name: Publish APK and checksum for the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          NOTES: ${{ inputs.notes }}
+        run: bash scripts/publish-release.sh

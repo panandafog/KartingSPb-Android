@@ -11,8 +11,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("kartingVersionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("kartingVersion").getOrElse("0.1.0")
     }
     buildTypes {
         release {
