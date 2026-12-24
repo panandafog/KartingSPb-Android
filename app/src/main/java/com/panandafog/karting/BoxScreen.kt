@@ -69,6 +69,11 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                     }
                 }
                 BoxStats(profile)
+                val book = LocalPilots.current
+                val member = book.rows.firstOrNull { it.person == profile.personId }
+                    ?: PilotRow(null, profile.personId, profile.name, profile.alias, me = true)
+                PilotLinkControls(member)
+                SavedFinishesLink(profile.personId)
                 val races = (history as? Load.Ready)?.items
                 BoxRaceHistory(account, club, races)
                 AccountLinks(account, club, profile)

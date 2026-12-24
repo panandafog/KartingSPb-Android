@@ -299,4 +299,20 @@
     <string name="updates_install_failed">Не удалось открыть системный установщик.</string>
     <string name="updates_ready">Загрузка завершена. Нажмите «Обновить» для установки.</string>
     <string name="updates_racing">Установка недоступна во время заезда или при открытом Driver Display.</string>
+    <string name="pilot_refresh">Фоновое обновление профилей</string>
+    <string name="pilot_refresh_help">Раз в сутки, пока приложение открыто, сверяем свежие результаты и ваши заезды в клубах, где вы вошли в аккаунт. Это помогает находить профили пилотов.</string>
+    <string name="pilot_unlink">Разъединить профили</string>
+    <string name="pilot_unlink_note">Activity Box %1$s и публичный профиль №%2$s останутся раздельными, пока вы не свяжете их снова.</string>
+    <string name="pilot_link_public">Связать с публичным профилем</string>
+    <string name="pilot_link_box">Связать с Activity Box</string>
+    <string name="pilot_link">Связать профили</string>
+    <string name="link_confirm">Это один пилот?\n\n%1$s · №%2$s\n%3$s · Activity Box %4$s\n\nСвязь действует только для этого клуба на этом устройстве.</string>
+    <string name="link_conflict">Один из профилей уже связан. Проверьте текущую связь.</string>
+    <string name="pilot_lookup">Найти профиль по прошлым заездам</string>
+    <string name="pilot_lookup_missing">В проверенных заездах нет подтверждённого совпадения.</string>
+    <string name="live_history">Финиши с табло</string>
+    <string name="saved_finishes">Финиши с табло (%1$d)</string>
+    <string name="live_history_hint">Здесь хранятся до %1$d последних финишей, которые устройство увидело на табло клуба. В покруговке только полученные круги.</string>
+    <string name="search_finishes">Заезд, пилот, карт или дата</string>
+    <string name="observed_laps">Только круги, полученные с табло</string>
 </resources>

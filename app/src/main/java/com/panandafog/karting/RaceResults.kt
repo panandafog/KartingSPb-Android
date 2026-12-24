@@ -123,7 +123,7 @@ internal fun LazyListScope.driverRows(
     fun openProfile(driver: Driver): (() -> Unit)? =
         if (profile != null && driver.publicId != null) ({ profile(driver.publicId) }) else primo?.open(driver)
     fun action(driver: Driver): (() -> Unit)? =
-        if (driver.laps.isEmpty()) openProfile(driver) else ({ open(driver) })
+        if (driver.laps.isEmpty() && (driver.person == null || driver.publicId != null)) openProfile(driver) else ({ open(driver) })
     val avatar: @Composable (Driver, Modifier) -> Unit = { driver, modifier ->
         if (primo != null) primo.Avatar(driver, modifier)
         else DriverAvatar(driver, modifier)

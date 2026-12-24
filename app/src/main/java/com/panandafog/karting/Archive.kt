@@ -16,7 +16,9 @@ data class Driver(
     val pace: DriverPace? = null
 )
 data class Lap(val number: Int, val time: String, val position: String?, val average: String?, val pace: Boolean, val milliseconds: Int, val counted: Boolean = true,
-               val sectors: List<Int?> = emptyList())
+               val sectors: List<Int?> = emptyList(), val live: LiveLapInfo? = null)
+
+data class LiveLapInfo(val kart: String?, val gap: Int?, val gapLaps: Int?, val interval: Int?, val intervalLaps: Int?)
 
 private fun JSONArray.rows() = List(length()) { getJSONObject(it) }
 private fun JSONObject.text(key: String) = optString(key).takeIf { it.isNotBlank() }

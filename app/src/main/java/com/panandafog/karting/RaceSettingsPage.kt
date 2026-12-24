@@ -43,6 +43,11 @@ internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, update
                 }
             }
             Caption(stringResource(R.string.race_source_help))
+            if (settings.preferBox) {
+                HorizontalDivider()
+                Toggle(R.string.pilot_refresh, settings.refreshPilots, settings::setPilotRefresh)
+                Caption(stringResource(R.string.pilot_refresh_help))
+            }
         }
         UpdateSettings(updates, racing)
         if (radio) RadioSettings { radio = false }

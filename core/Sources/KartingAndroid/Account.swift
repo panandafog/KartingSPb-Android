@@ -20,6 +20,8 @@ private struct AccountInput: Decodable {
     let person: String?
     let started: Double?
     let earlier: Bool?
+    let points: Bool?
+    let periodEnd: Double?
     let fields: ActivityBoxProfileFields?
     let photo: Data?
 
@@ -84,10 +86,16 @@ private struct AccountInput: Decodable {
             return try call(required(session).call("person.picture", method: "GET", query: query, accept: "image/*"))
         case .ranking:
             let settings = try JSONDecoder().decode(RankingSettings.self, from: Data(required(response).utf8))
-            var query = try settings.defaultQuery() + [URLQueryItem(name: "sorting", value: "0")]
+            var query = try settings.defaultQuery() + [URLQueryItem(name: "sorting", value: points == true ? "1" : "0")]
             if let started {
-                let window = ActivityBoxRacePortraits.window(around: Date(timeIntervalSince1970: started))
-                query += RankingSettings.dateParameters(earlier == true ? ActivityBoxRankingTime.earlier(window) : window)
+                let start = Date(timeIntervalSince1970: started)
+                if let periodEnd {
+                    guard (1.0...1_209_600.0).contains(periodEnd - started) else { throw ArchiveError.format }
+                    query += RankingSettings.dateParameters(start...Date(timeIntervalSince1970: periodEnd))
+                } else {
+                    let window = ActivityBoxRacePortraits.window(around: start)
+                    query += RankingSettings.dateParameters(earlier == true ? ActivityBoxRankingTime.earlier(window) : window)
+                }
             }
             return try call(required(session).call("ranking.recordsV2", method: "GET", query: query))
         case .login:

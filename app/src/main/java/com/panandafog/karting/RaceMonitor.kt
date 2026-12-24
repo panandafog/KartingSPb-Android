@@ -51,6 +51,30 @@ internal class RaceMonitor(val feeds: Map<Club, ClubFeed> = Club.entries.associa
 }
 
 @Composable
+internal fun PilotIndexing(books: Map<Club, PilotBook>, refresh: Boolean) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    for (book in books.values) key(book) {
+        if (book.club.usesBox) LaunchedEffect(book) {
+            book.historyStore.load()
+            book.historyStore.races.collect { book.restoreFinishes(it) }
+        }
+    }
+    if (refresh) LaunchedEffect(books, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            delay(10_000)
+            while (isActive) {
+                for (book in books.values) {
+                    if (book.signedIn && book.club.usesBox) {
+                        optionalEvidence { book.refreshIndex(System.currentTimeMillis()) }
+                    }
+                }
+                delay(900_000)
+            }
+        }
+    }
+}
+
+@Composable
 internal fun MonitorClubs(books: Map<Club, PilotBook>, account: BoxAccount, primo: PrimoPilot?, live: Club?) {
     val monitor = LocalMonitor.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle

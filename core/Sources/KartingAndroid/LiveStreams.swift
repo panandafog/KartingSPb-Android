@@ -39,6 +39,7 @@ private struct Board: Encodable {
     let rows: [Row]
     let state: String
     let started: Double?
+    let actualStart: Double?
     let fastest: Int?
     var remaining: Int?
     var seconds: Int?
@@ -53,7 +54,8 @@ private struct Board: Encodable {
         metrics.laps = metrics.laps.filter { ids.contains($0.key) }
         state = race.phase(at: now).rawValue.uppercased()
         fastest = race.fastestLap
-        started = (race.startedAt ?? race.rankingSlot)?.timeIntervalSince1970
+        actualStart = race.startedAt?.timeIntervalSince1970
+        started = actualStart ?? race.rankingSlot?.timeIntervalSince1970
         switch race.progress(at: now) {
         case .remainingLaps(let count, _): remaining = count
         case .remainingTime(let value): seconds = value

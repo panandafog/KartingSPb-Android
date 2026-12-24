@@ -297,4 +297,20 @@
     <string name="updates_install_failed">Could not open the system installer.</string>
     <string name="updates_ready">Download complete. Tap Update to install.</string>
     <string name="updates_racing">Installation is paused during a race or while Driver Display is open.</string>
+    <string name="pilot_refresh">Refresh driver profiles in the background</string>
+    <string name="pilot_refresh_help">Once a day while the app is open, compare recent results and your races at signed-in clubs to identify more drivers.</string>
+    <string name="pilot_unlink">Unlink profiles</string>
+    <string name="pilot_unlink_note">Activity Box %1$s and public profile #%2$s will stay separate until you link them again.</string>
+    <string name="pilot_link_public">Link to a public profile</string>
+    <string name="pilot_link_box">Link to Activity Box</string>
+    <string name="pilot_link">Link profiles</string>
+    <string name="link_confirm">Are these the same driver?\n\n%1$s · #%2$s\n%3$s · Activity Box %4$s\n\nThis only affects this club on this device.</string>
+    <string name="link_conflict">One of the profiles is already linked. Check its current link first.</string>
+    <string name="pilot_lookup">Check older races in Activity Box</string>
+    <string name="pilot_lookup_missing">No confirmed match in the races checked.</string>
+    <string name="live_history">Saved live results</string>
+    <string name="saved_finishes">Saved live results (%1$d)</string>
+    <string name="live_history_hint">Recent finishes recorded on this device for this club (limit %1$d). Only laps received while connected are shown.</string>
+    <string name="search_finishes">Race, driver, kart or date</string>
+    <string name="observed_laps">Only laps recorded live</string>
 </resources>

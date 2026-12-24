@@ -119,6 +119,7 @@ internal fun ClubHome(model: RacesModel, account: BoxAccount, refresh: Int, scro
                 Text(stringResource(R.string.mine))
             }
         }
+        if (club.usesBox) item { SavedFinishesLink() }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.races), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

@@ -100,9 +100,28 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
     fun pilotRecords(session: BoxSession, started: Long? = null): List<String> {
         val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
         val settings = current.read("ranking.settingsV2")
-        val windows = if (started == null) listOf(false) else listOf(false, true)
-        return windows.map { earlier ->
-            request(current.club.step("ranking", current.data, settings, started = started, earlier = earlier))
+        if (started == null) return listOf(request(current.club.step("ranking", current.data, settings)))
+        return (0..3).mapNotNull { order ->
+            try {
+                request(current.club.step("ranking", current.data, settings, started = started,
+                    earlier = order % 2 == 1, points = order >= 2))
+            } catch (e: Rejected) { throw e }
+            catch (_: IOException) { null }
+        }.ifEmpty { throw IOException("Rankings unavailable") }
+    }
+
+    // Three slices share one settings request and cutoff. Rotate daily to cover more than the first page.
+    fun indexRecords(session: BoxSession, cutoff: Long, plan: Int): List<String> {
+        val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
+        val settings = current.read("ranking.settingsV2")
+        val slices = when (plan) {
+            1 -> listOf(Triple(0, 4, true), Triple(4, 9, true), Triple(9, 14, true))
+            2 -> listOf(Triple(0, 7, false), Triple(7, 14, false), Triple(0, 7, true))
+            else -> listOf(Triple(0, 7, false), Triple(0, 7, true), Triple(7, 14, true))
+        }
+        return slices.map { (end, start, points) ->
+            request(current.club.step("ranking", current.data, settings,
+                started = cutoff - start * 86400L, periodEnd = cutoff - end * 86400L, points = points))
         }
     }
 

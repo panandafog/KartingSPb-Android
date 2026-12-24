@@ -82,6 +82,8 @@ internal fun PilotSummary(row: PilotRow) {
     TextButton(onClick = { scope.launch { book.toggleFavorite(row) } }) {
         Text(stringResource(if (row.favorite) R.string.remove_favorite else R.string.add_favorite))
     }
+    PilotLinkControls(row)
+    row.person?.let { SavedFinishesLink(it) }
     if (!book.signedIn && row.id != null) {
         TextButton(onClick = { scope.launch { book.toggleMe(row) } }) {
             Text(stringResource(if (row.me) R.string.not_me else R.string.this_is_me))
@@ -138,10 +140,5 @@ internal fun PilotDirectory(openPilot: (Long) -> Unit, page: PilotList = PilotLi
             }
         }
     }
-    selected?.let { original ->
-        val row = book.rows.firstOrNull { it.same(original) } ?: original
-        AlertDialog(onDismissRequest = { selected = null },
-            text = { Column { PilotSummary(row) } },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text(stringResource(android.R.string.ok)) } })
-    }
+    selected?.let { MemberDialog(it, openPilot) { selected = null } }
 }

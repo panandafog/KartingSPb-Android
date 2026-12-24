@@ -19,7 +19,8 @@ struct DirectoryInput: Decodable {
 
         func member(_ track: RaceTrack) -> ActivityBoxFavoritePilot? {
             guard track.usesActivityBox, let id = ActivityBoxPilotIdentity.id(person) else { return nil }
-            return ActivityBoxFavoritePilot(track: track, id: id, name: name)
+            // A persisted link stores the public display name and the separate Activity Box alias.
+            return ActivityBoxFavoritePilot(track: track, id: id, name: self.id == nil ? name : alias ?? name)
         }
     }
 
@@ -37,11 +38,22 @@ struct DirectoryInput: Decodable {
         let date, time, name: String
     }
 
-    enum Operation: String, Decodable { case recent, directory, candidates, filter }
+    struct Standing: Decodable {
+        let name: String
+        let kart: String?
+        let best, position: Int?
+    }
+
+    enum Operation: String, Decodable { case recent, directory, candidates, filter, portraits }
+    let standings: [Standing]?
     let operation: Operation
     let html: String?
     let cursor: Int?
     let rows: [Person]?
+    let manual: [Person]?
+    let blocked: Set<String>?
+    let cachedIndex: String?
+    let persistIndex: Bool?
     let query: String?
     let facts: [Fact]?
     let records, history: String?
@@ -75,21 +87,37 @@ struct DirectoryInput: Decodable {
                 HeatSummary(id: $0.id, name: $0.name, date: $0.date, time: $0.time, driverCount: nil)
             })
             return try encoder.encode(Plan(cursor: plan.cursor, matches: candidates.map { Match(id: $0.heat.id, aligned: $0.aligned) }))
+        case .portraits:
+            guard track.usesActivityBox, let start, start > 0, start < 1e11, let standings else { throw ArchiveError.format }
+            let date = Date(timeIntervalSince1970: start)
+            let window = ActivityBoxRacePortraits.window(around: date)
+            let finishes = standings.compactMap {
+                PilotRaceMatch.Finish(name: $0.name, position: $0.position, bestLap: $0.best, kart: $0.kart)
+            }
+            let portraits = ActivityBoxRacePortraits(track: track, startedAt: date, records: rankings,
+                windows: [window, ActivityBoxRankingTime.earlier(window)], finishes: finishes)
+            return try encoder.encode(standings.map {
+                portraits.pilot(name: $0.name, kart: $0.kart, bestLap: $0.best)?.id
+            })
         case .filter:
             let matches = (rows ?? []).enumerated().compactMap { offset, row in
                 PilotIdentity(archive: row.pilot(track), activityBox: row.member(track)).matches(query ?? "") ? offset : nil
             }
             return try encoder.encode(matches)
         case .directory:
-            return try encoder.encode(directory(track))
+            return try directory(track)
         }
     }
 
-    private func directory(_ track: RaceTrack) -> [Person] {
-        let seeds = rows ?? []
-        let ranked = ([records].compactMap { $0 } + (raceRecords ?? [])).flatMap {
+    private var rankings: [ActivityBoxPilotRanking] {
+        ([records].compactMap { $0 } + (raceRecords ?? [])).flatMap {
             (try? JSONDecoder().decode([ActivityBoxPilotRanking].self, from: Data($0.utf8))) ?? []
         }
+    }
+
+    private func directory(_ track: RaceTrack) throws -> Data {
+        let seeds = (rows ?? []) + (manual ?? [])
+        let ranked = rankings
         let personal = history.flatMap { try? ActivityBoxRaceSummary.decodeList(Data($0.utf8)) } ?? []
         var members = ranked.compactMap { record -> ActivityBoxFavoritePilot? in
             guard let id = record.pilotID else { return nil }
@@ -103,14 +131,14 @@ struct DirectoryInput: Decodable {
         let times = Dictionary(grouping: ranked, by: \.pilotID).compactMapValues { $0.compactMap(\.lapTime).min() }
         members += winners + seeds.compactMap { $0.member(track) }
         if let me = owner?.member(track) { members.insert(me, at: 0) }
-        var index = ArchivePilotIndex()
-        index.seed(seeds.compactMap { $0.pilot(track) })
-        let drivers = index.matches("", includeAll: true).map(\.pilot)
-        var pairs = seeds.compactMap { seed -> PilotLink? in
+        func pair(_ seed: Person) -> PilotLink? {
             guard let pilot = seed.pilot(track), let member = seed.member(track) else { return nil }
             return PilotLink(archive: pilot, activityBox: member)
         }
-        var results = PilotResultIndex()
+        let explicit = PilotLink.confirmed((manual ?? []).compactMap(pair), on: track)
+        var pairs = seeds.compactMap(pair)
+        var results = cachedIndex.flatMap { try? JSONDecoder().decode(PilotResultIndex.self, from: Data($0.utf8)) }
+            ?? PilotResultIndex()
         var historyByPilot: [Int: [TimingProfileResult]] = [:]
         let evidence = (facts ?? []).compactMap { fact -> PilotResultIndex.Result? in
             guard let reference = TimingProfileReference(track: track, kind: .driver, id: fact.id),
@@ -121,8 +149,24 @@ struct DirectoryInput: Decodable {
                                                               when: "", counterpart: nil, counterpartName: fact.kart))
             return .init(name: fact.name, date: date, kart: fact.kart, lap: lap, reference: reference)
         }
-        _ = results.add(evidence, records: ranked, on: track)
+        let changed = results.add(evidence, records: ranked, on: track)
+        let encoder = JSONEncoder()
+        var cache: String?
+        if persistIndex == true && changed {
+            var data = try encoder.encode(results)
+            while data.count > 512 * 1024 {
+                results.discardOldestQuarter()
+                data = try encoder.encode(results)
+            }
+            cache = String(decoding: data, as: UTF8.self)
+        }
         pairs += results.candidates(on: track)
+        var index = ArchivePilotIndex()
+        index.seed(seeds.compactMap { $0.pilot(track) })
+        let known = Set(seeds.compactMap(\.id))
+        index.seed(pairs.map(\.archive).filter { !known.contains($0.reference.id) })
+        members += pairs.map(\.activityBox)
+        let drivers = index.matches("", includeAll: true).map(\.pilot)
         if let me = owner?.member(track) {
             for pilot in drivers {
                 guard let history = historyByPilot[pilot.reference.id],
@@ -130,13 +174,15 @@ struct DirectoryInput: Decodable {
                 pairs.append(.init(archive: pilot, activityBox: me))
             }
         }
-        let linked = PilotLink.confirmed(pairs, on: track)
+        // Never allow inferred identities to override a manual choice or undo an unlink.
+        let automatic = pairs.filter { blocked?.contains($0.activityBox.id) != true }
+        let linked = explicit + PilotLink.confirmed(automatic, on: track, excluding: explicit)
         let mine = PilotIdentity.ownArchive(on: track, signedIn: signedIn == true, personID: owner?.person,
                                             selected: selected?.pilot(track), links: linked)
         let favorites = seeds.filter { $0.favorite == true }
         let saved = Set(PilotIdentity.unified(on: track, archive: favorites.compactMap { $0.pilot(track) },
                                                members: favorites.compactMap { $0.member(track) }, links: linked).map(\.id))
-        return PilotIdentity.unified(on: track, archive: drivers, members: members, links: linked).map { identity in
+        let people = PilotIdentity.unified(on: track, archive: drivers, members: members, links: linked).map { identity in
             let person = identity.activityBox?.id
             let own = (mine != nil && mine?.reference == identity.archive?.reference) ||
                 (person != nil && person == owner?.person)
@@ -145,5 +191,10 @@ struct DirectoryInput: Decodable {
                           alias: identity.activityBox?.name ?? identity.archive?.nickname, best: person.flatMap { times[$0] },
                           wins: person.flatMap { wins[$0] }, me: own, favorite: saved.contains(identity.id))
         }
+        if persistIndex == true {
+            struct Result: Encodable { let rows: [Person]; let index: String? }
+            return try encoder.encode(Result(rows: people, index: cache))
+        }
+        return try encoder.encode(people)
     }
 }

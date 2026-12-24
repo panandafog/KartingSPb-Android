@@ -18,7 +18,7 @@ data class Board(val title: String, val rows: List<LiveRow>, val lastPassing: Lo
                  val phase: BoxPhase? = null, val raceID: String? = null, val expiresAt: Long? = null,
                  val started: Long? = null, val fastest: Int? = null, val remaining: Int? = null,
                  val seconds: Int? = null, val state: BoxPhase? = phase, val received: Long = System.currentTimeMillis(),
-                 val elapsed: Int? = null)
+                 val elapsed: Int? = null, val actualStart: Long? = started)
 
 object PublicTiming {
     suspend fun profile(club: Club, id: Long): PilotProfile = withContext(Dispatchers.IO) {
