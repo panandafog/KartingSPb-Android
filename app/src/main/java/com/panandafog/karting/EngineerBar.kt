@@ -47,8 +47,9 @@ internal fun EngineerBar(run: RaceAssistant.RaceRun, openSettings: () -> Unit) {
         .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            val row = run.tracker.driver
-            Text(listOfNotNull(stringResource(run.club.title), row.kart?.let { "#$it" }, row.name).joinToString(" · "),
+            val row = if (run.waiting) null else run.tracker.driver
+            val label = row?.name ?: stringResource(R.string.radio_waiting)
+            Text(listOfNotNull(stringResource(run.club.title), row?.kart?.let { "#$it" }, label).joinToString(" · "),
                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             val status = when {
                 run.lost -> R.string.reconnect

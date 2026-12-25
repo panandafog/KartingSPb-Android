@@ -169,20 +169,54 @@ internal class RaceTracker(val target: DisplayTarget) {
     var lost = false
         private set
 
+    private var confirmedPerson = driver.person
+    private var missingSince: Long? = null
+    fun missingExpired(now: Long) = missingSince?.let { now - it >= 10_000 } == true
+
     fun update(next: Board, now: Long): RaceUpdate {
+        if (missingExpired(now)) return RaceUpdate.END
         if (next.disconnected || !next.fresh(now)) {
             lost = true
             return RaceUpdate.LOST
         }
-        val row = target.resolve(next) ?: return RaceUpdate.END
+        val row = target.resolve(next)
+        if (row == null) {
+            // A partial roster is recoverable. A conflicting identity or changed heat is not.
+            if (!target.sameHeat(next) || next.state == BoxPhase.WAITING || next.state == BoxPhase.STOPPED ||
+                next.rows.any { it.id == driver.id || (driver.kart != null && it.kart == driver.kart) ||
+                    (confirmedPerson != null && confirmedPerson == it.person) }) return RaceUpdate.END
+            if (missingSince == null) missingSince = now
+            lost = true
+            return RaceUpdate.LOST
+        }
+        missingSince = null
         if (row.kart != driver.kart || row.laps < driver.laps ||
-            (driver.person != null && row.person != null && row.person != driver.person) ||
+            (confirmedPerson != null && row.person != null && row.person != confirmedPerson) ||
             row.name != driver.name || next.state == BoxPhase.WAITING || next.state == BoxPhase.STOPPED) {
             return RaceUpdate.END
         }
+        if (confirmedPerson == null) confirmedPerson = row.person
         board = next
         driver = row
         lost = false
         return if (board.state == BoxPhase.FINISHED) RaceUpdate.FINISH else RaceUpdate.CURRENT
     }
+}
+
+internal fun LiveRow.crossedSince(previous: LiveRow, club: Club): Boolean {
+    if (club != Club.PRIMO || (hasLapCount && previous.hasLapCount)) return laps > previous.laps
+    return passing != null && previous.passing != null && passing > previous.passing
+}
+
+// If time has not caught up with the counter, announce only the confirmed fields.
+internal fun LiveRow.settledAfter(before: LiveRow): LiveRow =
+    if (last == before.last && !(previous != null && previous == last && previous != before.previous))
+        copy(last = null) else this
+
+internal fun Board.isNextHeat(current: Board?, now: Long): Boolean {
+    if (!trackable(now) || rows.isEmpty()) return false
+    if (current == null || current.state == BoxPhase.WAITING || current.state == BoxPhase.STOPPED) return true
+    if (current.raceID == null || (current.phase == null) != (phase == null)) return false
+    return current.raceID != raceID ||
+        (current.actualStart != null && actualStart != null && actualStart > current.actualStart)
 }

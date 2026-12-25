@@ -16,7 +16,7 @@ private enum class LiveAction(val title: Int) {
 }
 
 @Composable
-internal fun LiveActions(club: Club) {
+internal fun LiveActions(club: Club, primo: PrimoPilot?) {
     val monitor = LocalMonitor.current
     val feed = monitor.feeds.getValue(club)
     val speaking = RaceAssistant.active?.takeIf { it.voiceActive }
@@ -56,7 +56,7 @@ internal fun LiveActions(club: Club) {
         if (action == LiveAction.VOICE && (speaking != null || !RaceAssistant.options.voiceEnabled)) {
             LaunchedEffect(Unit) { picker = null }
         } else {
-            LiveDriverPicker(club, feed, action, { picker = null }) { target ->
+            LiveDriverPicker(club, feed, primo, action, { picker = null }) { target ->
                 launch(action, target).also { if (it) picker = null }
             }
         }
@@ -64,7 +64,7 @@ internal fun LiveActions(club: Club) {
 }
 
 @Composable
-private fun LiveDriverPicker(club: Club, feed: ClubFeed, action: LiveAction, dismiss: () -> Unit,
+private fun LiveDriverPicker(club: Club, feed: ClubFeed, primo: PrimoPilot?, action: LiveAction, dismiss: () -> Unit,
                              choose: (DisplayTarget) -> Boolean) {
     var query by remember { mutableStateOf("") }
     var changed by remember { mutableStateOf(false) }
@@ -72,7 +72,20 @@ private fun LiveDriverPicker(club: Club, feed: ClubFeed, action: LiveAction, dis
     val now = timingClock()
     val board = feed.board
     val voice = action == LiveAction.VOICE
+    val book = LocalPilots.current
+    val debug = BuildConfig.DEBUG && diagnostics()?.enabled == true
+    val identified = if (club == Club.PRIMO) primo != null else book.identified
     MenuSheet(action.title, dismiss) {
+        if (voice && (identified || debug)) {
+            SettingsGroup {
+                if (identified) SettingsLink(R.string.radio_wait_for_me) {
+                    if (RaceAssistant.waitForMe(book, primo)) dismiss() else changed = true
+                }
+                if (debug) SettingsLink(R.string.radio_debug_next) {
+                    if (RaceAssistant.waitForNextDriver(club, board)) dismiss() else changed = true
+                }
+            }
+        }
         Caption(stringResource(if (voice) R.string.live_pick_voice else R.string.live_pick_display))
         OutlinedTextField(query, { query = it; changed = false }, Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.live_find_driver)) }, singleLine = true)

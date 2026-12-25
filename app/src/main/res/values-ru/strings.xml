@@ -500,4 +500,8 @@
     <string name="pilot_more">Найти больше заездов</string>
     <string name="pilot_retry">Повторить загрузку данных</string>
     <string name="pilot_no_races">Пока нет подтверждённых заездов этого пилота.</string>
+    <string name="radio_wait_for_me">Ждать мой заезд</string>
+    <string name="radio_waiting">Жду ваш заезд</string>
+    <string name="radio_connected">Гоночный инженер на связи</string>
+    <string name="radio_debug_next">Отладка · Случайный пилот следующего заезда</string>
 </resources>

@@ -17,7 +17,8 @@ import kotlinx.coroutines.*
 internal class DebugApplication : Application(), Diagnostics {
     private val prefs by lazy { getSharedPreferences("debug", MODE_PRIVATE) }
     private var sources by mutableStateOf(false)
-    private var enabled by mutableStateOf(false)
+    override var enabled by mutableStateOf(false)
+        private set
     private var useSpinner by mutableStateOf(false)
     override val spinner get() = enabled && useSpinner
     override var banner by mutableStateOf<Club?>(null)

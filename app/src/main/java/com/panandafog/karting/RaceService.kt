@@ -69,26 +69,27 @@ class RaceService : Service() {
 
     private fun notification(current: RaceAssistant.RaceRun): Notification {
         val club = current.club
-        val board = current.tracker.board
-        val row = current.tracker.driver
+        val board = if (current.waiting) null else current.tracker.board
+        val row = if (current.waiting) null else current.tracker.driver
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(this, club.ordinal, Intent(this, MainActivity::class.java)
             .setAction(OPEN).putExtra(OPEN, club.key)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), flags)
         val stop = PendingIntent.getService(this, current.id.toInt(), Intent(this, RaceService::class.java)
             .setAction(STOP).putExtra(RUN, current.id), flags)
-        val title = listOfNotNull(getString(club.title), row.kart?.let { getString(R.string.kart, it) },
-            row.position?.let { "P$it" }).joinToString(" · ")
+        val title = listOfNotNull(getString(club.title), row?.kart?.let { getString(R.string.kart, it) },
+            row?.position?.let { "P$it" }).joinToString(" · ")
         val status = when {
             current.lost -> getString(R.string.reconnect)
+            board == null -> getString(R.string.radio_waiting)
             board.state == BoxPhase.FINISHED -> getString(R.string.finished)
             board.state == BoxPhase.PAUSED -> getString(R.string.paused)
             else -> null
         }
-        val text = listOfNotNull(status, row.laps.takeIf { row.hasLapCount }?.let { getString(R.string.laps, it) },
-            row.last?.let { getString(R.string.last_lap) + " " + lapTime(it) },
-            row.best?.let { getString(R.string.best) + " " + lapTime(it) },
-            board.remaining?.let { getString(R.string.laps_left) + " " + it }).joinToString(" · ")
+        val text = listOfNotNull(status, row?.takeIf { it.hasLapCount }?.laps?.let { getString(R.string.laps, it) },
+            row?.last?.let { getString(R.string.last_lap) + " " + lapTime(it) },
+            row?.best?.let { getString(R.string.best) + " " + lapTime(it) },
+            board?.remaining?.let { getString(R.string.laps_left) + " " + it }).joinToString(" · ")
         previous = title + text
         return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_race)
             .setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))

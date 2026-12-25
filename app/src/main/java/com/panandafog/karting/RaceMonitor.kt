@@ -13,12 +13,17 @@ internal fun Board.fresh(now: Long) =
     !disconnected && now - received in -2000L..90_000L && (expiresAt == null || now < expiresAt)
 
 internal data class DisplayTarget(val club: Club, val initial: Board, val driver: LiveRow, val primoOwner: PrimoPilot? = null) {
-    fun resolve(board: Board): LiveRow? {
-        if (initial.raceID != board.raceID || (initial.phase == null) != (board.phase == null)) return null
+    fun sameHeat(board: Board): Boolean {
+        if (initial.raceID != board.raceID || (initial.phase == null) != (board.phase == null)) return false
         if (initial.phase != null && initial.actualStart != null && board.actualStart != null &&
-            initial.actualStart != board.actualStart) return null
-        if (board.raceID == null && (initial.title != board.title || initial.started != board.started)) return null
-        if (initial.state == BoxPhase.FINISHED && board.state != BoxPhase.FINISHED) return null
+            initial.actualStart != board.actualStart) return false
+        if (board.raceID == null && (initial.title != board.title || initial.started != board.started)) return false
+        if (initial.state == BoxPhase.FINISHED && board.state != BoxPhase.FINISHED) return false
+        return true
+    }
+
+    fun resolve(board: Board): LiveRow? {
+        if (!sameHeat(board)) return null
         val row = if (driver.id.startsWith("kart:")) {
             board.rows.singleOrNull { !driver.kart.isNullOrEmpty() && it.kart == driver.kart }
         } else board.rows.singleOrNull { it.id == driver.id }
@@ -121,7 +126,7 @@ private suspend fun <T> optionalEvidence(read: suspend () -> T): T? = try {
 } catch (_: Exception) { null }
 
 // Keep optional lookups off the socket collector. Never transfer evidence between heats.
-private suspend fun detect(feed: ClubFeed, book: PilotBook, account: BoxAccount) {
+internal suspend fun detect(feed: ClubFeed, book: PilotBook, account: BoxAccount) {
     val club = book.club
     val target = account.signedIn(club)
     var person: String? = null
