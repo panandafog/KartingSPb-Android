@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             pilotId?.let { id ->
-                                PilotPanel(model.club, id) { pilotId = null }
+                                PilotWindow(id) { pilotId = null }
                             }
                         }
                         val racing = monitor.display != null || RaceAssistant.active != null ||
@@ -364,10 +364,11 @@ internal fun Caption(value: String) {
 internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: PrimoLinks? = null) {
     primo?.Resolve(driver)
     val book = LocalPilots.current
-    val archiveId = driver.publicId ?: driver.person?.let { id -> book.rows.firstOrNull { it.person == id }?.id }
-    var showMember by remember(driver) { mutableStateOf(false) }
-    if (showMember && profile != null) {
-        MemberDialog(PilotRow(null, driver.person, driver.name), profile) { showMember = false }
+    val person = driver.profilePerson(book.ownerPerson)
+    val archiveId = driver.publicId ?: person?.let { id -> book.rows.singleOrNull { it.person == id }?.id }
+    var showMember by remember(book, person) { mutableStateOf(false) }
+    if (showMember && profile != null && person != null) {
+        PilotWindow(PilotRow(null, person, driver.name)) { showMember = false }
     }
     val paceColors = remember(driver.laps) {
         PaceColors(driver.laps.filter { it.pace && it.milliseconds > 0 }.map { it.milliseconds })
@@ -399,7 +400,7 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: 
         primo?.open(driver)?.let { show ->
             item { Entry(stringResource(R.string.pilot_profile), null, { primo.Avatar(driver) }, { Caption(driver.name) }, open = show) }
         }
-        if (profile != null && (archiveId != null || driver.person != null)) item {
+        if (profile != null && (archiveId != null || person != null)) item {
             Entry(stringResource(R.string.pilot_profile), null, {
                 DriverAvatar(driver, Modifier.padding(end = 12.dp).size(36.dp))
             }, { Caption(driver.name) }) { if (archiveId != null) profile(archiveId) else showMember = true }

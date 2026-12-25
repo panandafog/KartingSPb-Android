@@ -102,9 +102,9 @@ internal fun AccountLinks(account: BoxAccount, club: BoxClub, profile: BoxProfil
 }
 
 @Composable
-private fun RetryRow(retry: () -> Unit) {
+internal fun RetryRow(message: Int = R.string.box_unavailable, retry: () -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Caption(stringResource(R.string.box_unavailable))
+        Caption(stringResource(message))
         TextButton(retry) { Text(stringResource(R.string.retry)) }
     }
 }

@@ -40,11 +40,12 @@ struct DirectoryInput: Decodable {
 
     struct Standing: Decodable {
         let name: String
+        let nickname: String?
         let kart: String?
         let best, position: Int?
     }
 
-    enum Operation: String, Decodable { case recent, directory, candidates, filter, portraits, leaderboard }
+    enum Operation: String, Decodable { case recent, pilotDay, directory, candidates, filter, portraits, leaderboard }
     let standings: [Standing]?
     let operation: Operation
     let html: String?
@@ -62,6 +63,7 @@ struct DirectoryInput: Decodable {
     let selected: Person?
     let signedIn: Bool?
     let start: Double?
+    let end: Double?
     let title: String?
     let wide: Bool?
     let heats: [Heat]?
@@ -69,6 +71,26 @@ struct DirectoryInput: Decodable {
     func run(track: RaceTrack) throws -> Data {
         let encoder = JSONEncoder()
         switch operation {
+        case .pilotDay:
+            struct ListedHeat: Encodable {
+                let id: Int
+                let name: String
+                let timestamp: Int
+            }
+            struct ListedPage: Encodable { let heats: [ListedHeat]; let next: Int? }
+            guard let html, let start, let cursor, let pilot = rows?.first?.pilot(track),
+                  let range = ArchiveTime.day(containing: Date(timeIntervalSince1970: start))
+            else { throw ArchiveError.format }
+            let url = TimingArchiveParser.historyURL(for: track, before: cursor)
+            let page = try TimingArchiveParser.parseHistory(html, track: track, before: cursor)
+            let roster = TimingArchiveParser.listedDrivers(on: track, in: html, url: url)
+            let results = page.days.flatMap(\.heats).compactMap { heat -> ListedHeat? in
+                guard roster[heat.id]?.contains(pilot.reference) == true,
+                      let date = ArchiveTime.date("\(heat.date) \(heat.time)", format: "dd.MM.yyyy HH:mm"),
+                      date >= range.lowerBound, date < range.upperBound else { return nil }
+                return ListedHeat(id: heat.id, name: heat.name, timestamp: Int(date.timeIntervalSince1970))
+            }
+            return try encoder.encode(ListedPage(heats: results, next: page.nextCursor))
         case .recent:
             struct Page: Encodable { let rows: [Person]; let next: Int? }
             guard let html else { throw ArchiveError.format }
@@ -105,14 +127,16 @@ struct DirectoryInput: Decodable {
         case .portraits:
             guard track.usesActivityBox, let start, start > 0, start < 1e11, let standings else { throw ArchiveError.format }
             let date = Date(timeIntervalSince1970: start)
-            let window = ActivityBoxRacePortraits.window(around: date)
+            let windows = ActivityBoxRankingTime.raceWindows(start: date, end: Date(timeIntervalSince1970: end ?? start))
             let finishes = standings.compactMap {
                 PilotRaceMatch.Finish(name: $0.name, position: $0.position, bestLap: $0.best, kart: $0.kart)
             }
             let portraits = ActivityBoxRacePortraits(track: track, startedAt: date, records: rankings,
-                windows: [window, ActivityBoxRankingTime.earlier(window)], finishes: finishes)
-            return try encoder.encode(standings.map {
-                portraits.pilot(name: $0.name, kart: $0.kart, bestLap: $0.best)?.id
+                windows: windows, finishes: finishes)
+            return try encoder.encode(standings.map { row -> String? in
+                let names = [row.name, row.nickname].compactMap { $0 }
+                let ids = Set(names.compactMap { portraits.pilot(name: $0, kart: row.kart, bestLap: row.best)?.id })
+                return ids.count == 1 ? ids.first : nil
             })
         case .filter:
             let matches = (rows ?? []).enumerated().compactMap { offset, row in

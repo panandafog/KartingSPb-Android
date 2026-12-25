@@ -30,6 +30,43 @@ class PilotDirectoryTest {
         check(PilotLinks.enrich(club, listOf(rocket), 3600, ambiguous).single().person == null)
     }
 
+    @Test fun matchDuringRaceUsesFullNameAndNicknameWithoutOverridingConflicts() {
+        val lap = Lap(1, "30.210", null, null, false, 30210, details = LapDetails(recorded = 4200))
+        val driver = Driver("1", "Driver", "7", "30.210", null, null, null, listOf(lap), 21, nickname = "Rocket")
+        fun record(name: String, id: String) = """[{"position":1,"participant":"$name","personId":$id,
+            "score":"30.210","kart":"7","date":"1970-01-01T01:09:00Z"}]"""
+        fun match(vararg records: String) = PilotLinks.enrich(club, listOf(driver), 3600, records.toList()).single().person
+        check(match(record("Driver", member)) == member)
+        check(match(record("Rocket", member)) == member)
+        check(match(record("Driver", "123"), record("Rocket", member)) == null)
+        check(PilotLinks.raceEnd(3600, listOf(driver.copy(laps = emptyList()))) == 3660L)
+        check(PilotLinks.raceEnd(3600, listOf(driver.copy(laps = List(70) { lap }))) == 5400L)
+    }
+
+    @Test fun otherRaceRequiresTheSameProfileAndAnUnambiguousTimingResult() {
+        val driver = Driver("1", "Driver", "7", "30.210", null, null, null, emptyList(), 21, nickname = "Rocket")
+        val record = BoxRank(1, "Rocket", member, "7", 30210, 3600)
+        val heat = PilotHeat(3, "Race", "", "7", "30.210", 4200)
+        val profile = PilotProfile("Driver", 1, 1, listOf(heat))
+        check(historyCandidates(driver, profile, listOf(record)).single().first == heat)
+        check(historyCandidates(driver, profile, listOf(record, record.copy(person = "234"))).isEmpty())
+        check(historyCandidates(driver, profile, listOf(record.copy(date = 10))).isEmpty())
+        check(historyCandidates(driver, profile, listOf(record.copy(kart = "8"))).isEmpty())
+        check(confirmedPilot(driver, record, listOf(driver))?.person == member)
+        check(confirmedPilot(driver, record, listOf(driver.copy(publicId = 22))) == null)
+        check(confirmedPilot(driver, record, listOf(driver, driver.copy(publicId = 22))) == null)
+    }
+
+    @Test fun livePhotoIsTiedToOneDriverAndBestLap() {
+        val records = listOf("""[{"position":1,"participant":"Rocket","personId":$member,
+            "score":"30.210","kart":"7","date":"1970-01-01T01:00:00Z"}]""")
+        val key = LivePortrait("1", "Rocket", "7", 30210, null)
+        val links = livePortraitLinks(club, 3600, listOf(key), records)
+        check(links[key] == member && links[key.copy(best = 30000)] == null)
+        check(livePortraitLinks(club, 3600, listOf(key, key.copy(id = "2")), records).isEmpty())
+        check(livePortraitLinks(club, 3600, listOf(key.copy(person = "234")), records).isEmpty())
+    }
+
     @Test fun manualLinksSurviveRelaunchAndRejectConflicts() {
         val automatic = first.copy(person = member)
         val people = JSONArray(listOf(first.json(), second.json(), owner.json(), automatic.json()))

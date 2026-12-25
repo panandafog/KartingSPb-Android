@@ -482,4 +482,16 @@
     <string name="sample_race_hint">Explore charts, pace and sectors with fictional drivers. No sign-in required.</string>
     <string name="privacy_retention">When Remember sign-in is off, the current session stays in memory. Turning this off for a new sign-in does not remove favorites or saved results. To delete a saved Activity Box email code, sign out, enter the same email in that club and choose Forget saved code.</string>
     <string name="privacy_processing">Primo sign-in details are used with Apex Timing and Primo Karting. The app uses published names, photos, results and identifiers to match profiles. If you enable profile updates, it periodically checks rankings and your race history while open. Matches can be inaccurate.</string>
+    <string name="pilot_quarter">Last three months</string>
+    <string name="pilot_best">Best lap in the list</string>
+    <string name="pilot_published">Best published lap</string>
+    <string name="pilot_periods">Records by period</string>
+    <string name="pilot_last">Latest result</string>
+    <string name="pilot_on_site">Open on the website</string>
+    <string name="pilot_box_id">Activity Box ID</string>
+    <string name="pilot_archive_id">Driver ID</string>
+    <string name="pilot_stop">Stop search</string>
+    <string name="pilot_more">Find more races</string>
+    <string name="pilot_retry">Retry missing sources</string>
+    <string name="pilot_no_races">No confirmed races for this driver yet.</string>
 </resources>

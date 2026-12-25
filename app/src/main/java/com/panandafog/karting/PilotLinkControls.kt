@@ -3,8 +3,6 @@ package com.panandafog.karting
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -12,20 +10,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-@Composable
-internal fun MemberDialog(member: PilotRow, open: (Long) -> Unit, close: () -> Unit) {
-    val book = LocalPilots.current
-    val current = book.rows.firstOrNull { it.person == member.person } ?: member
-    AlertDialog(onDismissRequest = close,
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) { PilotSummary(current) } },
-        confirmButton = {
-            current.id?.let { id ->
-                TextButton({ close(); open(id) }) { Text(stringResource(R.string.archive_profile)) }
-            }
-        },
-        dismissButton = { TextButton(close) { Text(stringResource(android.R.string.ok)) } })
-}
 
 @Composable
 internal fun PilotLinkControls(row: PilotRow) {

@@ -29,6 +29,17 @@ class BoxProfileTest {
         check(runCatching { licenseBitmap("a".repeat(5000)) }.isFailure)
     }
 
+    @Test fun oversizedVenuePhotosAreSampledBeforeDisplay() {
+        val source = Bitmap.createBitmap(3072, 384, Bitmap.Config.ARGB_8888)
+        val bytes = java.io.ByteArrayOutputStream().use {
+            check(source.compress(Bitmap.CompressFormat.JPEG, 85, it))
+            it.toByteArray()
+        }
+        check(decodePilotPhoto(bytes, full = false)?.width == 192)
+        check(decodePilotPhoto(bytes, full = true)?.width == 768)
+        check(decodePilotPhoto(byteArrayOf(1, 2), full = true) == null)
+    }
+
     @Test fun exportedPhotoMatchesPreview() {
         val image = Bitmap.createBitmap(1000, 800, Bitmap.Config.ARGB_8888)
         image.eraseColor(Color.BLUE)

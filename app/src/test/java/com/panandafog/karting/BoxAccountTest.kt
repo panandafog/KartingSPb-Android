@@ -189,6 +189,21 @@ class BoxAccountTest {
         check(runCatching { club.step("portrait", session.data, person = "0") }.isFailure)
     }
 
+    @Test fun portraitLookupsCoverBothRaceWindowsAndTheLocalDayForEveryScoreGroup() {
+        val session = api.login(club, qr)
+        val calls = api.raceRecords(session, 7200, 7800, null)
+        check(calls.size == 6)
+        check(calls[0].contains("startDate=1970-01-01T01:58:00") && calls[0].contains("endDate=1970-01-01T02:12:00"))
+        check(calls[2].contains("startDate=1970-01-01T00:58:00") && calls[2].contains("endDate=1970-01-01T01:12:00"))
+        check(calls[4].contains("startDate=1969-12-31T21:00:00") && calls[4].contains("endDate=1970-01-01T21:00:00"))
+        check(calls.count { "sorting=1" in it } == 3)
+        val resources = """{"resources":[{"id":"other"},{"id":"track","scoregroups":[{"id":"a"},{"id":"b"}]}]}"""
+        fun plan(id: String?) = club.step("raceQueries", session.data, resources, started = 7200,
+            periodEnd = 7800, action = id).getJSONArray("calls").objects().map { it.getString("url") }
+        check(runCatching { plan(null) }.isFailure)
+        check(plan("track").size == 12 && plan("track").all { "rscId=track" in it })
+    }
+
     @Test fun emailChallengeAndRenewalStayInClub() {
         val sent = api.requestCode(club, " DRIVER@example.org ")
         val other = api.clubs.first { it.key == "revo" }

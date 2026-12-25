@@ -8,6 +8,8 @@ import android.util.LruCache
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
@@ -40,7 +42,7 @@ internal data class PilotRow(
 internal val LocalPilots = staticCompositionLocalOf<PilotBook> { error("No active club") }
 
 // One per club, recreated on an account change. Private history and account details stay in memory.
-internal class PilotBook(context: Context, val club: Club, private val account: BoxAccount) {
+internal class PilotBook(context: Context, val club: Club, val account: BoxAccount) {
     val radioScope = Any()
     private val prefs = context.getSharedPreferences("pilots-" + club.key, Context.MODE_PRIVATE)
     private val evidence = PilotEvidence(context.cacheDir, club)
@@ -57,7 +59,7 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
     private val facts = linkedMapOf<Pair<Long, Long>, JSONObject>()
     private val lock = Mutex()
     private val loadLock = Mutex()
-    private val target = account.signedIn(club)
+    val target = account.signedIn(club)
     val signedIn = target != null
     private var owner by mutableStateOf<PilotRow?>(null)
     val ownerPerson get() = owner?.person
@@ -78,6 +80,17 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
     // Both ranking tabs share these results. Replacing the signed-in book clears them.
     val leaderboard = Snapshots<Int, List<BoxRank>>(3, budget = 6000, weight = { it.size })
     private val periods = mutableMapOf<Int, String>()
+    private val liveLock = Mutex()
+    private data class LiveQuery(val race: String?, val start: Long, val finished: Boolean)
+    private val liveCache = Snapshots<LiveQuery, List<String>>(1, lifetime = 60_000)
+
+    // The race detector and the visible Live tab share one request per minute.
+    suspend fun liveRankings(board: Board): List<String> = liveLock.withLock {
+        val session = target ?: return@withLock emptyList()
+        val start = board.started ?: return@withLock emptyList()
+        val key = LiveQuery(board.raceID, start, board.state == BoxPhase.FINISHED)
+        liveCache[key] ?: liveCache.refresh(key) { account.raceRankings(session, start) }
+    }
 
     suspend fun ranking(days: Int): List<BoxRank> {
         val raw = account.rankings(target ?: throw IOException("Sign in required"), days)
@@ -88,10 +101,16 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         }
         return list
     }
-    private val raceRecords = linkedMapOf<Long, List<String>>()
+    private data class RaceQuery(val start: Long, val end: Long, val raceID: String?)
+    private val raceRecords = linkedMapOf<RaceQuery, List<String>>()
     private var indexRecords = emptyList<String>()
     private val searched = linkedSetOf<Long>()
     private var history: String? = null
+    var personalRaces by mutableStateOf(emptyList<PersonalRace>())
+        private set
+    // Keep only verified participants from opened protocols, scoped to this club and sign-in.
+    var participants by mutableStateOf(emptyMap<String, List<PilotAppearance>>())
+        private set
     private var loaded = false
     var rows by mutableStateOf(favorites)
         private set
@@ -134,7 +153,11 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
                 if (target != null) {
                     optional(R.string.profile) { account.member(target) }?.let { owner = PilotRow(null, it.personId, it.name, it.alias) }
                     optional(R.string.box_ranking) { account.rankings(target) }?.let { records = it }
-                    optional(R.string.mine) { account.personalHistory(target) }?.let { history = it }
+                    optional(R.string.mine) {
+                        val raw = account.personalHistory(target)
+                        personalRaces = withContext(Dispatchers.Default) { PersonalResults.history(club.key, raw) }
+                        history = raw
+                    }
                 }
             }
             lock.withLock { rebuild() }
@@ -160,15 +183,17 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         rebuild()
     }
 
-    suspend fun observe(race: Race, drivers: List<Driver>, fetchRankings: Boolean = true) {
+    suspend fun observe(race: Race, drivers: List<Driver>, fetchRankings: Boolean = true,
+                        verifyHistory: Boolean = true) {
         val timestamp = runCatching {
             LocalDateTime.parse(race.date + " " + race.time, DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
                 .atZone(ZoneId.of("Europe/Moscow")).toEpochSecond()
         }.getOrNull()
-        observe(race.id, timestamp, drivers, fetchRankings)
+        observe(race.id, timestamp, drivers, fetchRankings, verifyHistory)
     }
 
-    suspend fun observe(heat: Long, timestamp: Long?, drivers: List<Driver>, fetchRankings: Boolean = true) = lock.withLock {
+    suspend fun observe(heat: Long, timestamp: Long?, drivers: List<Driver>, fetchRankings: Boolean = true,
+                        verifyHistory: Boolean = true) = lock.withLock {
         for (driver in drivers) {
             val id = driver.publicId ?: continue
             add(PilotRow(id, null, driver.name, driver.nickname))
@@ -184,15 +209,27 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         rebuild(matched)
         timestamp
     }?.let { started ->
-        if (fetchRankings && drivers.any { it.publicId != null && it.best != null }) rankingsFor(started)
+        if (fetchRankings && drivers.any { it.publicId != null && it.best != null }) {
+            val records = rankingsFor(started, drivers)
+            if (records.isNotEmpty()) {
+                val enriched = optional(R.string.box_ranking) {
+                    withContext(Dispatchers.Default) { PilotLinks.enrich(club, drivers, started, records) }
+                }
+                if (enriched != null) rememberDrivers(enriched)
+                if (verifyHistory) verifyOtherHeats(drivers, records)
+            }
+        }
     }
 
-    private suspend fun rankingsFor(started: Long): List<String> {
+    private suspend fun rankingsFor(started: Long, drivers: List<Driver> = emptyList(), raceID: String? = null): List<String> {
         val session = target ?: return emptyList()
-        raceRecords[started]?.let { return it }
-        val rankings = optional(R.string.box_ranking) { account.raceRankings(session, started) } ?: return emptyList()
+        val key = RaceQuery(started, PilotLinks.raceEnd(started, drivers), raceID)
+        raceRecords[key]?.let { return it }
+        val rankings = optional(R.string.box_ranking) {
+            account.protocolRankings(session, started, key.end, raceID)
+        } ?: return emptyList()
         lock.withLock {
-            raceRecords[started] = rankings
+            raceRecords[key] = rankings
             if (raceRecords.size > 8) raceRecords.remove(raceRecords.keys.first())
             searched.add(started)
             if (searched.size > 512) searched.remove(searched.first())
@@ -201,10 +238,27 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         return rankings
     }
 
-    suspend fun identify(race: PersonalRace, drivers: List<Driver>): List<Driver> = coroutineScope {
+    suspend fun verifyProtocol(race: PersonalRace, drivers: List<Driver>) {
+        val start = race.start?.atZone(ProgressRun.moscow)?.toEpochSecond() ?: return
+        val records = raceRecords[RaceQuery(start, PilotLinks.raceEnd(start, drivers), race.id)] ?: return
+        verifyOtherHeats(drivers, records)
+    }
+
+    private suspend fun verifyOtherHeats(drivers: List<Driver>, records: List<String>) {
+        val unresolved = drivers.filter { d ->
+            d.publicId != null && rows.none { it.id == d.publicId && it.person != null }
+        }
+        if (unresolved.isEmpty()) return
+        withTimeoutOrNull(15_000) {
+            val matches = verifiedHistory(club, unresolved, records)
+            if (matches.isNotEmpty()) lock.withLock { rebuild(matches) }
+        }
+    }
+
+    suspend fun identify(race: PersonalRace, drivers: List<Driver>, personal: Boolean = false): List<Driver> = coroutineScope {
         val start = race.start?.atZone(ZoneId.of("Europe/Moscow"))?.toEpochSecond()
         val records = async {
-            if (start != null && drivers.any { it.person == null && it.best != null }) rankingsFor(start)
+            if (start != null && drivers.any { it.person == null && it.best != null }) rankingsFor(start, drivers, race.id.takeIf { personal })
             else emptyList()
         }
         val linked = PilotLinks.forHeat(club, race, drivers)
@@ -217,10 +271,15 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         }
         rememberDrivers(enriched)
         // Respect manual links, exclusions and ambiguous results when a public profile exists.
-        enriched.map { driver ->
+        val resolved = enriched.map { driver ->
             val id = driver.publicId ?: return@map driver
             driver.copy(person = rows.singleOrNull { it.id == id }?.person)
         }
+        if (target != null && personal) {
+            participants = (participants - race.id).entries.toList().takeLast(99).associate { it.toPair() } +
+                (race.id to resolved.mapNotNull(PilotAppearance::from))
+        }
+        resolved
     }
 
     suspend fun restoreFinishes(finishes: List<LiveFinish>) = lock.withLock {
@@ -313,7 +372,7 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
         val recent = optional(R.string.public_archive) { Archive.races(club).races }.orEmpty()
         for (race in recent.filterNot { "a${it.id}" in done }.take(2)) {
             val drivers = optional(R.string.public_archive) { Archive.results(club, race.id) } ?: continue
-            observe(race, drivers)
+            observe(race, drivers, verifyHistory = false)
             processed += "a${race.id}"
         }
         val races = history?.let { raw ->
@@ -365,6 +424,7 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
 
     fun replacePortrait(person: String, image: Bitmap) {
         missingPhotos.remove(person)
+        originals.remove(person)
         photos[person] = image
         portraitRevision++
     }
@@ -373,36 +433,58 @@ internal class PilotBook(context: Context, val club: Club, private val account: 
     private val photos = Snapshots<String, Bitmap>(64, lifetime = 300_000,
         budget = 4 * 1024 * 1024, weight = { it.allocationByteCount })
 
+    // Some venues ignore the requested dimensions. Keep small rows and compressed originals separately.
+    private val originals = Snapshots<String, ByteArray>(32, lifetime = 300_000,
+        budget = 2 * 1024 * 1024, weight = { it.size })
+
     fun cachedPortrait(person: String): Bitmap? = photos[person]
 
     // A podium and a standings row can request the same photo in the same frame.
-    private val photoLocks = Array(8) { Mutex() }
+    private val photoLocks = Array(32) { Mutex() }
+    private val photoSlots = Semaphore(4)
 
-    suspend fun portrait(person: String): Bitmap? =
-        photoLocks[Math.floorMod(person.hashCode(), photoLocks.size)].withLock { loadPortrait(person) }
+    suspend fun portrait(person: String, full: Boolean = false): Bitmap? =
+        photoLocks[Math.floorMod(person.hashCode(), photoLocks.size)].withLock {
+            if (!full) photos[person]?.let { return@withLock it }
+            val revision = portraitRevision
+            val bytes = originals[person] ?: downloadPortrait(person) ?: return@withLock photos[person]
+            val image = withContext(Dispatchers.Default) { decodePilotPhoto(bytes, full) }
+            if (revision != portraitRevision || image == null) return@withLock photos[person]
+            originals[person] = bytes
+            if (!full) photos[person] = image
+            image
+        }
 
-    private suspend fun loadPortrait(person: String): Bitmap? {
+    private suspend fun downloadPortrait(person: String): ByteArray? {
         val session = target ?: return null
-        photos[person]?.let { return it }
         if ((missingPhotos.get(person) ?: 0L) > android.os.SystemClock.elapsedRealtime()) return null
-        val result = try {
-            val bytes = account.portrait(session, person)
-            val photo = withContext(Dispatchers.Default) {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                if (bounds.outWidth !in 1..2048 || bounds.outHeight !in 1..2048) return@withContext null
-                bounds.inJustDecodeBounds = false
-                bounds.inSampleSize = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / bounds.inSampleSize > 768) bounds.inSampleSize *= 2
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            }
-            photos[person]?.let { return it }
-            if (photo != null) photos[person] = photo
-            photo
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) { null }
-        if (result == null) missingPhotos.put(person, android.os.SystemClock.elapsedRealtime() + 60_000)
-        return result
+        val bytes = try {
+            photoSlots.withPermit { account.portrait(session, person) }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Rejected) { return null }
+        catch (_: IOException) {
+            // A temporary connection failure is not proof that the pilot has no photo.
+            delay(500)
+            try { photoSlots.withPermit { account.portrait(session, person) } }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { return null }
+        } catch (_: Exception) { return null }
+        if (bytes.isEmpty()) {
+            missingPhotos.put(person, android.os.SystemClock.elapsedRealtime() + 60_000)
+            return null
+        }
+        return bytes
     }
+}
+
+// Decode at the requested size before allocating pixels, including for large camera uploads.
+internal fun decodePilotPhoto(bytes: ByteArray, full: Boolean): Bitmap? {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    if (options.outWidth !in 1..8192 || options.outHeight !in 1..8192) return null
+    val limit = if (full) 768 else 192
+    options.inJustDecodeBounds = false
+    options.inSampleSize = 1
+    while (maxOf(options.outWidth, options.outHeight) > limit * options.inSampleSize) options.inSampleSize *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }

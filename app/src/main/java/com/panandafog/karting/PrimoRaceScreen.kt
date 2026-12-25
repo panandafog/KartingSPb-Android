@@ -164,9 +164,6 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
         }
     }
     linked?.let { row ->
-        DetailPage(row.name, { linked = null }) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) { PrimoProfile(account, requireNotNull(row.link), row.name) }
-        }
+        PrimoPilotPage(account, requireNotNull(row.link), row.name) { linked = null }
     }
 }

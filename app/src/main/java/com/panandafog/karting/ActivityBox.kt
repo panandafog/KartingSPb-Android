@@ -127,6 +127,21 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         }.ifEmpty { throw IOException("Rankings unavailable") }
     }
 
+    fun raceRecords(session: BoxSession, start: Long, end: Long, race: String?): List<String> {
+        val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
+        val settings = current.read("ranking.settingsV2")
+        val resource = if (race != null && JSONObject(settings).getJSONArray("resources").length() > 1) {
+            val details = JSONObject(current.read("activity-history.details", race))
+            if (details.value("id") != race) throw IOException("Unexpected race")
+            details.value("resourceId") ?: throw IOException("Missing race resource")
+        } else null
+        val calls = current.club.step("raceQueries", current.data, settings,
+            started = start, periodEnd = end, action = resource).getJSONArray("calls")
+        return calls.objects().mapNotNull { call ->
+            try { request(call) } catch (e: Rejected) { throw e } catch (_: IOException) { null }
+        }.distinct().ifEmpty { throw IOException("Rankings unavailable") }
+    }
+
     // Three slices share one settings request and cutoff. Rotate daily to cover more than the first page.
     fun indexRecords(session: BoxSession, cutoff: Long, plan: Int): List<String> {
         val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
@@ -144,10 +159,12 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
 
     fun rawHistory(session: BoxSession) = session.withRoute("activity-history.list").read("activity-history.list")
 
-    fun portrait(session: BoxSession, person: String): ByteArray {
+    fun portraitRequest(session: BoxSession, person: String): JSONObject {
         val current = session.withRoute("person.picture")
-        return sendBytes(current.club.step("portrait", current.data, person = person), image = true)
+        return current.club.step("portrait", current.data, person = person)
     }
+
+    fun portrait(call: JSONObject): ByteArray = sendBytes(call, image = true)
 
     fun profile(session: BoxSession): BoxProfile {
         val data = session.club.step("profile", response = session.read("profile"))
@@ -246,6 +263,7 @@ private fun sendBytes(call: JSONObject, image: Boolean = false, pdf: Boolean = f
         }
         val status = connection.responseCode
         if (status == 401 || status == 403 || (payload != null && status == 400)) throw Rejected(status)
+        if (image && (status == 404 || status == 410)) return byteArrayOf()
         if (status !in 200..299) throw IOException()
         return connection.inputStream.use { input ->
             input.readBounded(connection.contentLengthLong, if (image) MAX_PHOTO_BYTES else MAX_PAGE_BYTES)

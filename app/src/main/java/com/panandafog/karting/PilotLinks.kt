@@ -15,14 +15,24 @@ internal object PilotLinks {
 
     data class LinkedHeat(val drivers: List<Driver>, val archive: Race? = null, val roster: List<Driver> = emptyList())
 
+    // Use the same estimate as HeatResultsView on iOS. Crossing timestamps can be missing.
+    fun raceEnd(start: Long, drivers: List<Driver>): Long {
+        val duration = drivers.maxOfOrNull { driver ->
+            driver.laps.sumOf { if (it.counted) it.milliseconds.coerceAtLeast(0).toLong() else 0L }
+        } ?: 0L
+        val latest = drivers.asSequence().flatMap { it.laps.asSequence() }.mapNotNull { it.details.recorded }
+            .filter { it in start..start + 1800 }.maxOrNull() ?: start
+        return maxOf(latest, start + ((duration + 999) / 1000).coerceIn(60, 1800))
+    }
+
     fun enrich(club: Club, drivers: List<Driver>, started: Long, records: List<String>): List<Driver> {
         if (!club.usesBox || started <= 0 || records.isEmpty()) return drivers
         val standings = JSONArray(drivers.map { driver ->
-            JSONObject().put("name", driver.nickname ?: driver.name).put("kart", driver.matchingKart)
+            JSONObject().put("name", driver.name).put("nickname", driver.nickname).put("kart", driver.matchingKart)
                 .put("position", driver.position.removePrefix("P").toIntOrNull()).put("best", displayedLap(driver.best))
         })
         val input = JSONObject().put("operation", "portraits").put("standings", standings)
-            .put("start", started).put("raceRecords", JSONArray(records))
+            .put("start", started).put("end", raceEnd(started, drivers)).put("raceRecords", JSONArray(records))
         val ids = JSONArray(club.directory(input))
         val candidates = drivers.mapIndexed { i, driver ->
             driver.person ?: if (ids.isNull(i)) null else ids.getString(i)

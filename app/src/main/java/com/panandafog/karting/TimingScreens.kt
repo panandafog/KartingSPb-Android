@@ -47,10 +47,11 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
         val loaded = read { account.results(club, selected) }
         protocol = loaded
         if (loaded is Load.Ready) {
-            val linked = book.identify(selected, loaded.items)
+            val linked = book.identify(selected, loaded.items, personal = true)
             val index = loaded.items.indexOfFirst { it === driver }
             if (index >= 0) driver = linked[index]
             protocol = Load.Ready(linked)
+            book.verifyProtocol(selected, linked)
         }
     }
     val back = {
@@ -100,7 +101,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
             }
         }
     }
-    pilotId?.let { id -> PilotPanel(track, id) { pilotId = null } }
+    pilotId?.let { id -> PilotWindow(id) { pilotId = null } }
 }
 
 @Composable
@@ -174,6 +175,8 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
     val monitor = LocalMonitor.current
     val feed = monitor.feeds.getValue(club)
     val data = feed.board
+    val book = LocalPilots.current
+    val portraits = livePortraits(data)
     val now = timingClock()
     val mine = feed.participant(now)
     val scales = remember(data?.rows) { LiveScales(data?.rows.orEmpty()) }
@@ -184,12 +187,12 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
     }
     if (radioSettings) RadioSettings { radioSettings = false }
     debug?.Live(club, data, display = false)
-    var selected by remember { mutableStateOf<Pair<Board, LiveRow>?>(null) }
-    selected?.let { (snapshot, row) ->
+    var selected by remember(book) { mutableStateOf<Triple<Board, LiveRow, String?>?>(null) }
+    selected?.let { (snapshot, row, person) ->
         if (club == Club.PRIMO) {
             val target = remember(snapshot, row) { PrimoLiveTarget(snapshot, row) }
             PrimoLiveScreen(target, feed, primo, { selected = null }, account)
-        } else LiveDriverInfo(club, snapshot, row, { selected = null }) { id ->
+        } else LiveDriverInfo(club, snapshot, row, person, { selected = null }) { id ->
             selected = null
             openPilot(id)
         }
@@ -237,21 +240,26 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
         }
         items(data.rows, key = { it.id }) { row ->
             val personal = mine === row
+            val person = row.person ?: when {
+                personal && book.ownerPerson != null -> book.ownerPerson
+                row.publicId != null -> book.rows.singleOrNull { it.id == row.publicId }?.person
+                else -> portraits[LivePortrait(row)]
+            }
             val name = if (personal) row.name + " · " + stringResource(R.string.you) else row.name
             LiveDriverCard(row, name, scales, Modifier.lapFill(row, lapClock, now), avatar = {
                 if (personal && club == Club.PRIMO) PrimoAvatar(primo.directory, primo.pilot?.member, row.name)
-                else PublicAvatar(row.publicId, row.name, row.person)
+                else PublicAvatar(row.publicId, row.name, person)
             }) {
-                selected = data to row
+                selected = Triple(data, row, person)
             }
         }
     }
 }
 
 @Composable
-private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -> Unit, open: (Long) -> Unit) {
+private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, person: String?, close: () -> Unit, open: (Long) -> Unit) {
     val book = LocalPilots.current
-    val linked = row.person?.let { person -> book.rows.singleOrNull { it.person == person && it.id != null } }
+    val linked = person?.let { id -> book.rows.singleOrNull { it.person == id && it.id != null } }
     var showMember by remember(row) { mutableStateOf(false) }
     var loading by remember(row) { mutableStateOf(true) }
     val monitor = LocalMonitor.current
@@ -283,16 +291,16 @@ private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, close: () -
             when {
                 loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 id != null -> diagnostics()?.Source(Provider.ARCHIVE)
-                row.person != null -> diagnostics()?.Source(Provider.ACTIVITY_BOX)
+                person != null -> diagnostics()?.Source(Provider.ACTIVITY_BOX)
                 else -> Caption(stringResource(R.string.no_profile))
             }
         }
     }, confirmButton = {
         TextButton({
             if (id != null) open(id) else showMember = true
-        }, enabled = id != null || row.person != null) { Text(stringResource(R.string.pilot_profile)) }
+        }, enabled = id != null || person != null) { Text(stringResource(R.string.pilot_profile)) }
     }, dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } })
-    if (showMember) MemberDialog(PilotRow(null, row.person, row.name), open) { showMember = false }
+    if (showMember) PilotWindow(PilotRow(null, person, row.name)) { showMember = false }
 }
 
 internal fun listOfWinners(races: List<PersonalRace>): List<PilotRow> =

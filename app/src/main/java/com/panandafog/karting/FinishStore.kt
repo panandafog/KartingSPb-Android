@@ -13,7 +13,8 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-internal data class FinishItem(val id: Long, val title: String, val date: String, val count: Int, val best: Int?)
+internal data class FinishItem(val id: Long, val title: String, val date: String, val count: Int, val best: Int?,
+                               val result: PilotResult? = null)
 
 // Only the recent working set used by the live index and kart analysis stays in memory.
 // The archive itself has no eviction policy. All access, including migration, is serialized per club.
@@ -153,7 +154,15 @@ internal class FinishStore(directory: File, club: Club) {
                         if (!heat.matches(query)) continue
                         val best = heat.drivers.filter { person == null || it.person == person }
                             .mapNotNull { displayedLap(it.best) }.minOrNull()
-                        add(FinishItem(cursor.getLong(0), heat.title, heat.date, heat.drivers.size, best))
+                        val key = cursor.getLong(0)
+                        val result = person?.let { id ->
+                            heat.drivers.singleOrNull { it.person == id }?.let { driver ->
+                                PilotResult(finish = key, title = heat.title, date = heat.date, timestamp = heat.start,
+                                    best = driver.best, kart = driver.bestKart ?: driver.kart,
+                                    position = driver.position.removePrefix("P").toIntOrNull()?.takeIf { it > 0 })
+                            }
+                        }
+                        add(FinishItem(key, heat.title, heat.date, heat.drivers.size, best, result))
                     }
                 }
             }

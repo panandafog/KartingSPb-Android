@@ -7,7 +7,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -93,9 +92,7 @@ internal fun KartCard(entry: KartEntry, days: Int, pending: Boolean, retry: () -
     }
     val tint = remember(heats) { PaceColors(heats.map { it.ms }) }
     var selected by remember { mutableStateOf<KartHeat?>(null) }
-    var profile by remember { mutableStateOf<Long?>(null) }
     var member by remember { mutableStateOf<PilotRow?>(null) }
-    val open: (Long) -> Unit = { profile = it }
     val title = stringResource(R.string.kart, entry.number) + " · " + stringResource(book.club.title)
     CompositionLocalProvider(LocalKartCard provides entry.number) {
         DetailPage(title, close) {
@@ -158,16 +155,8 @@ internal fun KartCard(entry: KartEntry, days: Int, pending: Boolean, retry: () -
                 if (heat.finish != null) FinishDetails(heat.finish) { selected = null }
                 else ArchiveKartRace(heat) { selected = null }
             }
-            member?.let { MemberDialog(it, open) { member = null } }
-            profile?.let { PilotWindow(it) { profile = null } }
+            member?.let { PilotWindow(it) { member = null } }
         }
-    }
-}
-
-@Composable
-private fun PilotWindow(id: Long, close: () -> Unit) {
-    Dialog(onDismissRequest = close, properties = fullScreenDialogProperties) {
-        PilotPanel(LocalPilots.current.club, id, exit = close)
     }
 }
 

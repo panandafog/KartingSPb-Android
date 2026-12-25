@@ -3,8 +3,6 @@ package com.panandafog.karting
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -107,12 +105,7 @@ internal fun PrimoBestTimes(account: PrimoAccount, config: JSONObject, refresh: 
         }
     }
     profile?.let { row ->
-        AlertDialog(onDismissRequest = { profile = null }, confirmButton = {
-            TextButton({ profile = null }) { Text(stringResource(android.R.string.ok)) }
-        }, text = {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) { PrimoProfile(account, row.member, row.name) }
-        })
+        row.member?.let { PrimoPilotPage(account, it, row.name) { profile = null } }
     }
 }
 

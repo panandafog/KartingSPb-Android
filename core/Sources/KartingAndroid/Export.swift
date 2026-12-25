@@ -201,9 +201,11 @@ private struct Profile: Encodable {
     let races: Int?
     let laps: Int?
     let heats: [Heat]
+    let activityDays: [Int]
 
     init(_ profile: TimingProfile) {
         name = profile.name
+        activityDays = profile.activityDays.map { Int($0.timeIntervalSince1970) }
         races = profile.heatCount
         laps = profile.lapCount
         heats = profile.results.map { result in

@@ -3,8 +3,6 @@ package com.panandafog.karting
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -122,9 +120,6 @@ internal fun PrimoLiveScreen(target: PrimoLiveTarget, feed: ClubFeed, account: P
     }
 
     profile?.let { id ->
-        DetailPage(row.name, { profile = null }) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) { PrimoProfile(account, id, row.name) }
-        }
+        PrimoPilotPage(account, id, row.name) { profile = null }
     }
 }

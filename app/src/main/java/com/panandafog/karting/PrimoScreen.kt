@@ -62,7 +62,17 @@ private fun PrimoLogin(account: PrimoAccount) {
 }
 
 @Composable
-internal fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: String?) {
+internal fun PrimoPilotPage(account: PrimoAccount, id: String, name: String, close: () -> Unit) {
+    DetailPage(stringResource(R.string.pilot_profile), close) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PrimoProfile(account, id, name)
+        }
+    }
+}
+
+@Composable
+private fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: String?) {
     var refresh by remember { mutableIntStateOf(0) }
     val scope = account.directory
     var profile by remember(scope, linked) { mutableStateOf(scope?.profilePages?.get(PrimoProfileKey(linked))) }

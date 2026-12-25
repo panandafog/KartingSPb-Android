@@ -25,12 +25,12 @@ internal fun PilotAvatar(row: PilotRow, large: Boolean = false) {
 }
 
 @Composable
-internal fun pilotPhoto(person: String?): android.graphics.Bitmap? {
+internal fun pilotPhoto(person: String?, full: Boolean = true): android.graphics.Bitmap? {
     val book = LocalPilots.current
-    val bitmap by key(book, person, book.portraitRevision) {
+    val bitmap by key(book, person, full, book.portraitRevision) {
         val cached = remember { person?.let(book::cachedPortrait) }
         produceState(cached) {
-            if (cached == null && person != null) value = book.portrait(person)
+            if ((cached == null || full) && person != null) value = book.portrait(person, full) ?: cached
         }
     }
     return bitmap
@@ -39,7 +39,7 @@ internal fun pilotPhoto(person: String?): android.graphics.Bitmap? {
 @Composable
 private fun PilotPortrait(row: PilotRow, modifier: Modifier, large: Boolean = false) {
     val shape = modifier.clip(CircleShape)
-    val image = pilotPhoto(row.person)
+    val image = pilotPhoto(row.person, full = large)
     if (image != null) {
         Image(image.asImageBitmap(), null, shape, contentScale = ContentScale.Crop)
     } else {
@@ -62,34 +62,6 @@ internal fun PublicAvatar(id: Long?, name: String, person: String?, modifier: Mo
     val book = LocalPilots.current
     val linked = if (id != null && person == null) book.rows.firstOrNull { it.id == id } else null
     PilotPortrait(linked ?: PilotRow(id, person, name), modifier)
-}
-
-@Composable
-internal fun PilotSummary(row: PilotRow) {
-    val book = LocalPilots.current
-    val scope = rememberCoroutineScope()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        PilotAvatar(row, large = true)
-        Column(Modifier.weight(1f)) {
-            Text(row.name, style = MaterialTheme.typography.headlineSmall)
-            row.alias?.takeIf { it != row.name }?.let { Caption(it) }
-            if (row.me) Text(stringResource(R.string.you), color = MaterialTheme.colorScheme.primary)
-            Caption(listOfNotNull(row.id?.let { "#$it" }, row.person?.let { "Activity Box · $it" }).joinToString(" · "))
-        }
-    }
-    row.best?.let { Caption("Activity Box · " + stringResource(R.string.best) + " " + lapTime(it)) }
-    row.wins?.let { Caption(stringResource(R.string.wins_in_mine, it)) }
-    diagnostics()?.Pilot(row)
-    TextButton(onClick = { scope.launch { book.toggleFavorite(row) } }) {
-        Text(stringResource(if (row.favorite) R.string.remove_favorite else R.string.add_favorite))
-    }
-    PilotLinkControls(row)
-    row.person?.let { SavedFinishesLink(it) }
-    if (!book.signedIn && row.id != null) {
-        TextButton(onClick = { scope.launch { book.toggleMe(row) } }) {
-            Text(stringResource(if (row.me) R.string.not_me else R.string.this_is_me))
-        }
-    }
 }
 
 @Composable
@@ -141,5 +113,5 @@ internal fun PilotDirectory(openPilot: (Long) -> Unit, page: PilotList = PilotLi
             }
         }
     }
-    selected?.let { MemberDialog(it, openPilot) { selected = null } }
+    selected?.let { PilotWindow(it) { selected = null } }
 }
