@@ -169,7 +169,7 @@ Gradle builds the ARM64 library through [build-core.sh](scripts/build-core.sh) a
 
 ## Activity Box
 
-Select a supported club, open the profile screen, and scan your own race license from another phone. The license must match the selected club. If the license tag differs from the sign-in code, open the sign-in QR on the source phone. Keep both codes private.
+Select the same Activity Box club on both phones. On the phone where you are already signed in, open **Profile → ⋮ → QR code for sign-in on another phone**. Scan it from the sign-in screen on your other phone. Keep this code private. At reception, open the race license directly from your profile.
 
 Club uses the Activity Box schedule when available. Regular hours come from the [PitStop contacts page](https://kartingpitstop.ru/about/contacts/) and [Primo Karting](https://primokarting.ru/) and may differ on holidays. My races groups winners by the published person ID. Select a winner to filter the list.
 

@@ -154,6 +154,9 @@ private struct AccountInput: Decodable {
                   key != "device.token", key != "login.basicLogin" else {
                 throw ArchiveError.format
             }
+            if key == "person.hasPerson" {
+                return try call(current.call(key, method: "GET", query: current.raceLicenseQuery))
+            }
             if key == "dashboard.dataV7" {
                 return try call(current.call(key, method: "GET", query: [.init(name: "deviceLoginState", value: "1")]))
             }
@@ -162,10 +165,7 @@ private struct AccountInput: Decodable {
         case .license:
             var current = try required(session)
             let status = try JSONDecoder().decode(ActivityBoxSession.RaceLicenseStatus.self, from: Data(required(response).utf8))
-            guard current.deviceToken != nil, current.raceLicenseQR == nil, let tag = status.verifiedTag else {
-                throw ArchiveError.format
-            }
-            current.raceLicenseTag = tag
+            guard current.recoverRaceLicense(from: status, code: code) else { throw ArchiveError.format }
             return try save(current)
         case .orders:
             struct Order: Codable {

@@ -24,7 +24,7 @@
     <string name="narvskaya">Нарвская</string>
     <string name="pulkovo">Пулково</string>
     <string name="revo">Рево</string>
-    <string name="prompt">Отсканируйте свою лицензию клуба «%1$s» с другого телефона. Не передавайте другим QR и код входа.</string>
+    <string name="prompt">На другом телефоне откройте профиль клуба «%1$s» и выберите «⋮» → «QR для входа на другом телефоне».</string>
     <string name="remember">Запомнить вход</string>
     <string name="scan">Сканировать QR · %1$s</string>
     <string name="confirm">Войти в этот клуб по вашему QR-коду?</string>
@@ -33,9 +33,13 @@
     <string name="race_count">Заезды · %1$d</string>
     <string name="done">Готово</string>
     <string name="license">Гоночная лицензия</string>
-    <string name="transfer">QR-код входа</string>
-    <string name="bad_scan">Нужен QR-код входа или лицензии поддерживаемого клуба Activity Box.</string>
-    <string name="rejected">Клуб отклонил код. Попробуйте QR-код входа с экрана лицензии.</string>
+    <string name="transfer">QR для входа на другом телефоне</string>
+    <string name="profile_options">Меню профиля</string>
+    <string name="sign_in_qr">QR-код входа</string>
+    <string name="transfer_warning">Не показывайте этот код на ресепшене. Он даёт доступ к вашему аккаунту.</string>
+    <string name="transfer_help">На другом телефоне выберите этот клуб и отсканируйте код на экране входа.</string>
+    <string name="bad_scan">Отсканируйте QR-код входа из меню «⋮» в профиле.</string>
+    <string name="rejected">Клуб отклонил код. Откройте QR-код входа в меню профиля или войдите по почте.</string>
     <string name="box_error">Не удалось открыть профиль Activity Box. Повторите попытку.</string>
     <string name="camera_denied">Разрешите доступ к камере в настройках приложения для сканирования QR-кода.</string>
     <string name="wrong_club">Это QR-код другого клуба. Вернитесь к списку и выберите нужный клуб.</string>
@@ -467,7 +471,7 @@
     <string name="privacy_clubs">Данные клубов</string>
     <string name="privacy_clubs_body">Приложение обращается напрямую к Activity Box, Apex Timing, Kart-Center, Kart Chrono и публичному архиву хронометража. Сервисы получают ваш сетевой адрес и запросы, которые могут содержать название клуба, поисковые фразы, идентификаторы пилотов и заездов. Сроки хранения определяют сами сервисы. Чтобы изменить или удалить учётную запись, обратитесь в клуб.</string>
     <string name="privacy_login">Вход и профиль</string>
-    <string name="privacy_login_body">Вход необязателен. Почта, код или пароль передаются выбранному сервису. Камера считывает QR лицензии на устройстве. Код входа из него передаётся клубу. Загружайте только свою фотографию профиля. Не передавайте изображение лицензии другим людям — по нему можно войти в аккаунт.</string>
+    <string name="privacy_login_body">Вход необязателен. Почта, код или пароль передаются выбранному сервису. Приложение считывает QR-код входа на устройстве и передаёт код входа клубу. Загружайте только свою фотографию профиля. Не делитесь QR-кодом входа и изображением лицензии. Они могут дать доступ к аккаунту.</string>
     <string name="privacy_local">На устройстве</string>
     <string name="privacy_local_body">Настройки, избранное, связи профилей, индекс пилотов и сохранённые результаты Live могут оставаться после перезапуска. Приложение также кэширует фото и результаты. Для полной очистки выберите «Удалить данные приложения» в настройках.</string>
     <string name="privacy_live">Отслеживание заездов</string>

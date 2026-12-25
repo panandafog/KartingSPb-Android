@@ -221,6 +221,10 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                     ClubHeading(model.club, if (inArchive) R.string.full_archive else tab.label,
                         openActions, Modifier.weight(1f))
                     if (tab == MainTab.LIVE && !covered) LiveActions(model.club)
+                    if (tab == MainTab.PROFILE && !covered && model.club.usesBox &&
+                        account.club?.key == model.club.key && account.profile != null) {
+                        account.transfer?.let { SignInQRMenu(model.club, it) }
+                    }
                     IconButton(onClick = settings) {
                         Icon(painterResource(R.drawable.settings), stringResource(R.string.radio_menu),
                             Modifier.size(26.dp), tint = colors.onSurfaceVariant)
