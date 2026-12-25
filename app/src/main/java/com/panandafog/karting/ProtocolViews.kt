@@ -148,27 +148,21 @@ internal fun LazyListScope.raceSummary(drivers: List<Driver>) {
     val metadata = report?.metadata.orEmpty()
     if (report?.unavailable == true) item { Caption(stringResource(R.string.report_laps_missing)) }
     if (fastest != null || facts.isNotEmpty() || metadata.isNotEmpty() || report?.started != null) item {
-        var expanded by rememberSaveable { mutableStateOf(false) }
         val hasDetails = metadata.isNotEmpty() || facts.any { it.label != "Лучший круг" } || report?.started != null
         Surface(shape = MaterialTheme.shapes.medium) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                if (hasDetails) {
+                    Text(stringResource(R.string.report_summary), style = MaterialTheme.typography.titleMedium)
+                    report?.started?.let { Caption(it.rankDate()) }
+                }
                 val fastestFact = facts.firstOrNull { it.label == "Лучший круг" }
                 if (fastestFact != null) FactRow(fastestFact)
                 else if (fastest != null) {
                     val number = fastest.details.bestNumber?.let { stringResource(R.string.lap) + " " + it }
                     FactRow(ResultFact("Лучший круг", fastest.name, listOfNotNull(fastest.best, number).joinToString(" · ")))
                 }
-                if (hasDetails) {
-                    TextButton({ expanded = !expanded }, Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.report_summary))
-                        Chevron(Modifier.padding(start = 6.dp), expanded = expanded)
-                    }
-                    if (expanded) {
-                        report?.started?.let { Caption(it.rankDate()) }
-                        facts.filterNot { it.label == "Лучший круг" }.forEach { FactRow(it) }
-                        metadata.forEach { FactRow(it) }
-                    }
-                }
+                facts.filterNot { it.label == "Лучший круг" }.forEach { FactRow(it) }
+                metadata.forEach { FactRow(it) }
             }
         }
     }
