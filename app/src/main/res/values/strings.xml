@@ -498,4 +498,8 @@
     <string name="pilot_more">Find more races</string>
     <string name="pilot_retry">Retry missing sources</string>
     <string name="pilot_no_races">No confirmed races for this driver yet.</string>
+    <string name="radio_wait_for_me">Wait for my race</string>
+    <string name="radio_waiting">Waiting for your race</string>
+    <string name="radio_connected">Race engineer connected</string>
+    <string name="radio_debug_next">Debug · Random driver in the next race</string>
 </resources>

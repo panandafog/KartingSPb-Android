@@ -66,6 +66,44 @@ class RadioTest {
         }
     }
 
+    @Test fun briefRosterGapRetainsOnlyTheSameDriverForTenSeconds() {
+        val missing = board.copy(rows = emptyList())
+        val tracker = RaceTracker(target)
+        check(tracker.update(missing, 2000) == RaceUpdate.LOST)
+        check(tracker.update(missing, 5000) == RaceUpdate.LOST)
+        check(!tracker.missingExpired(11999))
+        check(tracker.update(board, 11999) == RaceUpdate.CURRENT)
+        check(!tracker.missingExpired(12000))
+        check(tracker.update(missing, 13000) == RaceUpdate.LOST)
+        check(tracker.update(board, 23000) == RaceUpdate.END)
+        val changed = listOf(missing.copy(raceID = "8"), missing.copy(state = BoxPhase.STOPPED),
+            missing.copy(state = BoxPhase.WAITING), board.copy(rows = listOf(driver, driver)),
+            board.copy(rows = listOf(driver.copy(id = "99", person = "102"))))
+        for (next in changed) check(RaceTracker(target).update(next, 2000) == RaceUpdate.END)
+    }
+
+    @Test fun splitFramesNeverReadBackTheOldTime() {
+        val count = driver.copy(laps = 3)
+        val time = count.copy(last = 32220, position = 2)
+        for (club in listOf(Club.PREMIUM, Club.PRIMO)) {
+            check(count.crossedSince(driver, club))
+            check(count.settledAfter(driver).last == null)
+            check(!time.crossedSince(count, club))
+            check(time.settledAfter(driver) == time)
+        }
+        val apex = driver.copy(hasLapCount = false, passing = 100L)
+        check(apex.copy(passing = 200L).crossedSince(apex, Club.PRIMO))
+        check(!apex.copy(last = 30000).crossedSince(apex, Club.PRIMO))
+    }
+
+    @Test fun debugWaitDoesNotJoinTheCurrentHeatOnReconnect() {
+        check(!board.isNextHeat(board, 1000))
+        check(!board.isNextHeat(board.copy(disconnected = true), 1000))
+        check(!board.copy(raceID = "8", disconnected = true).isNextHeat(board, 1000))
+        check(board.copy(raceID = "8").isNextHeat(board, 1000))
+        check(board.copy(actualStart = 200).isNextHeat(board.copy(actualStart = 100), 1000))
+    }
+
     @Test fun noReplayOrDuplicateFinish() {
         val withRecords = options.copy(records = true)
         val radio = LapRadio(Club.PREMIUM)

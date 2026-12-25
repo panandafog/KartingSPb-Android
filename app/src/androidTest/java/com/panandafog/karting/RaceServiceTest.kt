@@ -59,6 +59,67 @@ class RaceServiceTest {
         }
     }
 
+    @Test fun immediateStopDoesNotLeaveAnUnfulfilledServiceStart() = runBlocking {
+        assumeTrue(RaceService.canNotify(app) && RadioOptions.read(app).background)
+        withContext(Dispatchers.Main) {
+            RaceAssistant.init(app)
+            RaceAssistant.visibility(true)
+            try {
+                repeat(5) {
+                    val driver = LiveRow("12", "A", "3")
+                    val board = Board("Heat", listOf(driver), null, phase = BoxPhase.RUNNING, raceID = "fast-$it")
+                    RaceAssistant.start(DisplayTarget(Club.PREMIUM, board, driver), Any(), null, MutableStateFlow(board))
+                    RaceAssistant.stopForHeat()
+                }
+                delay(6000)
+                check(RaceAssistant.active == null && notification() == null)
+            } finally {
+                RaceAssistant.active?.end()
+                RaceAssistant.visibility(false)
+            }
+        }
+    }
+
+    @Test fun waitingContinuesInTheSameServiceUntilTheConfirmedRaceEnds() = runBlocking {
+        assumeTrue(RaceService.canNotify(app))
+        val options = RadioOptions.read(app)
+        assumeTrue(options.background && options.voiceEnabled)
+        val other = LiveRow("12", "A", "3")
+        val mine = LiveRow("13", "B", "7")
+        val initial = Board("Heat", listOf(other), null, phase = BoxPhase.RUNNING, raceID = "other")
+        val boards = MutableStateFlow(initial)
+        withContext(Dispatchers.Main) {
+            RaceAssistant.init(app)
+            RaceAssistant.visibility(true)
+            try {
+                check(RaceAssistant.waitForRace(Club.PREMIUM, Any(), null, boards) { feed, updates ->
+                    updates.collect { board ->
+                        feed.mine = board?.rows?.singleOrNull { it.id == mine.id }?.let {
+                            DisplayTarget(Club.PREMIUM, board, it)
+                        }
+                    }
+                })
+                val run = checkNotNull(RaceAssistant.active)
+                awaitState { notification()?.getCharSequence(Notification.EXTRA_TEXT) == app.getString(R.string.radio_waiting) }
+                RaceAssistant.visibility(false)
+                delay(500)
+                check(run.waiting && run.backgroundActive)
+                boards.value = initial.copy(raceID = "mine", rows = listOf(other, mine))
+                awaitState { !run.waiting }
+                check(run === RaceAssistant.active && run.voiceActive && run.backgroundActive && run.tracker.driver == mine)
+                boards.value = boards.value.copy(rows = emptyList())
+                awaitState { run.lost }
+                boards.value = boards.value.copy(rows = listOf(mine), state = BoxPhase.FINISHED)
+                awaitState { run.finishing && !run.lost }
+                RaceAssistant.stopForHeat()
+                awaitState { notification() == null && RaceAssistant.active == null }
+            } finally {
+                RaceAssistant.active?.end()
+                RaceAssistant.visibility(false)
+            }
+        }
+    }
+
     @Test fun followsOnlyTheCurrentHeatAfterLeavingTheApp() = runBlocking {
         assumeTrue(RaceService.canNotify(app))
         val options = RadioOptions.read(app)

@@ -220,7 +220,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                 if (race == null) {
                     ClubHeading(model.club, if (inArchive) R.string.full_archive else tab.label,
                         openActions, Modifier.weight(1f))
-                    if (tab == MainTab.LIVE && !covered) LiveActions(model.club)
+                    if (tab == MainTab.LIVE && !covered) LiveActions(model.club, primo.pilot)
                     if (tab == MainTab.PROFILE && !covered && model.club.usesBox &&
                         account.club?.key == model.club.key && account.profile != null) {
                         account.transfer?.let { SignInQRMenu(model.club, it) }

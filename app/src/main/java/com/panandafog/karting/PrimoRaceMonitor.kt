@@ -14,10 +14,11 @@ private fun Board.eligible() = fresh(System.currentTimeMillis()) && !raceID.isNu
 
 internal suspend fun detectPrimo(
     feed: ClubFeed, pilot: PrimoPilot,
+    boards: Flow<Board?> = snapshotFlow { feed.board },
     lookup: suspend (PrimoLiveTarget) -> String? = { it.lookupMember() }
 ) {
     try {
-        snapshotFlow { feed.board }
+        boards
             // Position, lap and clock updates must not restart a pending member lookup.
             .distinctUntilChangedBy { board ->
                 if (board == null || !board.eligible()) null
