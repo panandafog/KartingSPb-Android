@@ -101,11 +101,8 @@ internal fun primoArchiveLinks(model: RacesModel, account: PrimoAccount, showAcc
     }
     // Only search visible rows without a verified classification. The lap screen
     // also requests the selected row when opened before the lookup completes.
-    val searchable = remember(unique, races, race) {
-        if (races == null || known != null) emptySet() else unique.filter { driver ->
-            driver.best != null && driver.position.toIntOrNull() != null &&
-                drivers.count { it.name.equals(driver.name, true) } == 1
-        }.map { it.position }.toSet()
+    val searchable = remember(drivers, races, race) {
+        if (races == null) emptySet() else PrimoRecognition.searchable(drivers, known.orEmpty())
     }
     selected?.let { (id, name) ->
         PrimoPilotPage(account, id, name) { selected = null }

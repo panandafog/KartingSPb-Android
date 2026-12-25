@@ -74,6 +74,9 @@ private fun PilotBody(row: PilotRow) {
     LaunchedEffect(book, id, profile, expansion.extra) {
         if (id != null && profile != null) book.observe(id, profile.copy(heats = expansion.heats))
     }
+    LaunchedEffect(book, id, profile, retry) {
+        if (id != null && profile != null) book.lookupPortrait(id, profile)
+    }
     LaunchedEffect(book, retry) {
         if (book.signedIn) book.load(refresh = retry > 0)
     }

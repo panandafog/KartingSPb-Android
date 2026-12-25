@@ -87,7 +87,9 @@ internal fun FinishDetails(heat: LiveFinish, close: () -> Unit) {
     LaunchedEffect(book, heat) {
         val observed = withContext(Dispatchers.Default) { observedPace(book.club, heat.drivers) }
         drivers = observed
-        drivers = book.identify(heat.summary(), observed)
+        val summary = heat.summary()
+        drivers = book.identify(summary, observed)
+        book.verifyProtocol(summary, drivers)
     }
     DetailPage(heat.title.ifBlank { stringResource(R.string.race) }, close) {
         LazyColumn(contentPadding = PaddingValues(16.dp)) {

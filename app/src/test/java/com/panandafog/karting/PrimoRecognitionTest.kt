@@ -26,6 +26,16 @@ class PrimoRecognitionTest {
         check(PrimoRecognition.members(race, "14", listOf(entry)).isEmpty())
     }
 
+    @Test fun partialClassificationOnlySearchesUnidentifiedUniqueRows() {
+        val known = Driver("1", "Blue", "4", "30.001", null, null, null, emptyList())
+        val missing = known.copy(position = "2", name = "Orange")
+        val verified = mapOf("1" to "13")
+        val drivers = listOf(known, missing)
+        check(PrimoRecognition.searchable(drivers, verified) == setOf("2"))
+        check(PrimoRecognition.searchable(drivers + missing.copy(position = "3", name = " ORANGE "), verified).isEmpty())
+        check(PrimoRecognition.searchable(drivers + missing.copy(name = "Red"), verified).isEmpty())
+    }
+
     @Test fun nameAloneDoesNotOpenProfile() {
         val row = """{"name":"Blue","rank":1,"time":"28.111","linkedMemberID":"12"}"""
         val page = JSONObject("""{"rows":[$row],"total":1,"memberFound":true}""")

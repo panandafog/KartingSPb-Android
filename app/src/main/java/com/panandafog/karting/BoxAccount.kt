@@ -362,6 +362,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         read(target) { api.indexRecords(it, cutoff, plan) }
     internal suspend fun raceRankings(target: BoxClub, started: Long) = read(target) { api.pilotRecords(it, started) }
     internal suspend fun personalHistory(target: BoxClub) = read(target, api::rawHistory)
+    internal suspend fun visitRankings(target: BoxClub, start: Long) = read(target) { api.visitRecords(it, start) }
     internal suspend fun protocolRankings(target: BoxClub, start: Long, end: Long, race: String?) =
         read(target) { api.raceRecords(it, start, end, race) }
 

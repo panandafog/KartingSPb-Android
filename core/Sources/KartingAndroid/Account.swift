@@ -4,7 +4,7 @@ import KartingCore
 // The bridge has no account state. Only the platform keeps sessions and performs HTTP calls.
 private struct AccountInput: Decodable {
     enum Step: String, Decodable {
-        case raceQueries, schedule, membership, messages, update, saved, orders, receipt, license
+        case raceQueries, visitQueries, schedule, membership, messages, update, saved, orders, receipt, license
         case connect, catalogue, routes, device, register, email, sent, login, confirm, restore, read, profile, portrait, ranking
     }
     let step: Step
@@ -95,19 +95,24 @@ private struct AccountInput: Decodable {
         case .portrait:
             let query = try ActivityBoxPilotIdentity.portraitQuery(for: required(person))
             return try call(required(session).call("person.picture", method: "GET", query: query, accept: "image/*"))
-        case .raceQueries:
+        case .raceQueries, .visitQueries:
             let current = try required(session)
             let settings = try JSONDecoder().decode(RankingSettings.self, from: Data(required(response).utf8))
             let start = Date(timeIntervalSince1970: try required(started))
-            let end = Date(timeIntervalSince1970: try required(periodEnd))
+            let end = step == .visitQueries ? start : Date(timeIntervalSince1970: try required(periodEnd))
             guard (0...1800).contains(end.timeIntervalSince(start)), let day = ArchiveTime.day(containing: start),
                   let queries = settings.resource(matching: action)?.rankingQueries,
                   queries.count <= 8 else { throw ArchiveError.format }
-            let windows = ActivityBoxRankingTime.raceWindows(start: start, end: end) + [day]
+            // Short slots avoid losing a driver to the daily leaderboard cutoff.
+            let windows = step == .visitQueries ? [-3600.0, -1800, 0].map { offset in
+                let from = start.addingTimeInterval(offset)
+                return from...from.addingTimeInterval(1800)
+            } : ActivityBoxRankingTime.raceWindows(start: start, end: end) + [day]
+            let orders = step == .visitQueries ? ["0"] : ["0", "1"]
             var calls: [Request] = []
             for group in queries {
                 for window in windows {
-                    for order in ["0", "1"] {
+                    for order in orders {
                         let query = group + [URLQueryItem(name: "sorting", value: order)] + RankingSettings.dateParameters(window)
                         calls.append(Request(try current.call("ranking.recordsV2", method: "GET", query: query)))
                     }

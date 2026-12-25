@@ -216,8 +216,8 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
                     withContext(Dispatchers.Default) { PilotLinks.enrich(club, drivers, started, records) }
                 }
                 if (enriched != null) rememberDrivers(enriched)
-                if (verifyHistory) verifyOtherHeats(drivers, records)
             }
+            if (verifyHistory) verifyOtherHeats(drivers, started, publicRace = true)
         }
     }
 
@@ -240,19 +240,37 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
 
     suspend fun verifyProtocol(race: PersonalRace, drivers: List<Driver>) {
         val start = race.start?.atZone(ProgressRun.moscow)?.toEpochSecond() ?: return
-        val records = raceRecords[RaceQuery(start, PilotLinks.raceEnd(start, drivers), race.id)] ?: return
-        verifyOtherHeats(drivers, records)
+        verifyOtherHeats(drivers, start)
     }
 
-    private suspend fun verifyOtherHeats(drivers: List<Driver>, records: List<String>) {
+    private val visits = Snapshots<Long, List<String>>(8, budget = 1_000_000, weight = { list -> list.sumOf { it.length } })
+    private val visitLock = Mutex()
+
+    private suspend fun verifyOtherHeats(drivers: List<Driver>, current: Long?, publicRace: Boolean = false) {
+        val session = target ?: return
         val unresolved = drivers.filter { d ->
-            d.publicId != null && rows.none { it.id == d.publicId && it.person != null }
+            d.publicId != null && d.person == null && rows.none { it.id == d.publicId && it.person != null }
         }
         if (unresolved.isEmpty()) return
+        val available = raceRecords.values.flatten() + periods.values + indexRecords + listOfNotNull(records)
         withTimeoutOrNull(15_000) {
-            val matches = verifiedHistory(club, unresolved, records)
-            if (matches.isNotEmpty()) lock.withLock { rebuild(matches) }
+            val allowance = PortraitReads(if (publicRace) 10 else 18)
+            withContext(allowance) {
+                verifiedHistory(club, unresolved, available, current, publicRace, visitRecords = { start ->
+                    visitLock.withLock {
+                        visits[start] ?: visits.refresh(start) { account.visitRankings(session, start) }
+                    }
+                }) { matches -> lock.withLock { rebuild(matches) } }
+            }
         }
+    }
+
+    suspend fun lookupPortrait(id: Long, profile: PilotProfile) {
+        if (!signedIn || rows.any { it.id == id && it.person != null }) return
+        val row = rows.firstOrNull { it.id == id }
+        val driver = Driver("", row?.name ?: profile.name, null, null, null, null, null,
+            emptyList(), publicId = id, nickname = row?.alias)
+        verifyOtherHeats(listOf(driver), null)
     }
 
     suspend fun identify(race: PersonalRace, drivers: List<Driver>, personal: Boolean = false): List<Driver> = coroutineScope {

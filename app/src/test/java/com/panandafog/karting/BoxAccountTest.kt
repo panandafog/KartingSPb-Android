@@ -204,6 +204,17 @@ class BoxAccountTest {
         check(plan("track").size == 12 && plan("track").all { "rscId=track" in it })
     }
 
+    @Test fun calendarPortraitLookupUsesThreeShortSlotsAndDoesNotGuessTheResource() {
+        val session = api.login(club, qr)
+        val visits = api.visitRecords(session, 7200)
+        check(visits.size == 3)
+        check(visits[0].contains("startDate=1970-01-01T01:00:00") && visits[0].contains("endDate=1970-01-01T01:30:00"))
+        check(visits[1].contains("startDate=1970-01-01T01:30:00") && visits[1].contains("endDate=1970-01-01T02:00:00"))
+        check(visits[2].contains("startDate=1970-01-01T02:00:00") && visits[2].contains("endDate=1970-01-01T02:30:00"))
+        val resources = """{"resources":[{"id":"other"},{"id":"track"}]}"""
+        check(runCatching { club.step("visitQueries", session.data, resources, started = 7200) }.isFailure)
+    }
+
     @Test fun emailChallengeAndRenewalStayInClub() {
         val sent = api.requestCode(club, " DRIVER@example.org ")
         val other = api.clubs.first { it.key == "revo" }

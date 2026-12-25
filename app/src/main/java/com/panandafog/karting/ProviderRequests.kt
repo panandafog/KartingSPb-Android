@@ -70,16 +70,22 @@ internal class ProviderRequests(private val track: String) {
 internal class PublicReadFailure(val status: Int) : IOException("HTTP $status")
 
 internal object PublicReads {
+    private val portraits = PortraitArchive()
     private val client = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false)
         .callTimeout(25, TimeUnit.SECONDS).build()
 
     suspend fun load(club: Club, url: String, accept: String = "text/html"): ByteArray {
         val request = Request.Builder().url(url).header("Accept", accept).build()
         fun read() = client.newCall(request).execute().use {
+            if (it.code == 429) portraits.pause(request.url.host, it.header("Retry-After"))
             if (!it.isSuccessful) throw PublicReadFailure(it.code)
             it.body?.bounded()?.bytes() ?: throw IOException("Empty archive response")
         }
         currentCoroutineContext().ensureActive()
+        currentCoroutineContext()[PortraitReads]?.let { budget ->
+            // No retries for optional evidence. Avoid contending with visible screens.
+            return portraits.load(request.url.host, "${club.key}:$accept:$url", budget, ::read)
+        }
         return try {
             read()
         } catch (error: IOException) {
