@@ -57,6 +57,38 @@ class PilotDirectoryTest {
         check(confirmedPilot(driver, record, listOf(driver, driver.copy(publicId = 22))) == null)
     }
 
+    @Test fun calendarPrefersSharedVisitsAndSkipsTheCurrentHeat() {
+        val first = Driver("1", "Rocket", "7", "30.210", null, null, null, emptyList(), 21)
+        val second = first.copy(position = "2", publicId = 22)
+        val shared = PilotHeat(3, "Shared", "", null, "", 4200)
+        val newer = shared.copy(id = 4, timestamp = 7200)
+        val current = shared.copy(id = 5, timestamp = 8200)
+        val profiles = mapOf(
+            first to PilotProfile("Rocket", null, null, listOf(current, shared, newer)),
+            second to PilotProfile("Rocket", null, null, listOf(shared, shared)))
+        val visits = portraitVisits(profiles, 8230)
+        check(visits.map { it.heat } == listOf(3L, 4L))
+        check(visits.first().drivers == listOf(first, second))
+        check(portraitVisits(profiles, null).size == 3)
+    }
+
+    @Test fun calendarVerifiesPreviousNicknameAgainstTheExactPublicProtocol() {
+        val driver = Driver("1", "Rocket", "7", "30.210", null, null, null, emptyList(), 21)
+        val visit = PortraitVisit(3, 7200, listOf(driver))
+        val earlier = driver.copy(name = "Old name", kart = "9", bestKart = "4", best = "30.123")
+        val record = BoxRank(1, "old NAME", member, "4", 30123, 3600)
+        fun match(vararg records: BoxRank) = visitLinks(visit, listOf(earlier), records.toList())
+        check(match(record, record).single().person == member)
+        check(match(record, record.copy(person = "234")).isEmpty())
+        check(match(record, record.copy(person = null)).isEmpty())
+        check(match(record.copy(date = 3599)).isEmpty())
+        check(match(record.copy(kart = "9")).isEmpty())
+        check(match(record.copy(ms = 30124)).isEmpty())
+        check(visitLinks(visit, listOf(earlier.copy(publicId = 22)), listOf(record)).isEmpty())
+        check(visitLinks(visit, listOf(earlier.copy(person = "234")), listOf(record)).isEmpty())
+        check(visitLinks(visit, listOf(earlier, earlier.copy(publicId = 22)), listOf(record)).isEmpty())
+    }
+
     @Test fun livePhotoIsTiedToOneDriverAndBestLap() {
         val records = listOf("""[{"position":1,"participant":"Rocket","personId":$member,
             "score":"30.210","kart":"7","date":"1970-01-01T01:00:00Z"}]""")

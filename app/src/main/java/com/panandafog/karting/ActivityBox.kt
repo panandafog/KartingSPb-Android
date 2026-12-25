@@ -1,6 +1,7 @@
 package com.panandafog.karting
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -137,6 +138,19 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         } else null
         val calls = current.club.step("raceQueries", current.data, settings,
             started = start, periodEnd = end, action = resource).getJSONArray("calls")
+        return rankingResponses(calls)
+    }
+
+    fun visitRecords(session: BoxSession, start: Long): List<String> {
+        val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
+        val settings = current.read("ranking.settingsV2")
+        val calls = current.club.step("visitQueries", current.data, settings, started = start).getJSONArray("calls")
+        // Optional history checks must not monopolize the account while photos are loading.
+        if (calls.length() > 6) return emptyList()
+        return rankingResponses(calls)
+    }
+
+    private fun rankingResponses(calls: JSONArray): List<String> {
         return calls.objects().mapNotNull { call ->
             try { request(call) } catch (e: Rejected) { throw e } catch (_: IOException) { null }
         }.distinct().ifEmpty { throw IOException("Rankings unavailable") }

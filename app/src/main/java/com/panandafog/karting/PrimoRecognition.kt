@@ -28,6 +28,14 @@ internal object PrimoRecognition {
             row.value("kart") == driver.kart }
     }
 
+    // A published classification may only include a subset of the member IDs.
+    fun searchable(drivers: List<Driver>, known: Map<String, String>): Set<String> =
+        drivers.filter { driver ->
+            driver.position !in known && driver.best != null && driver.position.toIntOrNull() != null &&
+                driver.name.isNotBlank() && drivers.count { it.position == driver.position } == 1 &&
+                drivers.count { it.name.trim().equals(driver.name.trim(), true) } == 1
+        }.map { it.position }.toSet()
+
     fun search(config: JSONObject, name: String): JSONObject = JSONObject().apply {
         for (key in listOf("track", "kart", "gender", "period")) put(key, config.getJSONObject(key).getString("selected"))
         put("search", name)

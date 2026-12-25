@@ -58,7 +58,7 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
             } else if (profile != null) {
                 ProfileHeader(
                     name = profile.name, nickname = profile.alias, photo = pilotPhoto(profile.personId),
-                    payload = account.license, code = account.code, transferPayload = account.transfer
+                    payload = account.license, code = account.code
                 )
                 var retry by remember { mutableIntStateOf(0) }
                 if (account.error != null) CachedNotice { account.connect(club) }

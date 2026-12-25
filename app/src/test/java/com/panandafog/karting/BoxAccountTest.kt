@@ -51,6 +51,7 @@ class BoxAccountTest {
     private var editAllowed = true
     private var logins = 0
     private var accepted = true
+    private var statusTag = "verified01"
     private val api = ActivityBox(config) { call ->
         val url = URI(call.getString("url"))
         when (url.path) {
@@ -67,7 +68,9 @@ class BoxAccountTest {
                 logins++
                 check(call.getString("method") == "POST")
                 check(call.getJSONObject("headers").getString("X-Fast-DeviceToken") == "device")
-                val input = JSONObject(call.getString("body")).getString("userInput")
+                val body = JSONObject(call.getString("body"))
+                java.util.UUID.fromString(body.getString("fallbackTag"))
+                val input = body.getString("userInput")
                 if (input == "driver@example.org") {
                     check(url.query.contains("locale=ru"))
                     """{"loggedIn":false}"""
@@ -90,7 +93,11 @@ class BoxAccountTest {
                   {"day":"Mon","isCurrent":true,"value":"10:00–21:00"},{"day":"Tue"}]}}]"""
             }
             "/api/status/premium" -> """{"hasMembership":true}"""
-            "/api/status-person/premium" -> """{"hasPerson":$accepted,"tag":"verified01"}"""
+            "/api/status-person/premium" -> {
+                check(url.query.startsWith("fallbackTag="))
+                java.util.UUID.fromString(url.query.substringAfter("="))
+                """{"hasPerson":$accepted,"tag":"$statusTag","loginCode":"sample11"}"""
+            }
             "/api/orders/premium" -> """[{"displayName":"Older","orderDate":"2025-01-02"},
                 {"displayName":"Race","orderDate":"2026-03-01T22:04:00Z","bills":[{"id":"abc","number":"23"},{"id":""}]}]"""
             "/api/share/premium" -> {
@@ -204,6 +211,17 @@ class BoxAccountTest {
         check(plan("track").size == 12 && plan("track").all { "rscId=track" in it })
     }
 
+    @Test fun calendarPortraitLookupUsesThreeShortSlotsAndDoesNotGuessTheResource() {
+        val session = api.login(club, qr)
+        val visits = api.visitRecords(session, 7200)
+        check(visits.size == 3)
+        check(visits[0].contains("startDate=1970-01-01T01:00:00") && visits[0].contains("endDate=1970-01-01T01:30:00"))
+        check(visits[1].contains("startDate=1970-01-01T01:30:00") && visits[1].contains("endDate=1970-01-01T02:00:00"))
+        check(visits[2].contains("startDate=1970-01-01T02:00:00") && visits[2].contains("endDate=1970-01-01T02:30:00"))
+        val resources = """{"resources":[{"id":"other"},{"id":"track"}]}"""
+        check(runCatching { club.step("visitQueries", session.data, resources, started = 7200) }.isFailure)
+    }
+
     @Test fun emailChallengeAndRenewalStayInClub() {
         val sent = api.requestCode(club, " DRIVER@example.org ")
         val other = api.clubs.first { it.key == "revo" }
@@ -286,6 +304,20 @@ class BoxAccountTest {
         check(api.recoverLicense(recovered) === recovered)
     }
 
+    @Test fun upgradesLegacyCodeToLicenseWithoutSigningInAgain() {
+        val old = api.login(club, qr).data
+        old.remove("shortTagConfirmed")
+        old.put("raceLicenseTag", qr.code)
+        val session = BoxSession.restore(club, old)
+        check(session.license == null && session.code == qr.code)
+        statusTag = "00000000-0000-4000-8000-000000000abc"
+        val recovered = api.recoverLicense(session)
+        val restored = BoxSession.restore(club, recovered.data)
+        check(restored.license == """https://smstim.in?["premium","$statusTag"]""")
+        check(restored.code == qr.code && restored.transfer == "KartingSPb:login:1:premium:sample11")
+        check(api.recoverLicense(restored) === restored && logins == 1)
+    }
+
     @Test fun loginRestoreAndClubIsolation() {
         val other = api.clubs.first { it.key == "revo" }
         check(runCatching { api.login(other, qr) }.isFailure && logins == 0)
@@ -305,7 +337,7 @@ class BoxAccountTest {
             "person.profile":"api/profile/premium","code":"sample11","tag":"test0001"}""")
         val session = BoxSession.restore(club, saved)
         check(api.profile(session).alias == "R")
-        check(session.code == qr.code && session.license != null && logins == 0)
+        check(session.code == qr.code && session.license == null && logins == 0)
         check(runCatching { BoxSession.restore(api.clubs.first { it.key == "revo" }, saved) }.isFailure)
     }
 

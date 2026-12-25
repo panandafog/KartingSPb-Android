@@ -24,7 +24,7 @@
     <string name="narvskaya">Narvskaya</string>
     <string name="pulkovo">Pulkovo</string>
     <string name="revo">Revo</string>
-    <string name="prompt">Scan your own %1$s license from another phone. Keep your QR and sign-in code private.</string>
+    <string name="prompt">On your other phone, open your %1$s profile and select ⋮ → QR code for sign-in on another phone.</string>
     <string name="remember">Remember sign-in</string>
     <string name="scan">Scan QR · %1$s</string>
     <string name="confirm">Sign in to this club with your QR code?</string>
@@ -33,9 +33,13 @@
     <string name="race_count">Races · %1$d</string>
     <string name="done">Done</string>
     <string name="license">Race license</string>
-    <string name="transfer">Sign-in QR code</string>
-    <string name="bad_scan">Scan a supported Activity Box license or sign-in QR code.</string>
-    <string name="rejected">The club rejected the code. Try the sign-in QR code instead.</string>
+    <string name="transfer">QR code for sign-in on another phone</string>
+    <string name="profile_options">Profile menu</string>
+    <string name="sign_in_qr">Sign-in QR code</string>
+    <string name="transfer_warning">Keep this code private. It grants access to your account. Do not show it at reception.</string>
+    <string name="transfer_help">On your other phone, select this club and scan the code on the sign-in screen.</string>
+    <string name="bad_scan">Scan the sign-in QR code from the ⋮ menu in your profile.</string>
+    <string name="rejected">The club rejected this code. Open the sign-in QR code in the profile menu or sign in by email.</string>
     <string name="box_error">Could not open your Activity Box profile. Try again.</string>
     <string name="camera_denied">Allow camera access in Settings to scan your QR code.</string>
     <string name="wrong_club">This QR code belongs to a different club. Go back and choose that club.</string>
@@ -465,7 +469,7 @@
     <string name="privacy_clubs">Club data</string>
     <string name="privacy_clubs_body">The app connects directly to Activity Box, Apex Timing, Kart-Center, Kart Chrono and the public timing archive as needed. These services receive your network address and requests, which may include the club, search terms and driver or race IDs. Each service controls its own records and retention. Contact the club to change or delete an account.</string>
     <string name="privacy_login">Sign-in and profile</string>
-    <string name="privacy_login_body">Sign-in is optional. Your email, code or password goes to the selected service. The camera reads a license QR on your device. Its sign-in code goes to the club. Only upload your own profile photo. Keep license images private because they can allow sign-in.</string>
+    <string name="privacy_login_body">Sign-in is optional. Your email, code or password goes to the selected service. The app reads the sign-in QR code on your device and sends the sign-in code to the club. Only upload your own profile photo. Keep your sign-in QR code and license images private. They can grant access to your account.</string>
     <string name="privacy_local">On this device</string>
     <string name="privacy_local_body">Settings, favorites, driver links, the driver index and saved live results can persist between launches. The app also caches images and results. To clear all local data, use Delete app data in Settings.</string>
     <string name="privacy_live">Race tracking</string>
