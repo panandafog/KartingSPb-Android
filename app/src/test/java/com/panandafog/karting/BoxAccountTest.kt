@@ -213,11 +213,15 @@ class BoxAccountTest {
 
     @Test fun calendarPortraitLookupUsesThreeShortSlotsAndDoesNotGuessTheResource() {
         val session = api.login(club, qr)
+        val slots = api.raceRecords(session, 7200, 7200, null, preceding = true)
+        check(slots.size == 12 && slots.count { "sorting=1" in it } == 6)
+        check(slots.first().contains("startDate=1970-01-01T01:45:00"))
+        check(slots.last().contains("startDate=1970-01-01T00:30:00"))
         val visits = api.visitRecords(session, 7200)
-        check(visits.size == 3)
+        check(visits.size == 6 && visits.count { "sorting=1" in it } == 3)
         check(visits[0].contains("startDate=1970-01-01T01:00:00") && visits[0].contains("endDate=1970-01-01T01:30:00"))
-        check(visits[1].contains("startDate=1970-01-01T01:30:00") && visits[1].contains("endDate=1970-01-01T02:00:00"))
-        check(visits[2].contains("startDate=1970-01-01T02:00:00") && visits[2].contains("endDate=1970-01-01T02:30:00"))
+        check(visits[2].contains("startDate=1970-01-01T01:30:00") && visits[2].contains("endDate=1970-01-01T02:00:00"))
+        check(visits[4].contains("startDate=1970-01-01T02:00:00") && visits[4].contains("endDate=1970-01-01T02:30:00"))
         val resources = """{"resources":[{"id":"other"},{"id":"track"}]}"""
         check(runCatching { club.step("visitQueries", session.data, resources, started = 7200) }.isFailure)
     }

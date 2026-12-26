@@ -240,28 +240,81 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
 
     suspend fun verifyProtocol(race: PersonalRace, drivers: List<Driver>) {
         val start = race.start?.atZone(ProgressRun.moscow)?.toEpochSecond() ?: return
-        verifyOtherHeats(drivers, start)
+        verifyOtherHeats(drivers, start, race = race.id)
     }
 
     private val visits = Snapshots<Long, List<String>>(8, budget = 1_000_000, weight = { list -> list.sumOf { it.length } })
     private val visitLock = Mutex()
+    private val preceding = Snapshots<Pair<Long, String?>, List<String>>(8, budget = 1_000_000, weight = { list -> list.sumOf { it.length } })
 
-    private suspend fun verifyOtherHeats(drivers: List<Driver>, current: Long?, publicRace: Boolean = false) {
+    private suspend fun verifyOtherHeats(drivers: List<Driver>, current: Long?, publicRace: Boolean = false, race: String? = null) {
         val session = target ?: return
         val unresolved = drivers.filter { d ->
             d.publicId != null && d.person == null && rows.none { it.id == d.publicId && it.person != null }
         }
         if (unresolved.isEmpty()) return
-        val available = raceRecords.values.flatten() + periods.values + indexRecords + listOfNotNull(records)
+        val revision = account.sessionScope(club)
+        val lookup = PortraitLookup(club, current, publicRace, race)
         withTimeoutOrNull(15_000) {
-            val allowance = PortraitReads(if (publicRace) 10 else 18)
-            withContext(allowance) {
-                verifiedHistory(club, unresolved, available, current, publicRace, visitRecords = { start ->
+            val related = if (current == null) emptyList() else withTimeoutOrNull(5_000) {
+                relatedLinks(session, lookup, unresolved)
+            }.orEmpty()
+            if (account.sessionScope(club) !== revision) return@withTimeoutOrNull
+            val remaining = unresolved.filter { driver -> related.none { it.id == driver.publicId } }
+            if (related.isNotEmpty()) lock.withLock { rebuild(related) }
+            if (remaining.isEmpty()) return@withTimeoutOrNull
+            val earlier = current?.let { start ->
+                val key = start to race
+                withTimeoutOrNull(4_000) {
+                    optionalPortraitEvidence {
+                        visitLock.withLock {
+                            preceding[key] ?: preceding.refresh(key) { account.protocolRankings(session, start, start, race, preceding = true) }
+                        }
+                    }
+                }
+            }.orEmpty()
+            if (account.sessionScope(club) !== revision) return@withTimeoutOrNull
+            val available = raceRecords.values.flatten() + periods.values + indexRecords + listOfNotNull(records) + earlier
+            val links = optionalPortraitEvidence {
+                verifiedHistory(club, lookup, remaining, available) { start ->
                     visitLock.withLock {
                         visits[start] ?: visits.refresh(start) { account.visitRankings(session, start) }
                     }
-                }) { matches -> lock.withLock { rebuild(matches) } }
+                }
+            }.orEmpty()
+            if (links.isNotEmpty()) lock.withLock {
+                if (account.sessionScope(club) === revision) rebuild(links)
             }
+        }
+    }
+
+    private suspend fun relatedLinks(session: BoxClub, lookup: PortraitLookup, targets: List<Driver>): List<PilotRow> {
+        val raw = history ?: optionalPortraitEvidence { account.personalHistory(session) } ?: return emptyList()
+        val nearby = optionalPortraitEvidence {
+            withContext(Dispatchers.Default) {
+                val races = PersonalResults.history(club.key, raw).associateBy { it.id }
+                lookup.related(targets, raw).mapNotNull { races[it] }
+            }
+        }.orEmpty()
+        return nearby.flatMap { race ->
+            optionalPortraitEvidence {
+                val start = race.start?.atZone(ProgressRun.moscow)?.toEpochSecond() ?: return@optionalPortraitEvidence emptyList()
+                val drivers = account.results(session, race)
+                val archived = PilotLinks.forHeat(club, race, drivers).drivers
+                val matching = archived.filter { row -> row.publicId != null && targets.any { it.publicId == row.publicId } }
+                if (matching.isEmpty()) return@optionalPortraitEvidence emptyList()
+                val key = RaceQuery(start, PilotLinks.raceEnd(start, drivers), race.id)
+                val rawRanks = raceRecords[key] ?: optionalPortraitEvidence {
+                    account.protocolRankings(session, start, key.end, race.id)
+                }.orEmpty()
+                val ranked = withContext(Dispatchers.Default) {
+                    PilotLinks.enrich(club, archived.map { it.copy(person = null) }, start, rawRanks)
+                }
+                archived.zip(ranked).mapNotNull { (row, rank) ->
+                    if (row !in matching || (row.person != null && rank.person != null && row.person != rank.person)) null
+                    else row.copy(person = row.person ?: rank.person).verifiedPair()
+                }
+            }.orEmpty()
         }
     }
 

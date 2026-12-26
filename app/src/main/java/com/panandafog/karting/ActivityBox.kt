@@ -8,6 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class Rejected(val status: Int? = null) : IOException()
+private class RateLimited : IOException()
 
 internal class EmailChallenge(val session: BoxSession, val email: String)
 
@@ -128,7 +129,8 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         }.ifEmpty { throw IOException("Rankings unavailable") }
     }
 
-    fun raceRecords(session: BoxSession, start: Long, end: Long, race: String?): List<String> {
+    fun raceRecords(session: BoxSession, start: Long, end: Long, race: String?, preceding: Boolean = false,
+                    checkActive: () -> Unit = {}): List<String> {
         val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
         val settings = current.read("ranking.settingsV2")
         val resource = if (race != null && JSONObject(settings).getJSONArray("resources").length() > 1) {
@@ -136,23 +138,28 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
             if (details.value("id") != race) throw IOException("Unexpected race")
             details.value("resourceId") ?: throw IOException("Missing race resource")
         } else null
-        val calls = current.club.step("raceQueries", current.data, settings,
+        val step = if (preceding) "precedingQueries" else "raceQueries"
+        val calls = current.club.step(step, current.data, settings,
             started = start, periodEnd = end, action = resource).getJSONArray("calls")
-        return rankingResponses(calls)
+        if (preceding && calls.length() > 12) return emptyList()
+        return rankingResponses(calls, checkActive)
     }
 
-    fun visitRecords(session: BoxSession, start: Long): List<String> {
+    fun visitRecords(session: BoxSession, start: Long, checkActive: () -> Unit = {}): List<String> {
         val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
         val settings = current.read("ranking.settingsV2")
         val calls = current.club.step("visitQueries", current.data, settings, started = start).getJSONArray("calls")
         // Optional history checks must not monopolize the account while photos are loading.
         if (calls.length() > 6) return emptyList()
-        return rankingResponses(calls)
+        return rankingResponses(calls, checkActive)
     }
 
-    private fun rankingResponses(calls: JSONArray): List<String> {
+    private fun rankingResponses(calls: JSONArray, checkActive: () -> Unit): List<String> {
         return calls.objects().mapNotNull { call ->
-            try { request(call) } catch (e: Rejected) { throw e } catch (_: IOException) { null }
+            checkActive()
+            try { request(call) } catch (e: Rejected) { throw e }
+            catch (e: RateLimited) { throw e }
+            catch (_: IOException) { null }
         }.distinct().ifEmpty { throw IOException("Rankings unavailable") }
     }
 
@@ -276,6 +283,7 @@ private fun sendBytes(call: JSONObject, image: Boolean = false, pdf: Boolean = f
             connection.outputStream.use { it.write(payload) }
         }
         val status = connection.responseCode
+        if (status == 429) throw RateLimited()
         if (status == 401 || status == 403 || (payload != null && status == 400)) throw Rejected(status)
         if (image && (status == 404 || status == 410)) return byteArrayOf()
         if (status !in 200..299) throw IOException()

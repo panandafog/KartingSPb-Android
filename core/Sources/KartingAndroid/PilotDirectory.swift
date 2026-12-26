@@ -45,7 +45,8 @@ struct DirectoryInput: Decodable {
         let best, position: Int?
     }
 
-    enum Operation: String, Decodable { case recent, pilotDay, directory, candidates, filter, portraits, leaderboard }
+    enum Operation: String, Decodable { case recent, pilotDay, directory, candidates, filter, portraits, leaderboard, lookup }
+    let lookup: PilotLookupBridge?
     let standings: [Standing]?
     let operation: Operation
     let html: String?
@@ -71,6 +72,9 @@ struct DirectoryInput: Decodable {
     func run(track: RaceTrack) throws -> Data {
         let encoder = JSONEncoder()
         switch operation {
+        case .lookup:
+            guard let lookup else { throw ArchiveError.format }
+            return try encoder.encode(lookup.run(self, track: track))
         case .pilotDay:
             struct ListedHeat: Encodable {
                 let id: Int
@@ -134,9 +138,7 @@ struct DirectoryInput: Decodable {
             let portraits = ActivityBoxRacePortraits(track: track, startedAt: date, records: rankings,
                 windows: windows, finishes: finishes)
             return try encoder.encode(standings.map { row -> String? in
-                let names = [row.name, row.nickname].compactMap { $0 }
-                let ids = Set(names.compactMap { portraits.pilot(name: $0, kart: row.kart, bestLap: row.best)?.id })
-                return ids.count == 1 ? ids.first : nil
+                portraits.pilot(name: row.name, nickname: row.nickname, kart: row.kart, bestLap: row.best)?.id
             })
         case .filter:
             let matches = (rows ?? []).enumerated().compactMap { offset, row in
@@ -148,7 +150,7 @@ struct DirectoryInput: Decodable {
         }
     }
 
-    private var rankings: [ActivityBoxPilotRanking] {
+    var rankings: [ActivityBoxPilotRanking] {
         ([records].compactMap { $0 } + (raceRecords ?? [])).flatMap {
             (try? JSONDecoder().decode([ActivityBoxPilotRanking].self, from: Data($0.utf8))) ?? []
         }

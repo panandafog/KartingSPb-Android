@@ -9,11 +9,12 @@ class PortraitReadsTest {
         val known = Driver("1", "Pilot", "2", null, null, null, null, emptyList(), 1, nickname = "Pilot A")
         val guest = known.copy(publicId = 2, name = "Guest", nickname = null)
         val rows = listOf(guest, known, known, known.copy(publicId = null))
-        val ranked = BoxRank(1, "pilot a", "123", "3", 32100, 3600L)
-        val records = listOf(ranked, ranked.copy(name = "Guest", person = null))
-        check(portraitTargets(rows, records, true) == listOf(known))
-        check(portraitTargets(rows, emptyList(), true).isEmpty())
-        check(portraitTargets(rows, records, false) == listOf(known, guest))
+        val records = listOf("""[{"position":1,"participant":"pilot a","personId":"123","kart":"3",
+            "score":"32.100","date":"1970-01-01T01:00:00Z"},{"position":2,"participant":"Guest","score":"33.000"}]""")
+        fun lookup(public: Boolean) = PortraitLookup(Club.PREMIUM, 7200L, public)
+        check(lookup(true).select(rows, records).second == listOf(known))
+        check(lookup(true).select(rows, emptyList()).second.isEmpty())
+        check(lookup(false).select(rows, records).second == listOf(known, guest))
     }
 
     @Test fun repeatedPagesDoNotConsumeBudgetAndExpire() = runBlocking {

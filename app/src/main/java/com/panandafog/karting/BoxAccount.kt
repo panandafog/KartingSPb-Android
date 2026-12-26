@@ -363,9 +363,14 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         read(target) { api.indexRecords(it, cutoff, plan) }
     internal suspend fun raceRankings(target: BoxClub, started: Long) = read(target) { api.pilotRecords(it, started) }
     internal suspend fun personalHistory(target: BoxClub) = read(target, api::rawHistory)
-    internal suspend fun visitRankings(target: BoxClub, start: Long) = read(target) { api.visitRecords(it, start) }
-    internal suspend fun protocolRankings(target: BoxClub, start: Long, end: Long, race: String?) =
-        read(target) { api.raceRecords(it, start, end, race) }
+    internal suspend fun visitRankings(target: BoxClub, start: Long): List<String> {
+        val context = currentCoroutineContext()
+        return read(target) { api.visitRecords(it, start) { context.ensureActive() } }
+    }
+    internal suspend fun protocolRankings(target: BoxClub, start: Long, end: Long, race: String?, preceding: Boolean = false): List<String> {
+        val context = currentCoroutineContext()
+        return read(target) { api.raceRecords(it, start, end, race, preceding) { context.ensureActive() } }
+    }
 
     // Serialize only session access. The prepared GET has no mutable session data.
     internal suspend fun portrait(target: BoxClub, person: String): ByteArray {
