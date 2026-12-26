@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
                     remember(club, account.sessionScope(club)) { PilotBook(applicationContext, club, account) }
                 }
                 val book = books.getValue(model.club)
+                SyncClubStats(book, primo)
                 val feeds = books.mapValues { (_, owner) -> remember(owner) { ClubFeed() } }
                 val monitor = remember(feeds) { RaceMonitor(feeds) }
                 var pilotId by rememberSaveable(model.club) { mutableStateOf<Long?>(null) }

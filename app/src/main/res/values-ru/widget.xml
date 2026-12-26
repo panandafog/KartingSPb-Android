@@ -1,0 +1,11 @@
+<resources>
+    <string name="widget_title">Моя статистика</string>
+    <string name="widget_wide">Моя статистика · Широкий</string>
+    <string name="widget_description">Результаты в последнем выбранном клубе.</string>
+    <string name="widget_latest">Лучший за заезд</string>
+    <string name="widget_open">Откройте Картинг СПб</string>
+    <string name="widget_profile">Выберите профиль в приложении</string>
+    <string name="widget_races">Заезды · %1$s</string>
+    <string name="widget_wins">Победы · %1$s</string>
+    <string name="widget_laps">Круги · %1$s</string>
+</resources>

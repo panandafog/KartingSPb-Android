@@ -1,0 +1,11 @@
+<resources>
+    <string name="widget_title">My statistics</string>
+    <string name="widget_wide">My statistics · Wide</string>
+    <string name="widget_description">Results at the last club selected in the app.</string>
+    <string name="widget_latest">Last race best</string>
+    <string name="widget_open">Open Karting SPb</string>
+    <string name="widget_profile">Set up your profile in the app</string>
+    <string name="widget_races">Races · %1$s</string>
+    <string name="widget_wins">Wins · %1$s</string>
+    <string name="widget_laps">Laps · %1$s</string>
+</resources>
