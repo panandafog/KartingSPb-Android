@@ -48,12 +48,16 @@ internal fun VoicePreview(club: Club, board: Board) {
             try {
                 speech.prepare(options.requiresHeadphones, options.speech)
                 snapshotFlow { current }.collect { next ->
-                    if (tracker.update(next, System.currentTimeMillis()) == RaceUpdate.CURRENT) {
-                        val row = tracker.driver
-                        radio.step(next, row, options)?.let {
-                            speech.speak(it.message(app, row, options))
+                    when (tracker.update(next, System.currentTimeMillis())) {
+                        RaceUpdate.IGNORED -> Unit
+                        RaceUpdate.CURRENT -> {
+                            val row = tracker.driver
+                            radio.step(next, row, options)?.let {
+                                speech.speak(it.message(app, row, options))
+                            }
                         }
-                    } else selected = null
+                        RaceUpdate.END, RaceUpdate.LOST, RaceUpdate.FINISH -> selected = null
+                    }
                 }
             } finally { speech.close() }
         }

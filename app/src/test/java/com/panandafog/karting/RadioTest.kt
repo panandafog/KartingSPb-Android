@@ -82,6 +82,32 @@ class RadioTest {
         for (next in changed) check(RaceTracker(target).update(next, 2000) == RaceUpdate.END)
     }
 
+    @Test fun aStartPublishedAfterJoiningCannotBeReplacedAfterAPartialFrame() {
+        val tracker = RaceTracker(target)
+        check(tracker.update(board.copy(actualStart = 100), 2000) == RaceUpdate.CURRENT)
+        check(tracker.update(board, 2100) == RaceUpdate.CURRENT)
+        check(tracker.update(board.copy(actualStart = 200), 2200) == RaceUpdate.END)
+    }
+
+    @Test fun delayedFramesCannotEndTheSessionOrRewindTheCounter() {
+        val tracker = RaceTracker(target)
+        val latest = board.copy(received = 2000, rows = listOf(driver.copy(laps = 3)))
+        check(tracker.update(latest, 2000) == RaceUpdate.CURRENT)
+        check(tracker.update(board.copy(state = BoxPhase.FINISHED), 2100) == RaceUpdate.IGNORED)
+        check(tracker.board === latest && !tracker.lost)
+        check(tracker.update(board.copy(rows = emptyList()), 2200) == RaceUpdate.IGNORED)
+        check(!tracker.lost && !tracker.missingExpired(14000))
+        check(tracker.update(latest.copy(state = BoxPhase.FINISHED), 2400) == RaceUpdate.FINISH)
+    }
+
+    @Test fun missingLapCountDoesNotLookLikeARestart() {
+        val tracker = RaceTracker(target)
+        val partial = board.copy(rows = listOf(driver.copy(laps = 0, hasLapCount = false)))
+        check(tracker.update(partial, 2000) == RaceUpdate.CURRENT)
+        check(tracker.driver.laps == driver.laps)
+        check(tracker.update(board.copy(rows = listOf(driver.copy(laps = 0))), 2100) == RaceUpdate.END)
+    }
+
     @Test fun splitFramesNeverReadBackTheOldTime() {
         val count = driver.copy(laps = 3)
         val time = count.copy(last = 32220, position = 2)

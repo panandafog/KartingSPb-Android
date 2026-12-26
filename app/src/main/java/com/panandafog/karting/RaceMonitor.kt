@@ -27,7 +27,7 @@ internal data class DisplayTarget(val club: Club, val initial: Board, val driver
         val row = if (driver.id.startsWith("kart:")) {
             board.rows.singleOrNull { !driver.kart.isNullOrEmpty() && it.kart == driver.kart }
         } else board.rows.singleOrNull { it.id == driver.id }
-        if (row == null || row.laps < driver.laps) return null
+        if (row == null || (row.hasLapCount && driver.hasLapCount && row.laps < driver.laps)) return null
         if (driver.person != null && row.person != null && driver.person != row.person) return null
         if (driver.id.startsWith("kart:") && row.name != driver.name) return null
         if (club == Club.PRIMO && (driver.name != row.name || driver.kart != row.kart)) return null

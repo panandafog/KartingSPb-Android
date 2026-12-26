@@ -369,6 +369,7 @@ internal object RaceAssistant {
                     if (finishing) return@collect
                     val previous = tracker.driver
                     when (tracker.update(board, System.currentTimeMillis())) {
+                        RaceUpdate.IGNORED -> return@collect
                         RaceUpdate.END -> end()
                         RaceUpdate.LOST -> signalLost()
                         RaceUpdate.CURRENT, RaceUpdate.FINISH -> {

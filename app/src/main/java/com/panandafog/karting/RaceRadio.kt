@@ -158,7 +158,7 @@ internal class RaceVoicePolicy {
     }
 }
 
-internal enum class RaceUpdate { CURRENT, LOST, END, FINISH }
+internal enum class RaceUpdate { CURRENT, LOST, END, FINISH, IGNORED }
 
 // Pin the confirmed row. Do not follow a replacement driver, heat, feed or kart in the background.
 internal class RaceTracker(val target: DisplayTarget) {
@@ -170,15 +170,19 @@ internal class RaceTracker(val target: DisplayTarget) {
         private set
 
     private var confirmedPerson = driver.person
+    private var confirmedStart = board.actualStart
     private var missingSince: Long? = null
     fun missingExpired(now: Long) = missingSince?.let { now - it >= 10_000 } == true
 
     fun update(next: Board, now: Long): RaceUpdate {
         if (missingExpired(now)) return RaceUpdate.END
+        if (!next.disconnected && next.received < board.received) return RaceUpdate.IGNORED
         if (next.disconnected || !next.fresh(now)) {
             lost = true
             return RaceUpdate.LOST
         }
+        if (next.phase != null && confirmedStart != null && next.actualStart != null &&
+            next.actualStart != confirmedStart) return RaceUpdate.END
         val row = target.resolve(next)
         if (row == null) {
             // A partial roster is recoverable. A conflicting identity or changed heat is not.
@@ -190,14 +194,16 @@ internal class RaceTracker(val target: DisplayTarget) {
             return RaceUpdate.LOST
         }
         missingSince = null
-        if (row.kart != driver.kart || row.laps < driver.laps ||
+        if (row.kart != driver.kart || (row.hasLapCount && row.laps < driver.laps) ||
             (confirmedPerson != null && row.person != null && row.person != confirmedPerson) ||
             row.name != driver.name || next.state == BoxPhase.WAITING || next.state == BoxPhase.STOPPED) {
             return RaceUpdate.END
         }
         if (confirmedPerson == null) confirmedPerson = row.person
+        if (confirmedStart == null) confirmedStart = next.actualStart
         board = next
-        driver = row
+        // A missing counter decodes as zero. Only carry it forward for a previously counted race.
+        driver = if (!row.hasLapCount && driver.hasLapCount) row.copy(laps = driver.laps, hasLapCount = true) else row
         lost = false
         return if (board.state == BoxPhase.FINISHED) RaceUpdate.FINISH else RaceUpdate.CURRENT
     }
