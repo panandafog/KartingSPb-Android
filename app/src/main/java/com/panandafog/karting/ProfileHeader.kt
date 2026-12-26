@@ -42,7 +42,7 @@ import kotlinx.coroutines.withContext
 internal fun ProfileHeader(
     name: String, photo: Bitmap?, payload: String?, nickname: String? = null,
     code: String? = null, titleId: Int = R.string.license,
-    waiting: Boolean = false
+    waiting: Boolean = false, onOpenCode: (() -> Unit)? = null
 ) {
     // Loading the full-size image replaces the thumbnail while the viewer may already be open.
     var preview by remember(photo != null) { mutableStateOf(false) }
@@ -59,7 +59,7 @@ internal fun ProfileHeader(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Portrait(photo, name, portrait.size(side * 2))
                     Column(Modifier.width(side).clip(RoundedCornerShape(14.dp))
-                        .clickable(enabled = payload != null) { expanded = true },
+                        .clickable(enabled = payload != null, onClick = onOpenCode ?: { expanded = true }),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.size(side * .9f).background(Color.White, RoundedCornerShape(14.dp)).padding(4.dp)) {
                             QRImage(image, null)
@@ -120,9 +120,9 @@ private fun PhotoPreview(photo: Bitmap, close: () -> Unit) {
 }
 
 @Composable
-private fun LicenseCard(
+internal fun LicenseCard(
     title: String, name: String, nickname: String?, photo: Bitmap?, image: Result<Bitmap>?,
-    code: String?, close: () -> Unit
+    code: String?, retry: (() -> Unit)? = null, close: () -> Unit
 ) {
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false,
         decorFitsSystemWindows = false, securePolicy = SecureFlagPolicy.SecureOn)) {
@@ -146,7 +146,14 @@ private fun LicenseCard(
                                     fontSize = 15.sp, textAlign = TextAlign.Center)
                             }
                             Spacer(Modifier.height(24.dp))
-                            Box(Modifier.fillMaxWidth().aspectRatio(1f)) { QRImage(image, title) }
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                                if (retry != null) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(stringResource(R.string.qr_render_failed), color = Color.Black)
+                                        TextButton(onClick = retry) { Text(stringResource(R.string.primo_retry_card)) }
+                                    }
+                                } else QRImage(image, title)
+                            }
                             if (code != null) {
                                 BasicText(code, Modifier.padding(top = 16.dp), maxLines = 1,
                                     style = TextStyle(color = Color.Black, fontFamily = FontFamily.Monospace),
@@ -213,7 +220,7 @@ internal fun SignInQRMenu(club: Club, payload: String) {
 }
 
 @Composable
-private fun rememberQR(payload: String): Result<Bitmap>? = key(payload) {
+internal fun rememberQR(payload: String): Result<Bitmap>? = key(payload) {
     produceState<Result<Bitmap>?>(null) {
         value = withContext(Dispatchers.Default) { runCatching { licenseBitmap(payload) } }
     }.value

@@ -1,5 +1,6 @@
 package com.panandafog.karting
 
+import kotlinx.coroutines.runBlocking
 import okhttp3.*
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
@@ -46,6 +47,32 @@ class PrimoSessionTest {
 
     private val query = JSONObject().put("kart", "0").put("track", "0").put("period", "0")
         .put("gender", "0;0").put("search", "")
+
+    @Test fun eachOpeningReplacesThePreviewAndRejectsLateResponses() = runBlocking {
+        val card = PrimoCardState()
+        fun fixture(value: String) = JSONObject().put("qrPayload", value)
+        card.load { fixture("preview") }
+        check(card.payload == "preview")
+        card.open()
+        check(card.loading && card.payload == null)
+        card.load { fixture("fresh") }
+        check(card.payload == "fresh" && !card.loading)
+        card.close()
+        card.open()
+        check(card.loading && card.payload == null)
+        card.load { throw IOException() }
+        check(card.failed && card.payload == null)
+        card.refresh()
+        card.load { fixture("") }
+        check(card.failed && card.payload == null)
+        card.refresh()
+        card.load {
+            card.refresh()
+            card.load { fixture("latest") }
+            fixture("late")
+        }
+        check(card.payload == "latest" && !card.failed)
+    }
 
     @Test fun rememberedSessionRenewsOnceAndClearsOnLogout() {
         val server = Fixture()
