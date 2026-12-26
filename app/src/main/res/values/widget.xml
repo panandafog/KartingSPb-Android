@@ -8,4 +8,15 @@
     <string name="widget_races">Races · %1$s</string>
     <string name="widget_wins">Wins · %1$s</string>
     <string name="widget_laps">Laps · %1$s</string>
+    <string name="widget_pace">My pace</string>
+    <string name="widget_overview">Driver overview</string>
+    <string name="widget_pace_description">Latest time, change and average for up to eight results.</string>
+    <string name="widget_overview_description">Club statistics, pace and three recent results.</string>
+    <string name="widget_position">Position · %1$s</string>
+    <string name="widget_podiums">Podiums · %1$s</string>
+    <string name="widget_series">Race bests · %1$d</string>
+    <string name="widget_last_lap">Last lap</string>
+    <string name="widget_average">Average  %1$s</string>
+    <string name="widget_change">%1$s vs previous</string>
+    <string name="widget_more">Two results needed for a trend</string>
 </resources>

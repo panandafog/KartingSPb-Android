@@ -11,6 +11,7 @@ Android 9 or later on ARM64. For iPhone, see [Karting SPb on the App Store](http
 ## Features
 
 - Add a compact or wide **My statistics** widget to the home screen. It follows the last club selected in the app. Tap the widget to open the app and refresh results. Primo shows the best lap from the latest race.
+- **My pace** shows the latest time, change from the previous result, and a chart with the average of up to eight results. Faster times appear higher. **Driver overview** adds club totals and the three most recent results. Each point represents a race best, or an individual lap from the latest race at Primo. The charts appear once two results are available.
 - Use the bottom bar to switch between Club, Live, Rankings and Profile. Tap the club name to switch clubs, use the gear to open settings, or pull down to refresh. The selected club persists across launches.
 - Open Club for the address, website, opening hours, My races and the five most recent races. All races opens the full archive. Choose Yandex Maps, 2GIS or Google Maps for directions.
 - Profile shows your progress, statistics, My races and account controls. Use the driver directory to select your public profile at Drive or when signed out of Activity Box.
@@ -95,6 +96,8 @@ The host tests use SwiftPM and a full JDK with `include/jni.h` and `include/darw
 export JNI_JDK="/Library/Java/JavaVirtualMachines/openjdk.jdk/Contents/Home"
 ./gradlew :app:lintDebug :app:testDebugUnitTest
 ```
+
+Run `./gradlew :app:testDebugUnitTest --tests '*Widget*'` to test the home screen widgets. Robolectric renders the Android 15 RemoteViews in Russian and English, including minimum width, resizing, club changes, and logout. Review the PNGs in `app/build/reports/widget-previews/`. Check launcher placement and tap behavior on a phone.
 
 The default unit tests use local fixtures. To exercise public races, rankings, and timing feeds for all six clubs, run the optional network checks. They use guest sessions for the four Activity Box clubs.
 

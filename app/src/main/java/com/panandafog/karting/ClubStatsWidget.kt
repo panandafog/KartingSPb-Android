@@ -18,40 +18,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import org.json.JSONObject
-
-// Only display fields for the last selected club. No account IDs or credentials.
-internal data class WidgetStats(
-    val club: Club, val best: String? = null, val races: String? = null, val wins: String? = null,
-    val laps: String? = null, val linked: Boolean = false
-) {
-    val hasStats get() = best != null || races != null || laps != null || wins != null
-    fun encode(): String = JSONObject().put("club", club.key).put("best", best).put("races", races)
-        .put("wins", wins).put("laps", laps).put("linked", linked).toString()
-
-    companion object {
-        fun decode(raw: String?): WidgetStats? = runCatching {
-            val obj = JSONObject(raw ?: return null)
-            val club = Club.entries.first { it.key == obj.getString("club") }
-            WidgetStats(club, obj.value("best"), obj.value("races"), obj.value("wins"), obj.value("laps"), obj.optBoolean("linked"))
-        }.getOrNull()
-
-        fun box(club: Club, profile: BoxProfile) = WidgetStats(club, profile.best, profile.races?.toString(),
-            wins = profile.first?.toString(), linked = true)
-
-        fun archive(club: Club, profile: PilotProfile) = WidgetStats(club,
-            profile.heats.mapNotNull { displayedLap(it.best) }.minOrNull()?.let(::lapTime),
-            profile.races?.toString(), laps = profile.laps?.toString(), linked = true)
-
-        fun primo(profile: JSONObject) = WidgetStats(Club.PRIMO, profile.positive("lastBestLap")?.let(::lapTime),
-            profile.value("races") ?: profile.value("sessions"), laps = profile.value("lapCount"), linked = true)
-    }
-}
 
 private fun Context.widgetPrefs() = getSharedPreferences("clubWidget", Context.MODE_PRIVATE)
 
+private val detailedProviders = listOf(PaceClubStatsWidget::class.java, OverviewClubStatsWidget::class.java)
+
 private fun Context.widgetIds(manager: AppWidgetManager) =
-    listOf(ClubStatsWidget::class.java, WideClubStatsWidget::class.java).flatMap {
+    (listOf(ClubStatsWidget::class.java, WideClubStatsWidget::class.java) + detailedProviders).flatMap {
         manager.getAppWidgetIds(ComponentName(this, it)).asList()
     }
 
@@ -72,8 +45,10 @@ internal fun SyncClubStats(book: PilotBook, primo: PrimoAccount) {
     val directory = if (club == Club.PRIMO) primo.directory else null
     val restoring = club == Club.PRIMO && primo.saved && primo.ranking == null
     val box = if (target != null && book.account.club == target) book.account.profile else null
+    val scope = book.account.sessionScope(club)
+    fun history() = target?.let { book.account.historyPages[it] } ?: book.personalRaces
     fun cached(): WidgetStats? = when {
-        target != null -> (book.account.cachedMember(target) ?: box)?.let { WidgetStats.box(club, it) }
+        target != null -> (book.account.cachedMember(target) ?: box)?.let { WidgetStats.box(club, it, history()) }
         directory != null -> directory.profilePages[PrimoProfileKey(null)]?.let(WidgetStats::primo)
         archive != null -> PublicSnapshots.profiles[club to archive]?.firstOrNull()?.let { WidgetStats.archive(club, it) }
         else -> null
@@ -82,23 +57,41 @@ internal fun SyncClubStats(book: PilotBook, primo: PrimoAccount) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resume++ }
     // A profile may have been refreshed since resume. Pick it up before showing the launcher.
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
-        if (!restoring) cached()?.let { context.publishStats(it) }
+        if (!restoring && scope === book.account.sessionScope(club)) cached()?.let { context.publishStats(it) }
     }
     val linked = target != null || archive != null || directory != null || restoring
-    var initialized by remember(book, directory, archive, restoring) { mutableStateOf(false) }
-    LaunchedEffect(book, archive, directory, restoring, box, resume) {
+    var initialized by remember(book, directory, archive, restoring, scope, target) { mutableStateOf(false) }
+    LaunchedEffect(book, target, scope, archive, directory, restoring, box, resume) {
         if (!initialized) {
             initialized = true
             val previous = WidgetStats.decode(context.widgetPrefs().getString("snapshot", null))
             if (!restoring || previous?.club != club) context.publishStats(cached() ?: WidgetStats(club, linked = linked))
         }
         if (!linked || restoring) return@LaunchedEffect
-        cached()?.let { context.publishStats(it); return@LaunchedEffect }
-        if (context.widgetIds(AppWidgetManager.getInstance(context)).isEmpty()) return@LaunchedEffect
+        val manager = AppWidgetManager.getInstance(context)
+        val needHistory = target != null && book.account.historyPages[target] == null && book.personalRaces.isEmpty() &&
+            detailedProviders.any { manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
+        cached()?.let {
+            context.publishStats(it)
+            if (!needHistory) return@LaunchedEffect
+        }
+        if (context.widgetIds(manager).isEmpty()) return@LaunchedEffect
         delay(600) // Let normal profile and Live requests populate their caches first.
         val stats = try {
-            cached() ?: when {
-                target != null -> WidgetStats.box(club, book.account.member(target))
+            val loaded = cached()
+            when {
+                loaded != null && !needHistory -> loaded
+                target != null -> {
+                    val member = book.account.cachedMember(target) ?: box ?: book.account.member(target)
+                    if (needHistory && history().isEmpty() && book.account.historyPages[target] == null) {
+                        try {
+                            book.account.historyPages.refresh(target) { book.account.history(target) }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) { /* Keep the summary when history is unavailable. */ }
+                    }
+                    WidgetStats.box(club, member, history())
+                }
                 directory != null -> WidgetStats.primo(primo.profile(null))
                 archive != null -> WidgetStats.archive(club, PublicTiming.profile(club, archive))
                 else -> null
@@ -107,7 +100,7 @@ internal fun SyncClubStats(book: PilotBook, primo: PrimoAccount) {
             throw cancelled
         } catch (_: Exception) { null }
         currentCoroutineContext().ensureActive()
-        if (stats != null) context.publishStats(stats)
+        if (stats != null && scope === book.account.sessionScope(club)) context.publishStats(stats)
     }
 }
 
@@ -123,18 +116,44 @@ open class ClubStatsWidget : AppWidgetProvider() {
 }
 
 class WideClubStatsWidget : ClubStatsWidget()
+class PaceClubStatsWidget : ClubStatsWidget()
+class OverviewClubStatsWidget : ClubStatsWidget()
 
 private fun renderStats(context: Context, manager: AppWidgetManager, id: Int, stats: WidgetStats?) {
-    val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-    val wide = if (width > 0) width >= 225 else manager.getAppWidgetInfo(id)?.provider?.className == WideClubStatsWidget::class.java.name
-    val views = RemoteViews(context.packageName, R.layout.club_statistics)
+    val options = manager.getAppWidgetOptions(id)
+    val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+    val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+    val provider = manager.getAppWidgetInfo(id)?.provider?.className
+    manager.updateAppWidget(id, clubStatsViews(context, stats, width, provider, height))
+}
+
+internal fun widgetIsWide(width: Int, provider: String?) =
+    if (width > 0) width >= 225 else provider == WideClubStatsWidget::class.java.name
+
+internal fun clubStatsViews(context: Context, stats: WidgetStats?, width: Int, provider: String? = null,
+                            height: Int = 0): RemoteViews {
+    val detail = detailedProviders.any { it.name == provider }
+    val overview = provider == OverviewClubStatsWidget::class.java.name && height !in 1..229
+    val showTrend = detail && width !in 1..224 && height !in 1..109 && stats?.samples?.isNotEmpty() == true
+    val wide = widgetIsWide(width, provider) || (detail && width == 0)
+    val narrow = width in 1..144
+    val views = RemoteViews(context.packageName, when {
+        !showTrend -> R.layout.club_statistics
+        overview -> R.layout.club_overview
+        else -> R.layout.club_pace
+    })
     val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     views.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
     val title = stats?.club?.let { club ->
         val name = context.getString(club.title)
-        if (club == Club.PRIMO) name else context.getString(R.string.club, name)
+        if (narrow || club == Club.PRIMO) name else context.getString(R.string.club, name)
     }
+    views.setTextViewCompoundDrawablesRelative(R.id.widget_club, if (narrow) 0 else R.drawable.ic_race, 0, 0, 0)
     views.setTextViewText(R.id.widget_club, title ?: context.getString(R.string.app_name))
+    if (showTrend && stats != null) {
+        views.displayTrend(context, stats, overview)
+        return views
+    }
     fun visible(view: Int, show: Boolean) = views.setViewVisibility(view, if (show) View.VISIBLE else View.GONE)
     visible(R.id.widget_empty, stats?.hasStats != true)
     visible(R.id.widget_data, stats?.hasStats == true)
@@ -160,5 +179,5 @@ private fun renderStats(context: Context, manager: AppWidgetManager, id: Int, st
         views.setTextViewText(R.id.widget_extra, extra)
         views.setTextViewText(R.id.widget_summary, races ?: extra)
     }
-    manager.updateAppWidget(id, views)
+    return views
 }

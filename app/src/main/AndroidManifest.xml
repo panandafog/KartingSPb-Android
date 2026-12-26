@@ -31,6 +31,14 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_statistics_wide"/>
         </receiver>
+        <receiver android:name=".PaceClubStatsWidget" android:exported="false" android:label="@string/widget_pace">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_pace"/>
+        </receiver>
+        <receiver android:name=".OverviewClubStatsWidget" android:exported="false" android:label="@string/widget_overview">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_overview"/>
+        </receiver>
         <service android:name=".RaceService" android:foregroundServiceType="dataSync"
             android:exported="false" android:stopWithTask="true"/>
         <activity android:name=".MainActivity" android:exported="true"
