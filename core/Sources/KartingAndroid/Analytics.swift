@@ -105,6 +105,7 @@ struct KartSample: Codable {
         let id: String
         let heats: [Heat]
         let trend: KartPaceAdjustment.Trend?
+        let insights: [KartInsight]?
         let matches: [KartPaceAdjustment.HeadToHead]
         let best, average, group, comparisons, drivers: Int?
         let percent: Double?
@@ -128,6 +129,7 @@ struct KartSample: Codable {
             }
         }
         let trends: Bool?
+        let insights: Bool?
         let method: String?
         let samples: [KartSample]
         let finishes: [Finish]
@@ -206,13 +208,15 @@ struct KartSample: Codable {
         }
         guard let method = KartPaceAdjustment.Method(rawValue: input.method ?? "classic") else { throw ArchiveError.format }
         let trends = input.trends == true ? KartPaceAdjustment.trends(samples: evidence, period: period, now: end) : [:]
+        let insights = input.insights == true ? KartPaceAdjustment.insights(samples: evidence) : [:]
         let matches = KartPaceAdjustment.headToHead(samples: evidence)
         let scores = KartPaceAdjustment.scores(samples: evidence, method: method)
         return heats.keys.sorted().map { id in
             let rows = (heats[id] ?? []).sorted { ($0.date ?? 0) > ($1.date ?? 0) }
             let average = rows.isEmpty ? nil : Int((rows.reduce(0.0) { $0 + Double($1.ms) } / Double(rows.count)).rounded())
             let score = scores[id]
-            return Score(id: id, heats: rows, trend: trends[id], matches: matches[id] ?? [], best: best[id], average: average, group: score?.group,
+            return Score(id: id, heats: rows, trend: trends[id], insights: insights[id]?.map(KartInsight.init),
+                         matches: matches[id] ?? [], best: best[id], average: average, group: score?.group,
                          comparisons: score?.comparisons, drivers: score?.drivers, percent: score?.percent)
         }
     }

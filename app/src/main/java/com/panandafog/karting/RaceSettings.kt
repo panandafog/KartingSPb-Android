@@ -61,6 +61,14 @@ internal class RaceSettings(private val prefs: SharedPreferences, private val so
         prefs.edit { putBoolean("experimentalKartTrends", enabled) }
     }
 
+    var kartInsights by mutableStateOf(prefs.getBoolean("experimentalKartInsights", false))
+        private set
+
+    fun showKartInsights(enabled: Boolean) {
+        kartInsights = enabled
+        prefs.edit { putBoolean("experimentalKartInsights", enabled) }
+    }
+
     fun chooseKartMethod(value: KartMethod) {
         kartMethod = value
         prefs.edit { putString("kartMethod", value.key) }

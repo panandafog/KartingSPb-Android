@@ -30,6 +30,43 @@ class KartFleetTest {
         check(runCatching { BoxRank.decode(club, "{}") }.isFailure)
     }
 
+    @Test fun optInInsightsRoundTripThroughNativeBridgeWithoutChangingRankings() {
+        fun heat(vararg laps: LiveFinish) = laps.first().copy(drivers = laps.flatMap { it.drivers })
+        val first = now - 7_200
+        val second = now - 6_000
+        val swaps = listOf(
+            heat(saved(first, "7", 30100, "1"), saved(first, "8", 31000, "2")),
+            heat(saved(second, "7", 30500, "2"), saved(second, "8", 30300, "1"))
+        )
+        val races = (0..2).map { h ->
+            val start = now - 3_600 + h * 1_200
+            val laps = (0..2).map { i ->
+                val kart = (i + h) % 3 + 7
+                saved(start, kart.toString(), 30_000 + kart * 100 + i + h, (i + 1).toString())
+            }
+            heat(*laps.toTypedArray())
+        }
+        val previous = listOf(saved(now - 9 * 86400, "7", 16000, "5"), saved(now - 3 * 86400, "7", 30000, "3"),
+            saved(now - 2 * 86400, "7", 32000, "4"), saved(now - 86400, "7", 15000, null))
+        val results = previous + swaps + races
+        val normal = KartAnalysis.scores(club, 7, emptyList(), results, now)
+        val enabled = KartAnalysis.scores(club, 7, emptyList(), results, now, insights = true)
+        check(normal.all { it.insights.isEmpty() })
+        check(normal == enabled.map { it.copy(insights = emptyList()) })
+        val seven = enabled.single { it.id == "7" }.insights.single()
+        val eight = enabled.single { it.id == "8" }.insights.single()
+        check(seven.saved && seven.configuration == null && seven.drivers == 4)
+        check(seven.fastestMS == 30000 && seven.secondDriverMS == 30100 && seven.threeDriverMS == 30500)
+        check(seven.dailyBests.map { it.timeMS } == listOf(30000, 32000, 30100))
+        check(seven.medianDailyBestMS == 30100.0)
+        check(seven.swaps.single() == KartSwap(first, second, "8", -200.0, -500.0, -350.0, true))
+        check(eight.swaps.single() == KartSwap(first, second, "7", 500.0, 200.0, 350.0, true))
+        val series = seven.rotations.single()
+        check(series.entries.map { it.kart } == listOf("7", "8", "9"))
+        check(series.entries.first().ranks == 1..1 && series.entries.last().deltaMS == 100.0)
+        check(eight.rotations.single() == series)
+    }
+
     @Test fun recordsDoNotCountAsRacesAndDuplicateHeatsCountOnce() {
         val start = now - 3600
         val live = listOf(saved(start + 35, "07", 30500), saved(start + 1200, "7", 32000))

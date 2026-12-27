@@ -51,6 +51,7 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
     // Show single-request best times immediately. Only load the full fleet when details are requested.
     var details by remember(key) { mutableStateOf(false) }
     val trends = settings.kartTrends && sort == Sort.ADJUSTED && days > 1
+    val insights = settings.kartInsights
     val needsPages = details || sort != Sort.BEST || selected != null
     LaunchedEffect(key, needsPages, ids, refresh, retry) {
         if (!needsPages || ids.isEmpty()) return@LaunchedEffect
@@ -69,10 +70,13 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
             incomplete = result !is Load.Ready || result.items.size != ids.size
         } finally { busy = false }
     }
-    val analysis by key(book, days, useBox, method, trends) {
+    val analysis by key(book, days, useBox, method, trends, insights) {
         produceState<Load<KartMetrics>>(Load.Loading, pages, finishes, retry) {
             value = read {
-                withContext(Dispatchers.Default) { KartAnalysis.scores(club, days, pages.map { it.raw }, finishes, method = method, trends = trends) }
+                withContext(Dispatchers.Default) {
+                    KartAnalysis.scores(club, days, pages.map { it.raw }, finishes, method = method,
+                        trends = trends, insights = insights)
+                }
             }
         }
     }
@@ -162,7 +166,8 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
     }
     selected?.let { number ->
         val entry = entries.firstOrNull { it.number == number }
-        if (entry != null) KartCard(entry, days, pending || busy, retryDetails, trends) { selected = null }
+        if (entry != null) KartCard(entry, days, pending || busy, retryDetails, trends,
+            (analysis as? Load.Ready)?.items.orEmpty()) { selected = null }
         else if (!pending) LaunchedEffect(number) { selected = null }
     }
 }

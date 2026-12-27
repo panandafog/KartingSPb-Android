@@ -120,7 +120,7 @@ internal data class KartTrend(val daysPerWindow: Int, val peers: List<KartPeer>,
 internal data class KartMetrics(val id: String, val best: Int?, val average: Int?, val heats: List<KartHeat>,
                                 val group: Int?, val percent: Double?, val comparisons: Int?,
                                 val drivers: Int?, val method: KartMethod, val matches: List<KartMatch>,
-                                val trend: KartTrend?) {
+                                val trend: KartTrend?, val insights: List<KartInsight>) {
     val count get() = heats.size
 }
 
@@ -152,10 +152,11 @@ internal object KartAnalysis {
 
     fun scores(club: Club, days: Int, samples: List<String>, finishes: List<LiveFinish> = emptyList(),
                now: Long = System.currentTimeMillis() / 1000, method: KartMethod = KartMethod.BALANCED,
-               trends: Boolean = false): List<KartMetrics> {
+               trends: Boolean = false, insights: Boolean = false): List<KartMetrics> {
         val archive = samples.joinToString(",", "[", "]")
         val saved = JSONArray(finishes.map(::observation))
-        val data = """{"samples":$archive,"finishes":$saved,"now":$now,"trends":$trends,"method":"${method.key}"}""".encodeToByteArray()
+        val data = """{"samples":$archive,"finishes":$saved,"now":$now,"trends":$trends,"insights":$insights,"method":"${method.key}"}"""
+            .encodeToByteArray()
         val output = NativeArchive.kartScores(data, days, club.key) ?: throw IOException("Invalid kart samples")
         return JSONArray(output.decodeToString()).objects().map { row ->
             val heats = row.getJSONArray("heats").objects().map { heat ->
@@ -166,7 +167,8 @@ internal object KartAnalysis {
             KartMetrics(row.getString("id"), row.positive("best"), row.positive("average"), heats,
                 row.positive("group"), row.optDouble("percent").takeIf { it.isFinite() }, row.positive("comparisons"),
                 row.positive("drivers"), method, row.getJSONArray("matches").objects().map(KartMatch::from),
-                row.optJSONObject("trend")?.let(KartTrend::from))
+                row.optJSONObject("trend")?.let(KartTrend::from),
+                row.optJSONArray("insights")?.objects()?.map(KartInsight::from).orEmpty())
         }
     }
 

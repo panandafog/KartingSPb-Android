@@ -40,6 +40,7 @@ private fun DirectKartCard(number: String, close: () -> Unit) {
     val club = book.club
     val days = 14
     val method = LocalKartSettings.current.kartMethod
+    val insights = LocalKartSettings.current.kartInsights
     val useBox = LocalPreferBox.current && club.usesBox
     val finishes = if (useBox) book.historyStore.races.collectAsState().value else emptyList()
     var retry by remember { mutableIntStateOf(0) }
@@ -59,9 +60,9 @@ private fun DirectKartCard(number: String, close: () -> Unit) {
         else read { cached + KartAnalysis.pages(club, days, listOf(record)) }
     }
     val samples = (pages as? Load.Ready)?.items.orEmpty()
-    val metrics by produceState<Load<KartMetrics>>(Load.Loading, samples, finishes, retry, method) {
+    val metrics by produceState<Load<KartMetrics>>(Load.Loading, samples, finishes, retry, method, insights) {
         value = read { withContext(Dispatchers.Default) {
-            KartAnalysis.scores(club, days, samples.map { it.raw }, finishes, method = method)
+            KartAnalysis.scores(club, days, samples.map { it.raw }, finishes, method = method, insights = insights)
         } }
     }
     val entry = remember(record, published, metrics, samples) {
@@ -69,7 +70,7 @@ private fun DirectKartCard(number: String, close: () -> Unit) {
             samples.map { it.id }.toSet()).firstOrNull { it.number == number }
     }
     val pending = ranking == Load.Loading || pages == Load.Loading || metrics == Load.Loading
-    if (entry != null) KartCard(entry, days, pending, { retry++ }, false, close)
+    if (entry != null) KartCard(entry, days, pending, { retry++ }, false, (metrics as? Load.Ready)?.items.orEmpty(), close)
     else DetailPage(stringResource(R.string.kart, number), close) {
         Column(Modifier.padding(16.dp)) {
             if (pending) LoadingRows(4)
@@ -84,9 +85,10 @@ private fun DirectKartCard(number: String, close: () -> Unit) {
 
 @Composable
 internal fun KartCard(entry: KartEntry, days: Int, pending: Boolean, retry: () -> Unit,
-                      trends: Boolean, close: () -> Unit) {
+                      trends: Boolean, fleet: List<KartMetrics>, close: () -> Unit) {
     val book = LocalPilots.current
     val metrics = entry.metrics
+    val insights = LocalKartSettings.current.kartInsights
     val heats = metrics?.heats.orEmpty()
     val points = remember(heats) {
         heats.mapNotNull { heat ->
@@ -124,13 +126,20 @@ internal fun KartCard(entry: KartEntry, days: Int, pending: Boolean, retry: () -
                     Text(stringResource(metrics.method.label), style = MaterialTheme.typography.titleMedium)
                     Caption(stringResource(metrics.method.hint))
                     Text(stringResource(R.string.kart_adjustment) + "  " + kartPercent(metrics.percent))
+                    if (insights && !pending && metrics.group != null) {
+                        val values = fleet.filter { it.group == metrics.group }.mapNotNull { it.percent }
+                        KartGroupPlot(metrics.percent, values)
+                    }
                     Caption(listOfNotNull(metrics.group?.let { stringResource(R.string.fleet, it) },
                         stringResource(R.string.kart_support, metrics.drivers ?: 0, metrics.comparisons ?: 0)).joinToString(" · "))
                     Caption(stringResource(R.string.adjusted_hint))
                 }
+                if (insights && !pending && metrics != null && metrics.insights.isNotEmpty()) item(key = "insights") {
+                    KartInsights(entry.number, metrics.insights)
+                }
                 if (trends && !pending) item(key = "trends") { KartTrendBlock(entry.number, metrics?.trend) }
                 if (metrics != null && metrics.matches.isNotEmpty()) item(key = "direct") {
-                    DirectComparison(entry.number, metrics.matches)
+                    DirectComparison(entry.number, metrics.matches, insights)
                 }
                 if (points.size >= 2) item {
                     Text(stringResource(R.string.kart_trend), style = MaterialTheme.typography.titleMedium)
@@ -195,7 +204,7 @@ private fun ArchiveKartRace(heat: KartHeat, close: () -> Unit) {
 }
 
 @Composable
-private fun DirectComparison(number: String, matches: List<KartMatch>) {
+private fun DirectComparison(number: String, matches: List<KartMatch>, showVotes: Boolean) {
     var selected by rememberSaveable(number) { mutableStateOf<String?>(null) }
     val match = matches.firstOrNull { it.opponent == selected } ?: matches.first()
     val locale = LocalConfiguration.current.locales[0]
@@ -210,9 +219,13 @@ private fun DirectComparison(number: String, matches: List<KartMatch>) {
             RankingMenu(matches, match, { stringResource(R.string.kart, it.opponent) }, { selected = it.opponent })
         }
         ComparisonRow(stringResource(R.string.direct_gap, number), gap(match.gapMS))
-        ComparisonRow(stringResource(R.string.direct_faster, number), stringResource(R.string.direct_votes, match.wins, match.drivers))
-        ComparisonRow(stringResource(R.string.direct_faster, match.opponent), stringResource(R.string.direct_votes, match.losses, match.drivers))
-        if (match.ties > 0) ComparisonRow(stringResource(R.string.direct_ties), stringResource(R.string.direct_votes, match.ties, match.drivers))
+        if (showVotes) {
+            KartVoteBar(number, match)
+        } else {
+            ComparisonRow(stringResource(R.string.direct_faster, number), stringResource(R.string.direct_votes, match.wins, match.drivers))
+            ComparisonRow(stringResource(R.string.direct_faster, match.opponent), stringResource(R.string.direct_votes, match.losses, match.drivers))
+            if (match.ties > 0) ComparisonRow(stringResource(R.string.direct_ties), stringResource(R.string.direct_votes, match.ties, match.drivers))
+        }
         match.earlier?.let { ComparisonRow(stringResource(R.string.direct_order, number, it.drivers), gap(it.gapMS)) }
         match.later?.let { ComparisonRow(stringResource(R.string.direct_order, match.opponent, it.drivers), gap(it.gapMS)) }
         if (match.drivers < 3) Text(stringResource(R.string.direct_sparse), style = MaterialTheme.typography.labelLarge)
@@ -222,7 +235,7 @@ private fun DirectComparison(number: String, matches: List<KartMatch>) {
 }
 
 @Composable
-private fun ComparisonRow(label: String, value: String) {
+internal fun ComparisonRow(label: String, value: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Text(value, style = MaterialTheme.typography.titleSmall)

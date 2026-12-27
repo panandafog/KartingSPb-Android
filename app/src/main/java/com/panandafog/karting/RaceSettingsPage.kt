@@ -38,6 +38,8 @@ internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, update
         SettingsGroup(R.string.experimental_features) {
             Toggle(R.string.kart_trends, settings.kartTrends, settings::showKartTrends)
             Caption(stringResource(R.string.kart_trends_help))
+            Toggle(R.string.kart_insights, settings.kartInsights, settings::showKartInsights)
+            Caption(stringResource(R.string.kart_insights_help))
         }
         if (BuildConfig.DEBUG) {
             SettingsGroup(R.string.race_source) {
