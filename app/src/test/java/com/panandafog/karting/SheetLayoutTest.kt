@@ -10,6 +10,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.AndroidUiFrameClock
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import kotlinx.coroutines.android.asCoroutineDispatcher
@@ -27,7 +28,11 @@ import java.util.concurrent.TimeUnit
 @Config(application = Application::class, sdk = [35], qualifiers = "ru-rRU-w360dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SheetLayoutTest {
-    private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+    private fun settle() {
+        // Deliver state writes to this test's recomposer before advancing Robolectric's frame clock.
+        Snapshot.sendApplyNotifications()
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+    }
 
     // Robolectric resets the looper and choreographer between tests. Use the current
     // pair so sheet animations aren't queued on a previous test's frame clock.
