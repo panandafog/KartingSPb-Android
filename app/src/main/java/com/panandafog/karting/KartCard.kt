@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -124,6 +127,9 @@ internal fun KartCard(entry: KartEntry, days: Int, pending: Boolean, retry: () -
                         stringResource(R.string.kart_support, metrics.drivers ?: 0, metrics.comparisons ?: 0)).joinToString(" · "))
                     Caption(stringResource(R.string.adjusted_hint))
                 }
+                if (metrics != null && metrics.matches.isNotEmpty()) item(key = "direct") {
+                    DirectComparison(entry.number, metrics.matches)
+                }
                 if (points.size >= 2) item {
                     Text(stringResource(R.string.kart_trend), style = MaterialTheme.typography.titleMedium)
                     ProgressPlot(points, runningMean = true)
@@ -183,5 +189,40 @@ private fun ArchiveKartRace(heat: KartHeat, close: () -> Unit) {
         }
         driver?.let { row -> DetailPage(row.name, { driver = null }) { LapTable(row, open) } }
         pilot?.let { PilotWindow(it) { pilot = null } }
+    }
+}
+
+@Composable
+private fun DirectComparison(number: String, matches: List<KartMatch>) {
+    var selected by rememberSaveable(number) { mutableStateOf<String?>(null) }
+    val match = matches.firstOrNull { it.opponent == selected } ?: matches.first()
+    val locale = LocalConfiguration.current.locales[0]
+    @Composable fun gap(ms: Int) = stringResource(R.string.direct_time,
+        String.format(locale, if (ms == 0) "%.3f" else "%+.3f", ms / 1000.0))
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalDivider()
+        Text(stringResource(R.string.direct_title), style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.direct_select), modifier = Modifier.weight(1f))
+            RankingMenu(matches, match, { stringResource(R.string.kart, it.opponent) }, { selected = it.opponent })
+        }
+        ComparisonRow(stringResource(R.string.direct_gap, number), gap(match.gapMS))
+        ComparisonRow(stringResource(R.string.direct_faster, number), stringResource(R.string.direct_votes, match.wins, match.drivers))
+        ComparisonRow(stringResource(R.string.direct_faster, match.opponent), stringResource(R.string.direct_votes, match.losses, match.drivers))
+        if (match.ties > 0) ComparisonRow(stringResource(R.string.direct_ties), stringResource(R.string.direct_votes, match.ties, match.drivers))
+        match.earlier?.let { ComparisonRow(stringResource(R.string.direct_order, number, it.drivers), gap(it.gapMS)) }
+        match.later?.let { ComparisonRow(stringResource(R.string.direct_order, match.opponent, it.drivers), gap(it.gapMS)) }
+        if (match.drivers < 3) Text(stringResource(R.string.direct_sparse), style = MaterialTheme.typography.labelLarge)
+        if (match.reversal) Text(stringResource(R.string.direct_changed), style = MaterialTheme.typography.labelLarge)
+        Caption(stringResource(R.string.direct_note))
+    }
+}
+
+@Composable
+private fun ComparisonRow(label: String, value: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(value, style = MaterialTheme.typography.titleSmall)
     }
 }

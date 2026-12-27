@@ -519,4 +519,15 @@
     <string name="kart_minimum_drivers">От 3 пилотов</string>
     <string name="kart_no_supported">Нет картов со сравнениями от трёх пилотов. Попробуйте увеличить период или снять фильтр.</string>
     <string name="kart_support">Пилотов: %1$d · Сопоставлений: %2$d</string>
+    <string name="direct_title">Прямое сравнение</string>
+    <string name="direct_select">Сравнить с</string>
+    <string name="direct_faster">Быстрее на №%1$s</string>
+    <string name="direct_ties">Одинаковое время</string>
+    <string name="direct_gap">Разница для №%1$s</string>
+    <string name="direct_order">Сначала №%1$s · пилотов %2$d</string>
+    <string name="direct_changed">При обратном порядке заездов быстрее оказался другой карт.</string>
+    <string name="direct_sparse">Меньше трёх общих пилотов. Данных мало.</string>
+    <string name="direct_note">Один пилот даёт один голос. Показана медианная разница за один и тот же день. Минус означает, что выбранный карт быстрее.</string>
+    <string name="direct_time">%1$s с</string>
+    <string name="direct_votes">%1$d из %2$d</string>
 </resources>

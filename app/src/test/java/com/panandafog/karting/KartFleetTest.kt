@@ -70,6 +70,11 @@ class KartFleetTest {
         val rows = KartAnalysis.scores(club, 7, emptyList(), live, now)
         check(rows.map { it.percent } == listOf(1.0, -1.0, null))
         check(rows.map { it.drivers } == listOf(1, 1, null))
+        val pair = rows[0].matches.single()
+        check(pair.opponent == "12" && pair.losses == 1 && pair.gapMS == 1000)
+        check(pair.earlier == OrderSplit(1, 1000) && pair.later == null && !pair.reversal)
+        check(rows[1].matches.single().later == OrderSplit(1, -1000))
+        check(rows[2].matches.isEmpty())
         val classic = KartAnalysis.scores(club, 7, emptyList(), live, now, KartMethod.CLASSIC)
         check(classic.map { it.percent } == listOf(1.7, -1.7, null))
         check(rows[0].comparisons == 1 && rows[0].group == rows[1].group)
@@ -85,6 +90,15 @@ class KartFleetTest {
         check(balanced.all { it.percent == 0.0 })
         check(checkNotNull(recent.first().percent) < 0 && checkNotNull(recent.last().percent) > 0)
         check(recent.all { it.drivers == 1 && it.comparisons == 2 })
+    }
+
+    @Test fun directComparisonSeparatesOrdersWithoutCountingTheSameDriverTwice() {
+        val day = now - 86400
+        val live = listOf(saved(day - 1800, "11", 30000), saved(day - 1200, "12", 29000),
+            saved(now - 1800, "12", 31000), saved(now - 1200, "11", 30000))
+        val match = KartAnalysis.scores(club, 7, emptyList(), live, now).first().matches.single()
+        check(match.drivers == 1 && match.ties == 1 && match.gapMS == 0)
+        check(match.reversal && match.earlier?.gapMS == 1000 && match.later?.gapMS == -1000)
     }
 
     @Test fun filteringRequiresDifferentDriversRatherThanMoreVisits() {

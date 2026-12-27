@@ -84,9 +84,26 @@ internal enum class KartMethod(val key: String, val label: Int, val hint: Int) {
     CLASSIC("classic", R.string.kart_classic, R.string.kart_classic_hint)
 }
 
+internal data class OrderSplit(val drivers: Int, val gapMS: Int)
+
+internal data class KartMatch(val opponent: String, val wins: Int, val losses: Int, val ties: Int, val gapMS: Int,
+                              val earlier: OrderSplit?, val later: OrderSplit?) {
+    val drivers get() = wins + losses + ties
+    val reversal get() = earlier != null && later != null &&
+        minOf(earlier.gapMS, later.gapMS) < 0 && maxOf(earlier.gapMS, later.gapMS) > 0
+
+    companion object {
+        fun from(row: JSONObject): KartMatch {
+            fun split(key: String) = row.optJSONObject(key)?.let { OrderSplit(it.getInt("drivers"), it.getInt("gapMS")) }
+            return KartMatch(row.getString("opponent"), row.getInt("wins"), row.getInt("losses"), row.getInt("ties"),
+                row.getInt("gapMS"), split("earlier"), split("later"))
+        }
+    }
+}
+
 internal data class KartMetrics(val id: String, val best: Int?, val average: Int?, val heats: List<KartHeat>,
                                 val group: Int?, val percent: Double?, val comparisons: Int?,
-                                val drivers: Int?, val method: KartMethod) {
+                                val drivers: Int?, val method: KartMethod, val matches: List<KartMatch>) {
     val count get() = heats.size
 }
 
@@ -130,7 +147,7 @@ internal object KartAnalysis {
             }
             KartMetrics(row.getString("id"), row.positive("best"), row.positive("average"), heats,
                 row.positive("group"), row.optDouble("percent").takeIf { it.isFinite() }, row.positive("comparisons"),
-                row.positive("drivers"), method)
+                row.positive("drivers"), method, row.getJSONArray("matches").objects().map(KartMatch::from))
         }
     }
 

@@ -517,4 +517,15 @@
     <string name="kart_minimum_drivers">3+ drivers</string>
     <string name="kart_no_supported">No karts have comparisons from three drivers. Try a longer period or turn off the filter.</string>
     <string name="kart_support">Drivers: %1$d · Comparisons: %2$d</string>
+    <string name="direct_title">Head-to-head</string>
+    <string name="direct_select">Compare with</string>
+    <string name="direct_faster">Faster in kart %1$s</string>
+    <string name="direct_ties">Tied</string>
+    <string name="direct_gap">Gap for kart %1$s</string>
+    <string name="direct_order">Kart %1$s first · drivers %2$d</string>
+    <string name="direct_changed">The faster kart changed when the driving order was reversed.</string>
+    <string name="direct_sparse">Fewer than three drivers tried both karts. Limited data.</string>
+    <string name="direct_note">Each driver counts once. The gap is the median of same-day differences. A negative gap favors the selected kart.</string>
+    <string name="direct_time">%1$s s</string>
+    <string name="direct_votes">%1$d of %2$d</string>
 </resources>
