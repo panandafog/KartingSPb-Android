@@ -5,24 +5,11 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import org.json.JSONObject
-
-private class SessionStore(private val app: Application) {
-    private fun file(club: BoxClub) = EncryptedSessionFile(app, "box-${club.key}", "karting.activitybox", club.venue)
-    fun exists(club: BoxClub) = file(club).exists()
-    @Synchronized fun remove(club: BoxClub) = file(club).remove()
-    @Synchronized fun renew(club: BoxClub, data: JSONObject) {
-        if (exists(club)) save(club, data)
-    }
-    fun save(club: BoxClub, data: JSONObject) = file(club).save(data)
-    fun load(club: BoxClub) = file(club).load()
-}
 
 class BoxAccount(app: Application) : AndroidViewModel(app) {
     private val api = ActivityBox(app)
-    private val store = SessionStore(app)
+    private val store = DeviceBoxSessionStore(app)
+    private val sessions = BoxSessions(api, store, ::invalidate)
     private val logins = BoxLogins(app)
     init { viewModelScope.launch(Dispatchers.IO) { removeOldShares(app) } }
     private val profiles = Snapshots<BoxClub, BoxProfile>(4)
@@ -33,11 +20,13 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         profiles.remove(target)
         historyPages.remove(target)
         schedules.remove(target)
-        if (club == target) profile = null
+        if (club == target) {
+            profile = null
+            editor = null
+            if (target in saved && !canRestore(target)) error = R.string.rejected
+        }
     }
 
-    private val sessions = mutableStateMapOf<BoxClub, BoxSession>()
-    private val sessionLocks = api.clubs.associateWith { Mutex() }
     internal var editor by mutableStateOf<BoxEditor?>(null)
         private set
     private var challenge by mutableStateOf<EmailChallenge?>(null)
@@ -51,10 +40,8 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     val hasCode get() = login != null
     val canSignIn get() = if (awaitingCode) emailCode.isNotBlank() else login?.canSubmit(emailCode, rejectedCode) == true
     val usingSavedCode get() = !awaitingCode && canSignIn && login?.code == emailCode.trim().lowercase()
-    private val sessionScopes = mutableStateMapOf<String, Any>()
-    internal fun sessionScope(club: Club) = sessionScopes[club.key]
-    var saved by mutableStateOf(api.clubs.filter(store::exists))
-        private set
+    internal fun sessionScope(club: Club) = sessions.scope(club.key)
+    val saved get() = sessions.saved
     var club by mutableStateOf<BoxClub?>(null)
         private set
     var profile by mutableStateOf<BoxProfile?>(null)
@@ -82,16 +69,16 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
             try {
                 hints = withContext(Dispatchers.IO) {
                     // Upgrade remembered email sessions from builds that only saved the active login.
-                    val sessions = clubs.mapNotNull { other ->
+                    val remembered = clubs.mapNotNull { other ->
                         if (!store.exists(other)) null else runCatching {
                             SavedBoxLogin.fromSession(other, store.load(other))
                         }.getOrNull()
                     }
-                    val existing = sessions.firstOrNull { it.venue == target.venue }
+                    val existing = remembered.firstOrNull { it.venue == target.venue }
                     if (existing != null && logins.read(target).none { it.email == existing.email }) {
                         logins.remember(target, existing)
                     }
-                    val other = sessions.filter { it.venue != target.venue }.maxByOrNull { it.confirmed }
+                    val other = remembered.filter { it.venue != target.venue }.maxByOrNull { it.confirmed }
                     BoxLoginHints.forClub(target, logins.read(target), other?.email)
                 }
                 enterEmail(hints?.email.orEmpty())
@@ -100,7 +87,8 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
             } catch (_: Exception) {
                 error = R.string.box_storage_error
             } finally { busy = false }
-            if (target in saved) connect(target)
+            if (canRestore(target)) connect(target)
+            else if (target in saved) error = R.string.rejected
         }
     }
 
@@ -201,80 +189,40 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         val persist = remember
         viewModelScope.launch {
             try {
-                if (qr == null && !confirmEmail) {
-                    profile = member(target)
-                    viewModelScope.launch { recoverLicense(target) }
-                    return@launch
-                }
-                sessionLocks.getValue(target).withLock {
-                    val (session, info) = withContext(Dispatchers.IO) {
+                if (qr != null || confirmEmail) {
+                    sessions.signIn(target, persist) {
                         val active = when {
                             sent != null -> api.confirmEmail(target, sent, input)
                             reuse != null -> api.signInSaved(target, reuse, input)
                             else -> api.login(target, checkNotNull(qr))
                         }
-                        val result = api.profile(active)
                         val verified = SavedBoxLogin.fromSession(target, active.data)
                         if (verified != null) {
                             if (persist) logins.remember(target, verified) else logins.forget(target, verified.email)
                         }
-                        if (persist) store.save(target, active.data) else store.remove(target)
-                        active to result
+                        active
                     }
-                    invalidate(target)
-                    profiles[target] = info
-                    sessions[target] = session
                     hints = null
                     email = ""
                     changeEmail()
-                    sessionScopes[target.key] = Any()
-                    if (target !in saved) saved = saved + target
-                    profile = info
                 }
-                viewModelScope.launch { recoverLicense(target) }
+                profile = member(target)
+                viewModelScope.launch { sessions.recoverLicense(target) }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Rejected) {
-                if (qr == null && !confirmEmail) invalidate(target)
-                if (reuse != null) rejectedCode = input.trim().lowercase()
-                error = R.string.rejected
+            } catch (failure: Rejected) {
+                if (failure.invalidCode || target in saved && !canRestore(target)) {
+                    if (reuse != null) rejectedCode = input.trim().lowercase()
+                    error = R.string.rejected
+                } else error = R.string.box_error
             } catch (_: Exception) {
                 error = R.string.box_error
             } finally { busy = false }
         }
     }
 
-    private suspend fun recoverLicense(target: BoxClub) {
-        sessionLocks.getValue(target).withLock {
-            val session = sessions[target] ?: return
-            if (session.license != null) return
-            val updated = withContext(Dispatchers.IO) { api.recoverLicense(session) }
-            if (updated !== session && sessions[target] === session) {
-                sessions[target] = updated
-                withContext(Dispatchers.IO) { runCatching { store.renew(target, updated.data) } }
-            }
-        }
-    }
-
     private suspend fun <T> read(target: BoxClub, fetch: (BoxSession) -> T): T {
-        return authorized(target, fetch) { it }
-    }
-
-    private suspend fun <T, R> authorized(target: BoxClub, fetch: (BoxSession) -> T, consume: suspend (T) -> R): R {
-        return sessionLocks.getValue(target).withLock {
-            check(target in saved)
-            val revision = sessionScopes[target.key]
-            val session = sessions[target] ?: withContext(Dispatchers.IO) { BoxSession.restore(target, store.load(target)) }
-            if (revision !== sessionScopes[target.key]) throw CancellationException()
-            val (active, value) = withContext(Dispatchers.IO) { api.withRenewal(session, fetch) }
-            if (revision !== sessionScopes[target.key]) throw CancellationException()
-            sessions[target] = active
-            if (active !== session) {
-                withContext(Dispatchers.IO) { store.renew(target, active.data) }
-                if (revision !== sessionScopes[target.key]) throw CancellationException()
-            }
-            consume(value)
-        }
+        return sessions.authorized(target, fetch) { it }
     }
 
     internal suspend fun hours(target: BoxClub) = read(target, api::hours)
@@ -323,7 +271,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var fieldsSaved = false
             suspend fun change(fields: BoxFields? = null, jpeg: ByteArray? = null) {
-                authorized(target, { api.prepareEdit(it, original.personId, fields, jpeg) }) { request ->
+                sessions.authorized(target, { api.prepareEdit(it, original.personId, fields, jpeg) }) { request ->
                     ensureActive()
                     withContext(Dispatchers.IO) { api.submitEdit(target, request) }
                 }
@@ -354,9 +302,12 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    internal fun signedIn(track: Club) = saved.firstOrNull { it.key == track.key }
+    internal fun canRestore(target: BoxClub) = sessions.canRestore(target)
+    internal fun signedIn(track: Club) = saved.firstOrNull { it.key == track.key && canRestore(it) }
     internal fun cachedMember(target: BoxClub) = profiles[target]
-    internal suspend fun member(target: BoxClub) = profiles.refresh(target) { read(target, api::profile) }
+    internal suspend fun member(target: BoxClub) = profiles.refresh(target) {
+        sessions.authorized(target, api::profile, retryRead = true) { it }
+    }
     internal suspend fun rankings(target: BoxClub) = read(target) { api.pilotRecords(it).single() }
     internal suspend fun rankings(target: BoxClub, days: Int) = read(target) { api.periodRecords(it, days) }
     internal suspend fun indexRankings(target: BoxClub, cutoff: Long, plan: Int) =
@@ -374,21 +325,18 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
 
     // Serialize only session access. The prepared GET has no mutable session data.
     internal suspend fun portrait(target: BoxClub, person: String): ByteArray {
-        val revision = sessionScopes[target.key]
-        fun checkAccount() {
-            if (target !in saved || revision !== sessionScopes[target.key]) throw CancellationException()
-        }
+        val revision = sessions.scope(target.key)
         val call = read(target) { api.portraitRequest(it, person) }
-        checkAccount()
+        sessions.checkAccount(target, revision)
         val bytes = try {
             withContext(Dispatchers.IO) { api.portrait(call) }
         } catch (e: Rejected) {
-            checkAccount()
+            sessions.checkAccount(target, revision)
             if (e.status != 401) throw e
             // Retry under the session lock so only one request can renew an expired session.
             read(target) { api.portrait(api.portraitRequest(it, person)) }
         }
-        checkAccount()
+        sessions.checkAccount(target, revision)
         return bytes
     }
 
@@ -398,11 +346,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
 
     fun forget(target: BoxClub) {
         if (busy) return
-        store.remove(target)
-        sessions.remove(target)
-        invalidate(target)
-        saved = saved - target
-        sessionScopes[target.key] = Any()
+        sessions.forget(target)
         close()
     }
 }

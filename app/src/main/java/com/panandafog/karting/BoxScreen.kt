@@ -27,7 +27,9 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
             // A notification can change clubs while the previous account is still loading.
             snapshotFlow { account.busy }.first { !it }
             account.select(club)
-        } else if (account.profile != null && account.editor == null) account.connect(club)
+        } else if (account.canRestore(club) && account.editor == null) {
+            account.connect(club)
+        }
     }
     val title = stringResource(R.string.club, stringResource(club.title))
     val prompt = stringResource(R.string.prompt, title)
@@ -48,7 +50,7 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (account.club == club) {
                 diagnostics()?.Source(Provider.ACTIVITY_BOX)
-                diagnostics()?.Account(selected, club in account.saved, profile != null, account.license != null)
+                diagnostics()?.Account(selected, account.canRestore(club), profile != null, account.license != null)
             }
             if (account.club != club || (account.busy && profile == null)) {
                 if (club in account.saved) {
@@ -86,6 +88,10 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                 val races = (history as? Load.Ready)?.items
                 BoxRaceHistory(account, club, races)
                 AccountLinks(account, club, profile)
+                TextButton(onClick = { account.forget(club); account.select(club) }) { Text(stringResource(R.string.logout)) }
+            } else if (account.canRestore(club)) {
+                Text(stringResource(account.error ?: R.string.box_error), color = MaterialTheme.colorScheme.error)
+                Button(onClick = { account.connect(club) }) { Text(stringResource(R.string.retry)) }
                 TextButton(onClick = { account.forget(club); account.select(club) }) { Text(stringResource(R.string.logout)) }
             } else {
                 Text(stringResource(R.string.box_sign_in), style = MaterialTheme.typography.titleLarge)
@@ -126,7 +132,6 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                 SignInInfo()
                 if (club !in account.saved && !account.awaitingCode) publicProfile()
                 if (club in account.saved) {
-                    TextButton(onClick = { account.connect(club) }) { Text(stringResource(R.string.retry)) }
                     TextButton(onClick = { account.forget(club); account.select(club) }) { Text(stringResource(R.string.logout)) }
                 }
             }
