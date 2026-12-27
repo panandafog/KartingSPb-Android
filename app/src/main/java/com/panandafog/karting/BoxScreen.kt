@@ -133,9 +133,9 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
         }
     }
     if (pending != null && account.club == club) {
-        AlertDialog(onDismissRequest = account::cancelScan, title = { Text(stringResource(club.title)) },
-            text = { Text(stringResource(R.string.confirm)) },
-            confirmButton = { TextButton(onClick = { account.connect(club, pending) }) { Text(stringResource(R.string.login)) } },
-            dismissButton = { TextButton(onClick = account::cancelScan) { Text(stringResource(android.R.string.cancel)) } })
+        ConfirmationSheet(club.title, stringResource(R.string.confirm), R.string.login,
+            dismiss = account::cancelScan, enabled = !account.busy) {
+            account.connect(club, pending)
+        }
     }
 }

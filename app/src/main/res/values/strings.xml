@@ -483,7 +483,6 @@
     <string name="erase_data">Delete app data</string>
     <string name="erase_confirm">Delete data on this device?</string>
     <string name="erase_details">Android will close the app and clear all sessions, saved codes, favorites, local results and settings for every club. Club accounts, race results on the server and files exported to other apps will be kept. This cannot be undone.</string>
-    <string name="erase_cancel">Cancel</string>
     <string name="erase_busy">Finish race tracking or the update before deleting data.</string>
     <string name="erase_error">Could not clear data. Try clearing storage in Android settings.</string>
     <string name="sample_race">Sample race</string>

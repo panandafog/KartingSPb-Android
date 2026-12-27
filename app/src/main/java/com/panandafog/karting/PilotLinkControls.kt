@@ -20,15 +20,14 @@ internal fun PilotLinkControls(row: PilotRow) {
     var removing by remember(book, row.key) { mutableStateOf(false) }
     if (row.id != null && row.person != null) {
         TextButton({ removing = true }) { Text(stringResource(R.string.pilot_unlink)) }
-        if (removing) AlertDialog(onDismissRequest = { removing = false },
-            title = { Text(stringResource(R.string.pilot_unlink)) },
-            text = { Text(stringResource(R.string.pilot_unlink_note, row.person, row.id.toString())) },
-            confirmButton = {
-                TextButton({ scope.launch { book.unlink(row); removing = false } }) {
-                    Text(stringResource(R.string.pilot_unlink))
-                }
-            },
-            dismissButton = { TextButton({ removing = false }) { Text(stringResource(android.R.string.cancel)) } })
+        if (removing) ConfirmationSheet(
+            title = R.string.pilot_unlink,
+            message = stringResource(R.string.pilot_unlink_note, row.person, row.id.toString()),
+            action = R.string.pilot_unlink, dismiss = { removing = false }
+        ) {
+            removing = false
+            scope.launch { book.unlink(row) }
+        }
     } else if (row.id != null || row.person != null) {
         val label = if (row.id == null) R.string.pilot_link_public else R.string.pilot_link_box
         TextButton({ picker = true }) { Text(stringResource(label)) }
@@ -80,17 +79,15 @@ private fun LinkPicker(row: PilotRow, close: () -> Unit) {
     pending?.let { candidate ->
         val archive = if (wantArchive) candidate else row
         val member = if (wantArchive) row else candidate
-        AlertDialog(onDismissRequest = { pending = null },
-            title = { Text(stringResource(R.string.pilot_link)) },
-            text = { Text(stringResource(R.string.link_confirm, archive.name, archive.id.toString(),
-                member.name, member.person.orEmpty())) },
-            confirmButton = {
-                TextButton({
-                    pending = null
-                    scope.launch { if (book.link(archive, member)) close() else conflict = true }
-                }) { Text(stringResource(R.string.pilot_link)) }
-            },
-            dismissButton = { TextButton({ pending = null }) { Text(stringResource(android.R.string.cancel)) } })
+        ConfirmationSheet(
+            title = R.string.pilot_link,
+            message = stringResource(R.string.link_confirm, archive.name, archive.id.toString(),
+                member.name, member.person.orEmpty()),
+            action = R.string.pilot_link, dismiss = { pending = null }
+        ) {
+            pending = null
+            scope.launch { if (book.link(archive, member)) close() else conflict = true }
+        }
     }
 }
 

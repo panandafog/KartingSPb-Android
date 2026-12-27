@@ -3,6 +3,7 @@ package com.panandafog.karting
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -11,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -119,21 +121,19 @@ private fun FilterMenu(title: Int, options: List<JSONObject>, selected: String, 
         Text(selectedLabel.orEmpty())
         Chevron(Modifier.padding(start = 6.dp), expanded = open)
     }
-    if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(title)) },
-        confirmButton = { TextButton({ open = false }) { Text(stringResource(android.R.string.cancel)) } },
-        text = {
-            LazyColumn {
-                for ((group, entries) in options.groupBy { it.value("group") }) {
-                    if (group != null) item { Caption(group) }
-                    items(entries) { option ->
-                        val id = option.getString("id")
-                        Row(Modifier.fillMaxWidth().clickable { choose(id); open = false }.padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(id == selected, onClick = null)
-                            Text(option.getString("label"), Modifier.padding(start = 10.dp))
-                        }
+    if (open) MenuSheet(title, { open = false }) {
+        for ((group, entries) in options.groupBy { it.value("group") }) {
+            if (group != null) Caption(group)
+            Column(Modifier.selectableGroup().clip(MaterialTheme.shapes.large),
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                for (option in entries) {
+                    val id = option.getString("id")
+                    SheetOption(option.getString("label"), id == selected) {
+                        open = false
+                        if (id != selected) choose(id)
                     }
                 }
             }
-        })
+        }
+    }
 }
