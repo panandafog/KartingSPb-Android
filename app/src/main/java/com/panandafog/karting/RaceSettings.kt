@@ -47,6 +47,22 @@ internal fun List<DisplayField>.assign(slot: Int, field: DisplayField) = toMutab
 }.toList()
 
 internal class RaceSettings(private val prefs: SharedPreferences, private val sourceChanged: (Boolean) -> Unit) {
+    var kartMethod by mutableStateOf(KartMethod.entries.find { it.key == prefs.getString("kartMethod", null) }
+        ?: KartMethod.BALANCED)
+        private set
+    var provenKartsOnly by mutableStateOf(prefs.getBoolean("provenKartsOnly", false))
+        private set
+
+    fun chooseKartMethod(value: KartMethod) {
+        kartMethod = value
+        prefs.edit { putString("kartMethod", value.key) }
+    }
+
+    fun filterKarts(enabled: Boolean) {
+        provenKartsOnly = enabled
+        prefs.edit { putBoolean("provenKartsOnly", enabled) }
+    }
+
     var preferBox by mutableStateOf(!BuildConfig.DEBUG || prefs.getBoolean("preferBox", true))
         private set
     var banner by mutableStateOf(prefs.getBoolean("banner", true))

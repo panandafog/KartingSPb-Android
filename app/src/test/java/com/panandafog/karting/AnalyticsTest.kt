@@ -53,7 +53,12 @@ class AnalyticsTest {
         val samples = listOf(sample(1, 3, 30000), sample(2, 3, 29000), sample(3, 4, 25000))
         val fleet = KartAnalysis.scores(club, 14, samples)
         check(fleet.first().average == 30000 && fleet.first().count == 1)
-        check(fleet.map { it.percent } == listOf(1.7, -1.7, null))
+        check(fleet.map { it.percent } == listOf(1.0, -1.0, null))
+        check(fleet.first().drivers == 1 && fleet.first().method == KartMethod.BALANCED)
+        val classic = KartAnalysis.scores(club, 14, samples, method = KartMethod.CLASSIC)
+        check(classic.map { it.percent } == listOf(1.7, -1.7, null))
+        val recent = KartAnalysis.scores(club, 14, samples, method = KartMethod.RECENT)
+        check(recent.map { it.percent } == fleet.map { it.percent })
         check(runCatching { KartAnalysis.scores(Club.REVO, 14, samples) }.isFailure)
     }
 

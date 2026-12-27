@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 CompositionLocalProvider(LocalPilots provides book, LocalMonitor provides monitor,
-                    LocalPreferBox provides raceSettings.preferBox) {
+                    LocalKartSettings provides raceSettings, LocalPreferBox provides raceSettings.preferBox) {
                     val live = model.club.takeIf { tab == MainTab.LIVE && pilotId == null }
                     PilotIndexing(books, raceSettings.preferBox && raceSettings.refreshPilots)
                     MonitorClubs(books, account, primo.pilot, live)

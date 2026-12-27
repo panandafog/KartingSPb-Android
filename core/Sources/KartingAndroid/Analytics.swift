@@ -104,7 +104,7 @@ struct KartSample: Codable {
     struct Score: Encodable {
         let id: String
         let heats: [Heat]
-        let best, average, group, comparisons: Int?
+        let best, average, group, comparisons, drivers: Int?
         let percent: Double?
     }
 
@@ -125,6 +125,7 @@ struct KartSample: Codable {
                 return seen - 1800 <= date && date <= end
             }
         }
+        let method: String?
         let samples: [KartSample]
         let finishes: [Finish]
         let now: Double
@@ -200,13 +201,14 @@ struct KartSample: Codable {
                 }
             }
         }
-        let scores = KartPaceAdjustment.scores(samples: evidence)
+        guard let method = KartPaceAdjustment.Method(rawValue: input.method ?? "classic") else { throw ArchiveError.format }
+        let scores = KartPaceAdjustment.scores(samples: evidence, method: method)
         return heats.keys.sorted().map { id in
             let rows = (heats[id] ?? []).sorted { ($0.date ?? 0) > ($1.date ?? 0) }
             let average = rows.isEmpty ? nil : Int((rows.reduce(0.0) { $0 + Double($1.ms) } / Double(rows.count)).rounded())
             let score = scores[id]
             return Score(id: id, heats: rows, best: best[id], average: average, group: score?.group,
-                         comparisons: score?.comparisons, percent: score?.percent)
+                         comparisons: score?.comparisons, drivers: score?.drivers, percent: score?.percent)
         }
     }
 }

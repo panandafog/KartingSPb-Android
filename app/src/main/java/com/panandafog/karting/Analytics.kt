@@ -78,8 +78,15 @@ internal data class BoxRank(val rank: Int, val name: String?, val person: String
 internal data class KartPage(val id: Long, val raw: String)
 internal data class KartHeat(val archive: Long?, val finish: LiveFinish?, val title: String, val date: Long?,
                              val label: String?, val driver: String?, val ms: Int)
+internal enum class KartMethod(val key: String, val label: Int, val hint: Int) {
+    BALANCED("balanced", R.string.kart_balanced, R.string.kart_balanced_hint),
+    RECENT("recent", R.string.kart_recent, R.string.kart_recent_hint),
+    CLASSIC("classic", R.string.kart_classic, R.string.kart_classic_hint)
+}
+
 internal data class KartMetrics(val id: String, val best: Int?, val average: Int?, val heats: List<KartHeat>,
-                                val group: Int?, val percent: Double?, val comparisons: Int?) {
+                                val group: Int?, val percent: Double?, val comparisons: Int?,
+                                val drivers: Int?, val method: KartMethod) {
     val count get() = heats.size
 }
 
@@ -89,6 +96,10 @@ internal data class KartEntry(val number: String, val best: Int, val published: 
 }
 
 internal object KartAnalysis {
+    fun rankedByPace(entries: List<KartEntry>, minimumDrivers: Int): List<KartEntry> = entries.filter {
+        it.metrics?.percent != null && it.metrics.group != null && (it.metrics.drivers ?: 0) >= minimumDrivers
+    }.sortedWith(compareBy({ it.metrics?.group }, { it.metrics?.percent }, { it.number.toIntOrNull() ?: Int.MAX_VALUE }, { it.number }))
+
     private val slots = Semaphore(4)
 
     private fun observation(finish: LiveFinish): JSONObject {
@@ -106,10 +117,10 @@ internal object KartAnalysis {
     }
 
     fun scores(club: Club, days: Int, samples: List<String>, finishes: List<LiveFinish> = emptyList(),
-               now: Long = System.currentTimeMillis() / 1000): List<KartMetrics> {
+               now: Long = System.currentTimeMillis() / 1000, method: KartMethod = KartMethod.BALANCED): List<KartMetrics> {
         val archive = samples.joinToString(",", "[", "]")
         val saved = JSONArray(finishes.map(::observation))
-        val data = """{"samples":$archive,"finishes":$saved,"now":$now}""".encodeToByteArray()
+        val data = """{"samples":$archive,"finishes":$saved,"now":$now,"method":"${method.key}"}""".encodeToByteArray()
         val output = NativeArchive.kartScores(data, days, club.key) ?: throw IOException("Invalid kart samples")
         return JSONArray(output.decodeToString()).objects().map { row ->
             val heats = row.getJSONArray("heats").objects().map { heat ->
@@ -118,7 +129,8 @@ internal object KartAnalysis {
                     heat.value("driver"), heat.getInt("ms"))
             }
             KartMetrics(row.getString("id"), row.positive("best"), row.positive("average"), heats,
-                row.positive("group"), row.optDouble("percent").takeIf { it.isFinite() }, row.positive("comparisons"))
+                row.positive("group"), row.optDouble("percent").takeIf { it.isFinite() }, row.positive("comparisons"),
+                row.positive("drivers"), method)
         }
     }
 

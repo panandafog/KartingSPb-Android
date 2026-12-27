@@ -118,7 +118,6 @@
     <string name="no_comparison">Мало данных для сравнения. Попробуйте увеличить период.</string>
     <string name="unranked">Картов без достаточных данных · %1$d</string>
     <string name="fleet">Группа сравнения %1$d</string>
-    <string name="comparisons">Сопоставлений · %1$d</string>
     <string name="sample_size">В архиве доступны результаты %1$d из %2$d заездов.</string>
     <string name="driver_display">Дисплей пилота</string>
     <string name="your_race">Ваш заезд · %1$s</string>
@@ -511,4 +510,13 @@
     <string name="radio_waiting">Жду ваш заезд</string>
     <string name="radio_connected">Гоночный инженер на связи</string>
     <string name="radio_debug_next">Отладка · Случайный пилот следующего заезда</string>
+    <string name="kart_balanced">Сбалансированный</string>
+    <string name="kart_recent">Свежие заезды</string>
+    <string name="kart_classic">Классический</string>
+    <string name="kart_balanced_hint">У больших разрывов меньше вес. При малом числе сравнений оценка ближе к среднему по группе.</string>
+    <string name="kart_recent_hint">Как в сбалансированном режиме, но каждые два дня вес старых заездов уменьшается вдвое.</string>
+    <string name="kart_classic_hint">Все дни равнозначны. Один необычно медленный заезд может сильно повлиять на оценку.</string>
+    <string name="kart_minimum_drivers">От 3 пилотов</string>
+    <string name="kart_no_supported">Нет картов со сравнениями от трёх пилотов. Попробуйте увеличить период или снять фильтр.</string>
+    <string name="kart_support">Пилотов: %1$d · Сопоставлений: %2$d</string>
 </resources>

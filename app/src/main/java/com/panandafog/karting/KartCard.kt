@@ -36,6 +36,7 @@ private fun DirectKartCard(number: String, close: () -> Unit) {
     val book = LocalPilots.current
     val club = book.club
     val days = 14
+    val method = LocalKartSettings.current.kartMethod
     val useBox = LocalPreferBox.current && club.usesBox
     val finishes = if (useBox) book.historyStore.races.collectAsState().value else emptyList()
     var retry by remember { mutableIntStateOf(0) }
@@ -55,9 +56,9 @@ private fun DirectKartCard(number: String, close: () -> Unit) {
         else read { cached + KartAnalysis.pages(club, days, listOf(record)) }
     }
     val samples = (pages as? Load.Ready)?.items.orEmpty()
-    val metrics by produceState<Load<KartMetrics>>(Load.Loading, samples, finishes, retry) {
+    val metrics by produceState<Load<KartMetrics>>(Load.Loading, samples, finishes, retry, method) {
         value = read { withContext(Dispatchers.Default) {
-            KartAnalysis.scores(club, days, samples.map { it.raw }, finishes)
+            KartAnalysis.scores(club, days, samples.map { it.raw }, finishes, method = method)
         } }
     }
     val entry = remember(record, published, metrics, samples) {
@@ -116,10 +117,11 @@ internal fun KartCard(entry: KartEntry, days: Int, pending: Boolean, retry: () -
                 }
                 if (metrics?.percent != null) item {
                     HorizontalDivider()
-                    Text(stringResource(R.string.adjusted), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(metrics.method.label), style = MaterialTheme.typography.titleMedium)
+                    Caption(stringResource(metrics.method.hint))
                     Text(stringResource(R.string.kart_adjustment) + "  " + kartPercent(metrics.percent))
                     Caption(listOfNotNull(metrics.group?.let { stringResource(R.string.fleet, it) },
-                        metrics.comparisons?.let { stringResource(R.string.comparisons, it) }).joinToString(" · "))
+                        stringResource(R.string.kart_support, metrics.drivers ?: 0, metrics.comparisons ?: 0)).joinToString(" · "))
                     Caption(stringResource(R.string.adjusted_hint))
                 }
                 if (points.size >= 2) item {

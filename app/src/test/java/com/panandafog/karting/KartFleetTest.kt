@@ -68,9 +68,40 @@ class KartFleetTest {
         val live = listOf(saved(now - 1800, "11", 30000), saved(now - 1200, "12", 29000),
             saved(now - 600, "13", 24000, null))
         val rows = KartAnalysis.scores(club, 7, emptyList(), live, now)
-        check(rows.map { it.percent } == listOf(1.7, -1.7, null))
+        check(rows.map { it.percent } == listOf(1.0, -1.0, null))
+        check(rows.map { it.drivers } == listOf(1, 1, null))
+        val classic = KartAnalysis.scores(club, 7, emptyList(), live, now, KartMethod.CLASSIC)
+        check(classic.map { it.percent } == listOf(1.7, -1.7, null))
         check(rows[0].comparisons == 1 && rows[0].group == rows[1].group)
         check(runCatching { KartAnalysis.scores(club, 3, emptyList(), live, now) }.isFailure)
+    }
+
+    @Test fun recentMethodReflectsAReversalWithoutCountingOneDriverTwice() {
+        val earlier = now - 6 * 86400
+        val live = listOf(saved(earlier - 1800, "11", 30000), saved(earlier - 1200, "12", 29000),
+            saved(now - 1800, "11", 29000), saved(now - 1200, "12", 30000))
+        val balanced = KartAnalysis.scores(club, 7, emptyList(), live, now)
+        val recent = KartAnalysis.scores(club, 7, emptyList(), live, now, KartMethod.RECENT)
+        check(balanced.all { it.percent == 0.0 })
+        check(checkNotNull(recent.first().percent) < 0 && checkNotNull(recent.last().percent) > 0)
+        check(recent.all { it.drivers == 1 && it.comparisons == 2 })
+    }
+
+    @Test fun filteringRequiresDifferentDriversRatherThanMoreVisits() {
+        fun ranking(repeat: Boolean): List<KartEntry> {
+            val live = (1..3).flatMap { day ->
+                val t = now - day * 86400
+                val id = if (repeat) person else day.toString()
+                listOf(saved(t - 1800, "11", 30000, id), saved(t - 1200, "12", 29000, id))
+            }
+            val metrics = KartAnalysis.scores(club, 7, emptyList(), live, now)
+            check(metrics.all { it.comparisons == 3 })
+            return KartAnalysis.combine(emptyList(), emptyList(), metrics, emptySet())
+        }
+        val single = ranking(true)
+        check(KartAnalysis.rankedByPace(single, 1).map { it.number } == listOf("12", "11"))
+        check(KartAnalysis.rankedByPace(single, 3).isEmpty())
+        check(KartAnalysis.rankedByPace(ranking(false), 3).map { it.number } == listOf("12", "11"))
     }
 
     @Test fun uncertainOverlapCannotInflateTheSample() {

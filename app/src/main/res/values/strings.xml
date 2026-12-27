@@ -118,7 +118,6 @@
     <string name="no_comparison">Not enough data for a comparison. Try a longer period.</string>
     <string name="unranked">Karts without enough data · %1$d</string>
     <string name="fleet">Comparison group %1$d</string>
-    <string name="comparisons">Comparisons · %1$d</string>
     <string name="sample_size">Races with available results · %1$d of %2$d</string>
     <string name="driver_display">Driver Display</string>
     <string name="your_race">Your race · %1$s</string>
@@ -509,4 +508,13 @@
     <string name="radio_waiting">Waiting for your race</string>
     <string name="radio_connected">Race engineer connected</string>
     <string name="radio_debug_next">Debug · Random driver in the next race</string>
+    <string name="kart_balanced">Balanced</string>
+    <string name="kart_recent">Recent form</string>
+    <string name="kart_classic">Classic</string>
+    <string name="kart_balanced_hint">Large gaps carry less weight. With few comparisons, estimates stay closer to the group average.</string>
+    <string name="kart_recent_hint">Uses the balanced method and halves the weight of older results every two days.</string>
+    <string name="kart_classic_hint">All days count equally. One unusually slow race can have a large effect.</string>
+    <string name="kart_minimum_drivers">3+ drivers</string>
+    <string name="kart_no_supported">No karts have comparisons from three drivers. Try a longer period or turn off the filter.</string>
+    <string name="kart_support">Drivers: %1$d · Comparisons: %2$d</string>
 </resources>
