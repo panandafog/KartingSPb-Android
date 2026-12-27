@@ -88,7 +88,7 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
     suspend fun liveRankings(board: Board): List<String> = liveLock.withLock {
         val session = target ?: return@withLock emptyList()
         val start = board.started ?: return@withLock emptyList()
-        val key = LiveQuery(board.raceID, start, board.state == BoxPhase.FINISHED)
+        val key = LiveQuery(board.heatKey, start, board.state == BoxPhase.FINISHED)
         liveCache[key] ?: liveCache.refresh(key) { account.raceRankings(session, start) }
     }
 

@@ -174,7 +174,7 @@ internal fun livePortraits(board: Board?): Map<LivePortrait, String> {
     if (board.phase == null || !book.signedIn || !board.fresh(System.currentTimeMillis()) ||
         board.rows.none { it.person == null && it.best != null && it.kart != null }) return emptyMap()
     val keys = remember(board.rows) { board.rows.map(::LivePortrait) }
-    return key(book, board.raceID, start) {
+    return key(book, board.heatKey, start) {
         var links by remember { mutableStateOf(emptyMap<LivePortrait, String>()) }
         var records by remember { mutableStateOf(emptyList<String>()) }
         // Passing updates can arrive faster than the leaderboard. Only restart the network

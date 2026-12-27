@@ -45,6 +45,7 @@ private struct Board: Encodable {
     }
 
     let raceID: String?
+    let localHeatKey: String?
     let title: String
     let phase: String?
     let lastPassing: Double?
@@ -76,6 +77,9 @@ private struct Board: Encodable {
         case nil: break
         }
         raceID = race.id
+        // The provider may reuse "0:<title>". Keep its ID for requests, but also
+        // send the session boundary already used by the shared lap estimates.
+        localHeatKey = race.sessionKey == race.id ? nil : race.sessionKey
         title = race.name
         phase = direct ? race.flag?.rawValue.uppercased() : nil
         expiresAt = race.timingExpiresAt.map { $0.timeIntervalSince1970 * 1000 }
