@@ -35,7 +35,6 @@ private fun PilotPage(seed: PilotRow, close: () -> Unit) {
         if (seed.id != null) it.id == seed.id else seed.person != null && it.person == seed.person
     } ?: seed
     val title = stringResource(R.string.pilot_profile)
-    val scope = rememberCoroutineScope()
     BackHandler(onBack = close)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding()) {
@@ -45,16 +44,21 @@ private fun PilotPage(seed: PilotRow, close: () -> Unit) {
                     Caption(stringResource(book.club.title))
                     Text(title, style = MaterialTheme.typography.titleLarge)
                 }
-                if (row.name.isNotBlank()) {
-                    IconToggleButton(row.favorite, { scope.launch { book.toggleFavorite(row) } }) {
-                        Icon(painterResource(if (row.favorite) R.drawable.favorite_star_filled else R.drawable.favorite_star),
-                            stringResource(if (row.favorite) R.string.remove_favorite else R.string.add_favorite))
-                    }
-                }
+                if (row.name.isNotBlank()) PilotFavoriteButton(row)
             }
             HeaderDivider()
             key(book, seed.key) { PilotBody(row) }
         }
+    }
+}
+
+@Composable
+internal fun PilotFavoriteButton(row: PilotRow) {
+    val book = LocalPilots.current
+    val scope = rememberCoroutineScope()
+    IconToggleButton(row.favorite, { scope.launch { book.toggleFavorite(row) } }) {
+        Icon(painterResource(if (row.favorite) R.drawable.favorite_star_filled else R.drawable.favorite_star),
+            stringResource(if (row.favorite) R.string.remove_favorite else R.string.add_favorite))
     }
 }
 

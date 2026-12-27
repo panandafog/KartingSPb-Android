@@ -1,4 +1,8 @@
 <resources>
+    <string name="live_result">Результат по табло</string>
+    <string name="live_updated">Обновлено в %1$s МСК</string>
+    <string name="live_search_driver">Найти пилота</string>
+    <string name="live_prior_lap">Два круга назад</string>
     <string name="live_earlier">До этого · %1$s</string>
     <string name="live_on_lap">На круге</string>
     <string name="app_name">Картинг СПб</string>

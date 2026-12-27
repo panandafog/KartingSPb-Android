@@ -13,7 +13,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.*
 import java.time.*
 import java.time.format.DateTimeFormatter
 
@@ -171,7 +170,7 @@ internal fun period(days: Int) = stringResource(when (days) {
 })
 
 @Composable
-internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, openPilot: (Long) -> Unit) {
+internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit) {
     val monitor = LocalMonitor.current
     val feed = monitor.feeds.getValue(club)
     val data = feed.board
@@ -187,15 +186,12 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
     }
     if (radioSettings) RadioSettings { radioSettings = false }
     debug?.Live(club, data, display = false)
-    var selected by remember(book) { mutableStateOf<Triple<Board, LiveRow, String?>?>(null) }
-    selected?.let { (snapshot, row, person) ->
+    var selected by remember(book) { mutableStateOf<LiveDriverResult?>(null) }
+    selected?.let { result ->
         if (club == Club.PRIMO) {
-            val target = remember(snapshot, row) { PrimoLiveTarget(snapshot, row) }
+            val target = remember(result) { PrimoLiveTarget(result.target.initial, result.target.driver) }
             PrimoLiveScreen(target, feed, primo, { selected = null }, account)
-        } else LiveDriverInfo(club, snapshot, row, person, { selected = null }) { id ->
-            selected = null
-            openPilot(id)
-        }
+        } else LiveDriverResults(result, feed, portraits, now) { selected = null }
     }
     if (data == null) {
         LoadingRows(6, inset = true)
@@ -250,57 +246,10 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
                 if (personal && club == Club.PRIMO) PrimoAvatar(primo.directory, primo.pilot?.member, row.name)
                 else PublicAvatar(row.publicId, row.name, person)
             }) {
-                selected = Triple(data, row, person)
+                selected = LiveDriverResult(DisplayTarget(club, data, row), person)
             }
         }
     }
-}
-
-@Composable
-private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, person: String?, close: () -> Unit, open: (Long) -> Unit) {
-    val book = LocalPilots.current
-    val linked = person?.let { id -> book.rows.singleOrNull { it.person == id && it.id != null } }
-    var showMember by remember(row) { mutableStateOf(false) }
-    var loading by remember(row) { mutableStateOf(true) }
-    val monitor = LocalMonitor.current
-    var inferredId by remember(book, row) { mutableStateOf<Long?>(null) }
-    val id = row.publicId ?: linked?.id ?: inferredId
-    LaunchedEffect(book, row) {
-        try {
-            if (id == null && row.best != null && row.kart != null) {
-                val snapshot = withTimeoutOrNull(4500) { PublicTiming.boards(club).first() }
-                val match = PilotLinks.liveId(club, row, primary, snapshot)
-                if (match != null && row.person != null) book.rememberLive(match, row)
-                else inferredId = match
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            inferredId = null
-        } finally { loading = false }
-    }
-    AlertDialog(onDismissRequest = close, title = { Text(row.name) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val kart = row.kart?.let { stringResource(R.string.kart, it) }
-            Text(listOfNotNull(row.position?.let { "P$it" }, kart, stringResource(R.string.laps, row.laps)).joinToString(" · "))
-            row.best?.let { Text(stringResource(R.string.best) + " · " + lapTime(it)) }
-            row.last?.let { Text(stringResource(R.string.last_lap) + " · " + lapTime(it)) }
-            Button({ close(); monitor.display = DisplayTarget(club, primary, row) }, Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.driver_display))
-            }
-            when {
-                loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                id != null -> diagnostics()?.Source(Provider.ARCHIVE)
-                person != null -> diagnostics()?.Source(Provider.ACTIVITY_BOX)
-                else -> Caption(stringResource(R.string.no_profile))
-            }
-        }
-    }, confirmButton = {
-        TextButton({
-            if (id != null) open(id) else showMember = true
-        }, enabled = id != null || person != null) { Text(stringResource(R.string.pilot_profile)) }
-    }, dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } })
-    if (showMember) PilotWindow(PilotRow(null, person, row.name)) { showMember = false }
 }
 
 internal fun listOfWinners(races: List<PersonalRace>): List<PilotRow> =

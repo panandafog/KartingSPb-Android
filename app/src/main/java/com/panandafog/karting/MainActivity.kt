@@ -282,7 +282,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                                     driverRows(drivers, profile = openPilot, primo = links, book = raceBook,
                                         source = model.club.raceSource, open = model::laps)
                                 }
-                                tab == MainTab.LIVE -> if (!covered) LivePanel(model.club, primo, profile, openPilot)
+                                tab == MainTab.LIVE -> if (!covered) LivePanel(model.club, primo, profile)
                                 tab == MainTab.PROFILE -> ClubProfile(model.club, account, primo, openPilot)
                                 tab == MainTab.RANKINGS -> rankingState.SaveableStateProvider("rankings") {
                                     if (model.club == Club.PRIMO) PrimoRankings(refresh, primo, profile, covered, model.history, openRace)

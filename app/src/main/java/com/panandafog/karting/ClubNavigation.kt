@@ -43,7 +43,7 @@ internal enum class MainTab(val label: Int, val icon: Int) {
 }
 
 @Composable
-private fun clubName(club: Club) = if (club == Club.PRIMO) stringResource(club.title)
+internal fun clubName(club: Club) = if (club == Club.PRIMO) stringResource(club.title)
     else stringResource(R.string.club, stringResource(club.title))
 
 @Composable

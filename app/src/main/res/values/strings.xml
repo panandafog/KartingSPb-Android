@@ -1,4 +1,8 @@
 <resources>
+    <string name="live_result">Live results</string>
+    <string name="live_updated">Timing update · %1$s MSK</string>
+    <string name="live_search_driver">Find driver</string>
+    <string name="live_prior_lap">Lap before previous</string>
     <string name="live_earlier">Previous laps · %1$s</string>
     <string name="live_on_lap">Current lap</string>
     <string name="app_name">Karting SPb</string>

@@ -66,8 +66,18 @@ internal fun PublicAvatar(id: Long?, name: String, person: String?, modifier: Mo
 
 @Composable
 internal fun PilotDirectory(openPilot: (Long) -> Unit, page: PilotList = PilotList.DIRECTORY, back: () -> Unit) {
+    BackHandler(onBack = back)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = back) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
+        Text(stringResource(page.title), style = MaterialTheme.typography.titleLarge)
+    }
+    PilotDirectoryList(openPilot, page, "")
+}
+
+@Composable
+internal fun PilotDirectoryList(openPilot: (Long) -> Unit, page: PilotList, initialQuery: String) {
     val book = LocalPilots.current
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
     val favorites = page == PilotList.FAVORITES
     val request = LocalPageRefresh.current
     LaunchedEffect(book, favorites, request) {
@@ -81,11 +91,6 @@ internal fun PilotDirectory(openPilot: (Long) -> Unit, page: PilotList = PilotLi
     LaunchedEffect(query, book.rows, favorites) {
         if (query.isNotBlank()) delay(120)
         matches = book.search(if (favorites) book.rows.filter { it.favorite } else book.rows, query)
-    }
-    BackHandler(onBack = back)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = back) { Icon(painterResource(R.drawable.back), stringResource(R.string.back)) }
-        Text(stringResource(page.title), style = MaterialTheme.typography.titleLarge)
     }
     OutlinedTextField(query, { query = it; list.requestScrollToItem(0) }, singleLine = true,
         label = { Text(stringResource(R.string.find_pilot)) },
