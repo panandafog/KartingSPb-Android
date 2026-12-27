@@ -97,11 +97,56 @@ class WidgetLayoutTest {
     @Test @Config(qualifiers = "en-rUS-xhdpi")
     fun detailedWidgetsInEnglish() = detailedWidgets("en")
 
+    @Test @Config(sdk = [28], qualifiers = "ru-rRU-xhdpi")
+    fun highlightsOnAndroidNine() = highlights("ru-9")
+
+    private fun testHistory() = profile.copy(podiums = "19", samples = listOf(34140, 33562, 33721, 33019, 33177, 32854, 32940, 32605)
+        .mapIndexed { index, time -> WidgetSample(time, "1$index.05  19:30", 8 - index) })
+    private fun tiedLaps() = WidgetStats(Club.PRIMO, "1:03.125", "15", laps = "321", lastRank = "3", linked = true,
+        samples = listOf(WidgetSample(63125, "#1"), WidgetSample(63125, "#2")))
+
+    private fun highlights(language: String) {
+        val full = testHistory()
+        val primo = tiedLaps()
+        val latest = LatestClubStatsWidget::class.java.name
+        val top = TopClubStatsWidget::class.java.name
+        val consistency = ConsistencyClubStatsWidget::class.java.name
+        val result = render("latest-$language", full, 155, 155, provider = latest)
+        val badge = result.findViewById<TextView>(R.id.widget_place)
+        assertEquals("P1", badge.text.toString())
+        render("latest-min-$language", full, 110, 110, result, latest)
+        render("latest-primo-$language", primo, 110, 110, result, latest)
+        assertEquals(View.GONE, badge.visibility)
+        val drive = WidgetStats(Club.DRIVE, samples = listOf(WidgetSample(32000, "17.05  19:30", kart = "17")))
+        render("latest-drive-$language", drive, 155, 155, result, latest)
+        assertEquals("№17", badge.text.toString())
+        val podium = render("top-$language", full, 329, 155, provider = top)
+        val steps = podium.findViewById<ViewGroup>(R.id.widget_podium)
+        fun stepText(index: Int, id: Int) = steps.getChildAt(index).findViewById<TextView>(id).text.toString()
+        assertEquals(listOf("32.854", "32.605", "32.940"), (0..2).map { stepText(it, R.id.widget_time) })
+        render("top-min-$language", full, 250, 110, podium, top)
+        render("top-primo-$language", primo, 250, 110, podium, top)
+        assertEquals(2, steps.childCount)
+        assertEquals("#2", stepText(1, R.id.widget_stamp))
+        render("top-one-$language", drive, 250, 110, podium, top)
+        assertEquals(1, steps.childCount)
+        val bars = render("consistency-$language", full, 329, 155, provider = consistency)
+        val spread = bars.findViewById<TextView>(R.id.widget_best)
+        assertEquals("1.535", spread.text.toString())
+        render("consistency-primo-$language", primo, 250, 110, bars, consistency)
+        assertEquals("0.000", spread.text.toString())
+        render("consistency-one-$language", drive, 250, 110, bars, consistency)
+        assertEquals(View.GONE, bars.findViewById<View>(R.id.widget_graph).visibility)
+        for (provider in listOf(latest, top, consistency)) {
+            val empty = render("empty-$provider-$language", WidgetStats(Club.DRIVE), 250, 110, provider = provider)
+            assertEquals(View.VISIBLE, empty.findViewById<View>(R.id.widget_empty).visibility)
+        }
+    }
+
     private fun detailedWidgets(language: String) {
-        val full = profile.copy(podiums = "19", samples = listOf(34140, 33562, 33721, 33019, 33177, 32854, 32940, 32605)
-            .mapIndexed { index, time -> WidgetSample(time, "1$index.05  19:30", 8 - index) })
-        val primo = WidgetStats(Club.PRIMO, "1:03.125", "15", laps = "321", lastRank = "3", linked = true,
-            samples = listOf(WidgetSample(63125, "#1"), WidgetSample(63125, "#2")))
+        highlights(language)
+        val full = testHistory()
+        val primo = tiedLaps()
         val pace = PaceClubStatsWidget::class.java.name
         val overview = OverviewClubStatsWidget::class.java.name
         val short = render("pace-$language", full, 329, 155, provider = pace)

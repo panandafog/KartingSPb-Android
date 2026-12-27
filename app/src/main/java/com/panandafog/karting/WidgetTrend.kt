@@ -13,7 +13,13 @@ import androidx.core.graphics.createBitmap
 import java.util.Locale
 import kotlin.math.abs
 
-internal fun RemoteViews.displayTrend(context: Context, stats: WidgetStats, overview: Boolean) {
+internal fun RemoteViews.displaySeries(context: Context, stats: WidgetStats) {
+    val count = stats.samples.size
+    setTextViewText(R.id.widget_series, if (stats.club == Club.PRIMO) context.getString(R.string.widget_laps, count.toString())
+        else context.getString(R.string.widget_series, count))
+}
+
+internal fun RemoteViews.displayTrend(context: Context, stats: WidgetStats, overview: Boolean, consistency: Boolean = false) {
     val laps = stats.club == Club.PRIMO
     val samples = stats.samples
     val label = when {
@@ -23,15 +29,18 @@ internal fun RemoteViews.displayTrend(context: Context, stats: WidgetStats, over
     }
     setTextViewText(R.id.widget_best_label, context.getString(label))
     setTextViewText(R.id.widget_best, if (overview) stats.best ?: "—" else lapTime(samples.last().ms))
-    setTextViewText(R.id.widget_series, if (laps) context.getString(R.string.widget_laps, samples.size.toString())
-        else context.getString(R.string.widget_series, samples.size))
+    displaySeries(context, stats)
     val showGraph = samples.size > 1
     setViewVisibility(R.id.widget_graph, if (showGraph) View.VISIBLE else View.GONE)
     setViewVisibility(R.id.widget_average, if (showGraph) View.VISIBLE else View.GONE)
     setViewVisibility(R.id.widget_hint, if (showGraph) View.GONE else View.VISIBLE)
+    setContentDescription(R.id.widget_graph, samples.joinToString { lapTime(it.ms) })
+    if (consistency && showGraph) {
+        displaySpread(context, stats)
+        return
+    }
     setTextViewText(R.id.widget_average, stats.average?.let { context.getString(R.string.widget_average, it) })
     setImageViewBitmap(R.id.widget_graph, if (showGraph) sparkline(context, samples, overview) else null)
-    setContentDescription(R.id.widget_graph, samples.joinToString { lapTime(it.ms) })
     if (!overview) {
         displayChange(context, samples, samples.lastIndex, true)
         return

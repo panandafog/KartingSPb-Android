@@ -19,4 +19,11 @@
     <string name="widget_average">Average  %1$s</string>
     <string name="widget_change">%1$s vs previous</string>
     <string name="widget_more">Two results needed for a trend</string>
+    <string name="widget_result">Latest result</string>
+    <string name="widget_result_description">Latest time with the lap number, finishing position or kart when available.</string>
+    <string name="widget_consistency">Consistency</string>
+    <string name="widget_consistency_description">Time spread across up to eight results. Taller bars mean faster times.</string>
+    <string name="widget_top">Personal top 3</string>
+    <string name="widget_top_description">Your three fastest times among the last eight results.</string>
+    <string name="widget_spread">Spread, s</string>
 </resources>

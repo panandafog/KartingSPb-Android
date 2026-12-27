@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" style="@style/WidgetPanel" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="24dp" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_club" style="@style/WidgetLabel.Title" android:layout_width="0dp" android:layout_weight="3"/>
+        <TextView android:id="@+id/widget_series" style="@style/WidgetLabel" android:layout_width="0dp" android:layout_weight="2"
+            android:gravity="end|center_vertical"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/widget_podium" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:gravity="bottom" android:baselineAligned="false"/>
+</LinearLayout>

@@ -21,7 +21,10 @@ import kotlinx.coroutines.ensureActive
 
 private fun Context.widgetPrefs() = getSharedPreferences("clubWidget", Context.MODE_PRIVATE)
 
-private val detailedProviders = listOf(PaceClubStatsWidget::class.java, OverviewClubStatsWidget::class.java)
+private val detailedProviders = listOf(
+    PaceClubStatsWidget::class.java, OverviewClubStatsWidget::class.java, LatestClubStatsWidget::class.java,
+    ConsistencyClubStatsWidget::class.java, TopClubStatsWidget::class.java
+)
 
 private fun Context.widgetIds(manager: AppWidgetManager) =
     (listOf(ClubStatsWidget::class.java, WideClubStatsWidget::class.java) + detailedProviders).flatMap {
@@ -118,6 +121,9 @@ open class ClubStatsWidget : AppWidgetProvider() {
 class WideClubStatsWidget : ClubStatsWidget()
 class PaceClubStatsWidget : ClubStatsWidget()
 class OverviewClubStatsWidget : ClubStatsWidget()
+class LatestClubStatsWidget : ClubStatsWidget()
+class ConsistencyClubStatsWidget : ClubStatsWidget()
+class TopClubStatsWidget : ClubStatsWidget()
 
 private fun renderStats(context: Context, manager: AppWidgetManager, id: Int, stats: WidgetStats?) {
     val options = manager.getAppWidgetOptions(id)
@@ -134,11 +140,14 @@ internal fun clubStatsViews(context: Context, stats: WidgetStats?, width: Int, p
                             height: Int = 0): RemoteViews {
     val detail = detailedProviders.any { it.name == provider }
     val overview = provider == OverviewClubStatsWidget::class.java.name && height !in 1..229
-    val showTrend = detail && width !in 1..224 && height !in 1..109 && stats?.samples?.isNotEmpty() == true
-    val wide = widgetIsWide(width, provider) || (detail && width == 0)
+    val compact = provider == LatestClubStatsWidget::class.java.name
+    val wide = widgetIsWide(width, provider) || (detail && !compact && width == 0)
+    val showTrend = detail && (compact || wide) && height !in 1..109 && stats?.samples?.isNotEmpty() == true
     val narrow = width in 1..144
     val views = RemoteViews(context.packageName, when {
         !showTrend -> R.layout.club_statistics
+        compact -> R.layout.club_latest
+        provider == TopClubStatsWidget::class.java.name -> R.layout.club_top
         overview -> R.layout.club_overview
         else -> R.layout.club_pace
     })
@@ -150,8 +159,13 @@ internal fun clubStatsViews(context: Context, stats: WidgetStats?, width: Int, p
     }
     views.setTextViewCompoundDrawablesRelative(R.id.widget_club, if (narrow) 0 else R.drawable.ic_race, 0, 0, 0)
     views.setTextViewText(R.id.widget_club, title ?: context.getString(R.string.app_name))
-    if (showTrend && stats != null) {
-        views.displayTrend(context, stats, overview)
+    if (showTrend) {
+        when (provider) {
+            LatestClubStatsWidget::class.java.name -> views.displayLatest(context, stats)
+            TopClubStatsWidget::class.java.name -> views.displayTop(context, stats, height)
+            ConsistencyClubStatsWidget::class.java.name -> views.displayTrend(context, stats, overview = false, consistency = true)
+            else -> views.displayTrend(context, stats, overview)
+        }
         return views
     }
     fun visible(view: Int, show: Boolean) = views.setViewVisibility(view, if (show) View.VISIBLE else View.GONE)

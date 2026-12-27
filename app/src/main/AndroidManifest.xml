@@ -39,6 +39,18 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_overview"/>
         </receiver>
+        <receiver android:name=".LatestClubStatsWidget" android:exported="false" android:label="@string/widget_result">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_latest"/>
+        </receiver>
+        <receiver android:name=".ConsistencyClubStatsWidget" android:exported="false" android:label="@string/widget_consistency">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_consistency"/>
+        </receiver>
+        <receiver android:name=".TopClubStatsWidget" android:exported="false" android:label="@string/widget_top">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_top"/>
+        </receiver>
         <service android:name=".RaceService" android:foregroundServiceType="dataSync"
             android:exported="false" android:stopWithTask="true"/>
         <activity android:name=".MainActivity" android:exported="true"
