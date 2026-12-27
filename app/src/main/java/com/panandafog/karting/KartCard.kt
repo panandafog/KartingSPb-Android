@@ -69,7 +69,7 @@ private fun DirectKartCard(number: String, close: () -> Unit) {
             samples.map { it.id }.toSet()).firstOrNull { it.number == number }
     }
     val pending = ranking == Load.Loading || pages == Load.Loading || metrics == Load.Loading
-    if (entry != null) KartCard(entry, days, pending, { retry++ }, close)
+    if (entry != null) KartCard(entry, days, pending, { retry++ }, false, close)
     else DetailPage(stringResource(R.string.kart, number), close) {
         Column(Modifier.padding(16.dp)) {
             if (pending) LoadingRows(4)
@@ -83,7 +83,8 @@ private fun DirectKartCard(number: String, close: () -> Unit) {
 }
 
 @Composable
-internal fun KartCard(entry: KartEntry, days: Int, pending: Boolean, retry: () -> Unit, close: () -> Unit) {
+internal fun KartCard(entry: KartEntry, days: Int, pending: Boolean, retry: () -> Unit,
+                      trends: Boolean, close: () -> Unit) {
     val book = LocalPilots.current
     val metrics = entry.metrics
     val heats = metrics?.heats.orEmpty()
@@ -127,6 +128,7 @@ internal fun KartCard(entry: KartEntry, days: Int, pending: Boolean, retry: () -
                         stringResource(R.string.kart_support, metrics.drivers ?: 0, metrics.comparisons ?: 0)).joinToString(" · "))
                     Caption(stringResource(R.string.adjusted_hint))
                 }
+                if (trends && !pending) item(key = "trends") { KartTrendBlock(entry.number, metrics?.trend) }
                 if (metrics != null && metrics.matches.isNotEmpty()) item(key = "direct") {
                     DirectComparison(entry.number, metrics.matches)
                 }
@@ -224,5 +226,34 @@ private fun ComparisonRow(label: String, value: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Text(value, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+@Composable
+private fun KartTrendBlock(number: String, trend: KartTrend?) {
+    var expanded by rememberSaveable(number) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalDivider()
+        Text(stringResource(R.string.kart_trend_title), style = MaterialTheme.typography.titleMedium)
+        val change = trend?.change
+        if (trend != null && change != null) {
+            Caption(stringResource(if (trend.daysPerWindow == 6) R.string.kart_trend_long else R.string.kart_trend_short))
+            ComparisonRow(stringResource(R.string.kart_trend_gap), kartPercent(change.percent))
+            ComparisonRow(stringResource(R.string.kart_trend_pilots), "${change.earlierDrivers} → ${change.recentDrivers}")
+            if (change.percent != 0.0) ComparisonRow(stringResource(R.string.kart_trend_agree),
+                stringResource(R.string.direct_votes, change.agreeing, change.opponents))
+            Caption(stringResource(R.string.kart_trend_note))
+        } else Caption(stringResource(R.string.kart_trend_none))
+        if (trend != null) {
+            TextButton({ expanded = !expanded }, Modifier.fillMaxWidth()) {
+                DisclosureLabel(stringResource(R.string.kart_trend_peers), expanded)
+            }
+            if (expanded) {
+                Caption(stringResource(R.string.kart_trend_peers_note))
+                trend.peers.forEach {
+                    ComparisonRow(stringResource(R.string.kart, it.number), stringResource(R.string.kart_trend_starts, it.heats))
+                }
+            }
+        }
     }
 }

@@ -528,4 +528,19 @@
     <string name="direct_note">Each driver counts once. The gap is the median of same-day differences. A negative gap favors the selected kart.</string>
     <string name="direct_time">%1$s s</string>
     <string name="direct_votes">%1$d of %2$d</string>
+    <string name="kart_trends">Kart trends</string>
+    <string name="kart_trends_help">Open a kart in the driver-adjusted rankings for one or two weeks. Pace changes and frequent opponents do not affect ranks.</string>
+    <string name="kart_trend_title">Kart trends · Experimental</string>
+    <string name="kart_trend_short">Last 3 complete days vs previous 3</string>
+    <string name="kart_trend_long">Last 6 complete days vs previous 6</string>
+    <string name="kart_trend_gap">Lap time change</string>
+    <string name="kart_trend_pilots">Drivers before and after</string>
+    <string name="kart_trend_agree">Peers with the same trend</string>
+    <string name="kart_trend_peers">Frequent opponents</string>
+    <string name="kart_trend_starts">Shared races: %1$d</string>
+    <string name="kart_trend_note">Negative means faster relative to the same karts. Driving order is matched. Drivers may differ between periods.</string>
+    <string name="kart_trend_peers_note">At least three shared races across multiple days. Kart classes may differ.</string>
+    <string name="kart_trend_none">Too few comparable races to estimate a pace change.</string>
+    <string name="kart_trend_row">Pace change · %1$s</string>
+    <string name="experimental_features">Experimental features</string>
 </resources>

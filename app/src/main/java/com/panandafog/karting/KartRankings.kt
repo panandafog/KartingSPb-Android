@@ -50,6 +50,7 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
     var previousAttempt by remember(key) { mutableStateOf(refresh to retry) }
     // Show single-request best times immediately. Only load the full fleet when details are requested.
     var details by remember(key) { mutableStateOf(false) }
+    val trends = settings.kartTrends && sort == Sort.ADJUSTED && days > 1
     val needsPages = details || sort != Sort.BEST || selected != null
     LaunchedEffect(key, needsPages, ids, refresh, retry) {
         if (!needsPages || ids.isEmpty()) return@LaunchedEffect
@@ -68,10 +69,10 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
             incomplete = result !is Load.Ready || result.items.size != ids.size
         } finally { busy = false }
     }
-    val analysis by key(book, days, useBox, method) {
+    val analysis by key(book, days, useBox, method, trends) {
         produceState<Load<KartMetrics>>(Load.Loading, pages, finishes, retry) {
             value = read {
-                withContext(Dispatchers.Default) { KartAnalysis.scores(club, days, pages.map { it.raw }, finishes, method = method) }
+                withContext(Dispatchers.Default) { KartAnalysis.scores(club, days, pages.map { it.raw }, finishes, method = method, trends = trends) }
             }
         }
     }
@@ -151,6 +152,9 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
                         if (adjusted) Caption(stringResource(R.string.kart_support, row.metrics?.drivers ?: 0, row.metrics?.comparisons ?: 0))
                         else if (row.average != null) Caption(stringResource(R.string.race_count, row.metrics?.count ?: 0))
                         else if (row.archiveBest == null && row.published.isNotEmpty()) Caption(stringResource(R.string.box_ranking))
+                        if (trends) row.metrics?.trend?.change?.let {
+                            Caption(stringResource(R.string.kart_trend_row, kartPercent(it.percent)))
+                        }
                     }) { selected = row.number }
                 }
             }
@@ -158,7 +162,7 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
     }
     selected?.let { number ->
         val entry = entries.firstOrNull { it.number == number }
-        if (entry != null) KartCard(entry, days, pending || busy, retryDetails) { selected = null }
+        if (entry != null) KartCard(entry, days, pending || busy, retryDetails, trends) { selected = null }
         else if (!pending) LaunchedEffect(number) { selected = null }
     }
 }

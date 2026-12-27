@@ -118,6 +118,28 @@ class KartFleetTest {
         check(KartAnalysis.rankedByPace(ranking(false), 3).map { it.number } == listOf("12", "11"))
     }
 
+    @Test fun trendsRequireOptInAndDoNotAlterRanks() {
+        val today = (now + 10800) / 86400 * 86400 - 10800
+        val live = listOf(6, 5, 3, 2).flatMap { day ->
+            (1..9).map { slot ->
+                val t = today - day * 86400 + slot * 1200
+                val rows = (1..4).mapNotNull { kart ->
+                    val pilot = slot - kart
+                    if (pilot !in 0..5) return@mapNotNull null
+                    saved(t, kart.toString(), if (kart == 1 && day <= 3) 29700 else 30000,
+                        (pilot + 1).toString()).drivers.single()
+                }
+                LiveFinish("test-$t", "Race", t, t, t + 300, rows)
+            }
+        }
+        val normal = KartAnalysis.scores(club, 7, emptyList(), live, now)
+        val enabled = KartAnalysis.scores(club, 7, emptyList(), live, now, trends = true)
+        check(normal.all { it.trend == null } && normal == enabled.map { it.copy(trend = null) })
+        val result = checkNotNull(enabled.first { it.id == "1" }.trend)
+        check(result.daysPerWindow == 3 && result.peers.map { it.heats } == listOf(20, 16, 12))
+        check(result.change == PaceShift(-1.0, 6, 6, 3, 3))
+    }
+
     @Test fun uncertainOverlapCannotInflateTheSample() {
         val start = now - 3600
         val saved = saved(start + 600, "7", 30000).copy(start = null)

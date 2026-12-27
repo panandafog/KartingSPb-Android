@@ -35,6 +35,10 @@ internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, update
             Toggle(R.string.race_banner, settings.banner, settings::showBanner)
             Caption(stringResource(R.string.race_banner_help))
         }
+        SettingsGroup(R.string.experimental_features) {
+            Toggle(R.string.kart_trends, settings.kartTrends, settings::showKartTrends)
+            Caption(stringResource(R.string.kart_trends_help))
+        }
         if (BuildConfig.DEBUG) {
             SettingsGroup(R.string.race_source) {
                 for (direct in listOf(true, false)) {

@@ -530,4 +530,19 @@
     <string name="direct_note">Один пилот даёт один голос. Показана медианная разница за один и тот же день. Минус означает, что выбранный карт быстрее.</string>
     <string name="direct_time">%1$s с</string>
     <string name="direct_votes">%1$d из %2$d</string>
+    <string name="kart_trends">Динамика картов</string>
+    <string name="kart_trends_help">В рейтинге с поправкой откройте карт за неделю или две. Сравнение темпа и частых соперников не влияет на места.</string>
+    <string name="kart_trend_title">Динамика карта · Эксперимент</string>
+    <string name="kart_trend_short">Последние 3 полных дня к предыдущим 3</string>
+    <string name="kart_trend_long">Последние 6 полных дней к предыдущим 6</string>
+    <string name="kart_trend_gap">Изменение времени круга</string>
+    <string name="kart_trend_pilots">Пилотов раньше и сейчас</string>
+    <string name="kart_trend_agree">Совпадение по направлению</string>
+    <string name="kart_trend_peers">Частые соперники</string>
+    <string name="kart_trend_starts">Общих заездов: %1$d</string>
+    <string name="kart_trend_note">Минус означает ускорение относительно тех же картов. Учитываем порядок заездов. Состав пилотов мог измениться.</string>
+    <string name="kart_trend_peers_note">Минимум три общих заезда в разные дни. Карты могут быть разных классов.</string>
+    <string name="kart_trend_none">Для оценки изменения темпа мало сопоставимых заездов.</string>
+    <string name="kart_trend_row">Изменение темпа · %1$s</string>
+    <string name="experimental_features">Экспериментальные функции</string>
 </resources>
