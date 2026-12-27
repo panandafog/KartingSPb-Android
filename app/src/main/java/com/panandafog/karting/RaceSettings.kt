@@ -47,7 +47,7 @@ internal fun List<DisplayField>.assign(slot: Int, field: DisplayField) = toMutab
 }.toList()
 
 internal class RaceSettings(private val prefs: SharedPreferences, private val sourceChanged: (Boolean) -> Unit) {
-    var preferBox by mutableStateOf(prefs.getBoolean("preferBox", true))
+    var preferBox by mutableStateOf(!BuildConfig.DEBUG || prefs.getBoolean("preferBox", true))
         private set
     var banner by mutableStateOf(prefs.getBoolean("banner", true))
         private set
@@ -62,7 +62,7 @@ internal class RaceSettings(private val prefs: SharedPreferences, private val so
         .toList().toMutableStateMap()
 
     fun chooseSource(box: Boolean) {
-        if (preferBox == box) return
+        if (!BuildConfig.DEBUG || preferBox == box) return
         preferBox = box
         prefs.edit { putBoolean("preferBox", box) }
         sourceChanged(box)

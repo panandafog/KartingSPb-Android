@@ -103,7 +103,7 @@ internal fun PilotDirectory(openPilot: (Long) -> Unit, page: PilotList = PilotLi
         items(matches.orEmpty(), key = { it.key }) { row ->
             Entry(row.name, row.best?.let(::lapTime), { PilotAvatar(row) }, {
                 Caption(listOfNotNull(if (row.me) stringResource(R.string.you) else null,
-                    row.id?.let { "#$it" }, row.person?.let { "Activity Box · $it" }).joinToString(" · "))
+                    row.id?.let { "#$it" }, row.person?.let { stringResource(R.string.pilot_club_number, it) }).joinToString(" · "))
             }) { row.id?.let(openPilot) ?: run { selected = row } }
         }
         if (!favorites && book.loading) item { LoadingRows(if (book.rows.isEmpty()) 5 else 1) }

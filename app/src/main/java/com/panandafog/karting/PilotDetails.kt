@@ -83,7 +83,7 @@ internal fun PilotRecords(row: PilotRow, records: PilotRecordsState, races: List
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Activity Box", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.pilot_club_stats), style = MaterialTheme.typography.titleMedium)
             diagnostics()?.Source(Provider.ACTIVITY_BOX)
             if (aliases.isNotEmpty()) Caption(aliases.joinToString(" · "))
             best?.let { PilotFact(stringResource(R.string.pilot_published), lapTime(it)) }

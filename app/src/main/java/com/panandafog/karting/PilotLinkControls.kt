@@ -62,7 +62,7 @@ private fun LinkPicker(row: PilotRow, close: () -> Unit) {
         LazyColumn {
             items(matches.orEmpty(), key = { it.key }) { candidate ->
                 Entry(candidate.name, null, { PilotAvatar(candidate) }, {
-                    Caption(candidate.id?.let { "#$it" } ?: "Activity Box · ${candidate.person}")
+                    Caption(candidate.id?.let { "#$it" } ?: stringResource(R.string.pilot_club_number, candidate.person.orEmpty()))
                 }) { pending = candidate }
             }
             if (book.loading) item { LoadingRows(2) }

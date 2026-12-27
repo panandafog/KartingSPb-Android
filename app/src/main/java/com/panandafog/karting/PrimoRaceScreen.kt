@@ -104,7 +104,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
             }
             // Keep the full web classification when the mobile roster cannot be linked reliably.
             if (rows.any { row -> row.link == null || mobile.none { it.member == row.link } }) {
-                item { Text("Apex Timing", style = MaterialTheme.typography.titleMedium) }
+                item { Text(stringResource(R.string.primo_full_standings), style = MaterialTheme.typography.titleMedium) }
                 items(rows) { row ->
                     val label = if (row.mine) row.name + " · " + stringResource(R.string.you) else row.name
                     Entry(label, row.best, {
