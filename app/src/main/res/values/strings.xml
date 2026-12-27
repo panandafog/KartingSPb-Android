@@ -40,7 +40,7 @@
     <string name="transfer">QR code for sign-in on another phone</string>
     <string name="profile_options">Profile menu</string>
     <string name="sign_in_qr">Sign-in QR code</string>
-    <string name="transfer_warning">Keep this code private. It grants access to your account. Do not show it at reception.</string>
+    <string name="transfer_warning">Do not share this QR code with anyone. It grants access to your account.</string>
     <string name="transfer_help">On your other phone, select this club and scan the code on the sign-in screen.</string>
     <string name="bad_scan">Scan the sign-in QR code from the ⋮ menu in your profile.</string>
     <string name="rejected">The club rejected this code. Open the sign-in QR code in the profile menu or sign in by email.</string>

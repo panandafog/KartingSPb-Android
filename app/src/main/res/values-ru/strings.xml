@@ -40,7 +40,7 @@
     <string name="transfer">QR для входа на другом телефоне</string>
     <string name="profile_options">Меню профиля</string>
     <string name="sign_in_qr">QR-код входа</string>
-    <string name="transfer_warning">Не показывайте этот код на ресепшене. Он даёт доступ к вашему аккаунту.</string>
+    <string name="transfer_warning">Никому не показывайте этот QR-код. Он даёт доступ к вашему аккаунту.</string>
     <string name="transfer_help">На другом телефоне выберите этот клуб и отсканируйте код на экране входа.</string>
     <string name="bad_scan">Отсканируйте QR-код входа из меню «⋮» в профиле.</string>
     <string name="rejected">Клуб отклонил код. Откройте QR-код входа в меню профиля или войдите по почте.</string>
