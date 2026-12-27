@@ -4,6 +4,54 @@ import kotlinx.coroutines.*
 import org.junit.Test
 
 class SnapshotsTest {
+    @Test fun profileAndWidgetShareOnlyThePendingReadForTheirClub() = runBlocking {
+        val cache = Snapshots<Club, String>(2, now = { 0L })
+        val reply = CompletableDeferred<String>()
+        var loads = 0
+        suspend fun refresh() = cache.refresh(Club.PREMIUM) { loads++; reply.await() }
+        val profile = async(start = CoroutineStart.UNDISPATCHED) { refresh() }
+        val widget = async(start = CoroutineStart.UNDISPATCHED) { refresh() }
+        check(cache.refresh(Club.PULKOVO) { "other" } == "other")
+        reply.complete("one")
+        check(profile.await() == "one" && widget.await() == "one" && loads == 1)
+        check(refresh() == "one" && loads == 2)
+    }
+
+    @Test fun invalidatedProfileCannotReappearAfterLogoutOrOverwriteAnEdit() = runBlocking {
+        val cache = Snapshots<Int, String>(2, lifetime = 60, now = { 0L })
+        val old = CompletableDeferred<String>()
+        val pending = async(start = CoroutineStart.UNDISPATCHED) { cache.refresh(1) { old.await() } }
+        cache.remove(1)
+        check(cache.refresh(1) { "another account" } == "another account")
+        old.complete("old")
+        check(runCatching { pending.await() }.exceptionOrNull() is CancellationException)
+        check(cache[1] == "another account")
+        val delayed = CompletableDeferred<String>()
+        val editing = async(start = CoroutineStart.UNDISPATCHED) { cache.refresh(1) { delayed.await() } }
+        cache[1] = "edited"
+        delayed.complete("old")
+        check(editing.await() == "edited" && cache[1] == "edited")
+    }
+
+    @Test fun cancelledScreenReleasesOtherReadersAndFailuresAreRetried() = runBlocking {
+        var clock = 0L
+        val cache = Snapshots<Int, String>(2, lifetime = 60, now = { clock })
+        cache[1] = "saved"
+        val first = launch(start = CoroutineStart.UNDISPATCHED) { cache.refresh(1) { awaitCancellation() } }
+        val other = async(start = CoroutineStart.UNDISPATCHED) { cache.refresh(1) { "second" } }
+        clock = 60
+        check(cache[1] == null)
+        first.cancelAndJoin()
+        check(withTimeout(2000) { other.await() } == "second" && cache[1] == "second")
+        val fail = CompletableDeferred<Unit>()
+        suspend fun fetch() = runCatching { cache.refresh(1) { fail.await(); error("offline") } }
+        val reader = async(start = CoroutineStart.UNDISPATCHED) { fetch() }
+        val waiter = async(start = CoroutineStart.UNDISPATCHED) { fetch() }
+        fail.complete(Unit)
+        check(reader.await().isFailure && waiter.await().isFailure && cache[1] == "second")
+        check(cache.refresh(1) { "new" } == "new")
+    }
+
     @Test fun recentReadsDoNotExtendExpiration() {
         var clock = 0L
         val cache = Snapshots<Int, String>(2, lifetime = 100, now = { clock })

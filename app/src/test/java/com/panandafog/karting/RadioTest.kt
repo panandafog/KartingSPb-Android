@@ -108,6 +108,14 @@ class RadioTest {
         check(tracker.update(board.copy(rows = listOf(driver.copy(laps = 0))), 2100) == RaceUpdate.END)
     }
 
+    @Test fun aLateFinishCannotOverrideANewerPartialRoster() {
+        val tracker = RaceTracker(target)
+        check(tracker.update(board.copy(rows = emptyList(), received = 3000), 3000) == RaceUpdate.LOST)
+        check(tracker.update(board.copy(state = BoxPhase.FINISHED, received = 2000), 3500) == RaceUpdate.IGNORED)
+        check(tracker.lost && tracker.board === board)
+        check(tracker.update(board.copy(received = 4000), 4000) == RaceUpdate.CURRENT)
+    }
+
     @Test fun splitFramesNeverReadBackTheOldTime() {
         val count = driver.copy(laps = 3)
         val time = count.copy(last = 32220, position = 2)

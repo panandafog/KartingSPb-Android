@@ -70,43 +70,76 @@ internal data class LiveFinish(
 
 // One recorder per upstream subscription, before fan-out to the screen and foreground service.
 internal class FinishRecorder {
+    // Keep confirmed fields together across incomplete packets. Only adjacent
+    // rows can confirm a new lap or a kart change.
+    private class Slot {
+        private var name: String? = null
+        private var count: Int? = null
+        private var best: Int? = null
+        var person: String? = null
+            private set
+        var bestKart: String? = null
+            private set
+        var conflicted = false
+            private set
+        val laps = mutableListOf<Lap>()
+
+        fun observe(row: LiveRow, previous: LiveRow?) {
+            if (conflicted) return
+            val label = row.name.takeUnless { it.isBlank() || it == "–" }
+            if ((name != null && label != null && name != label) ||
+                (person != null && row.person != null && person != row.person) ||
+                (row.hasLapCount && count?.let { row.laps < it } == true)) {
+                conflicted = true
+                person = null
+                bestKart = null
+                laps.clear()
+                return
+            }
+            name = label ?: name
+            person = row.person ?: person
+            if (row.hasLapCount) count = row.laps
+            if (row.best != null && row.best != best) {
+                bestKart = row.kart?.takeIf { previous?.kart == it || (best == null && previous == null) }
+                best = row.best
+            }
+        }
+    }
+
     private var previous: Board? = null
     private var firstSeen = 0L
     private var start: Long? = null
-    private val changes = mutableListOf<LiveFinish.KartChange>()
-    private val laps = mutableMapOf<String, MutableList<Lap>>()
-    private val bestKarts = mutableMapOf<String, String?>()
-    private val people = mutableMapOf<String, String>()
-    private val lastSeen = mutableMapOf<String, LiveRow>()
-    private val conflicts = mutableSetOf<String>()
+    private val changes = mutableListOf<Pair<String, LiveFinish.KartChange>>()
+    private val slots = mutableMapOf<String, Slot>()
 
     private fun reset() {
         previous = null
         start = null
         changes.clear()
-        laps.clear()
-        bestKarts.clear()
-        people.clear()
-        lastSeen.clear()
-        conflicts.clear()
+        slots.clear()
     }
 
     fun observe(board: Board): LiveFinish? {
+        // A transport error alone says nothing about a change of heat. The
+        // next real frame must still pass the source, age and identity checks.
+        if (board.disconnected) return null
+        val before = previous
+        if (before != null && board.received < before.received) return null
         val phase = board.phase?.let { board.state ?: it }
-        val heat = board.raceID
-        if (phase == null || board.disconnected || phase == BoxPhase.WAITING || heat.isNullOrBlank()) {
+        val heat = board.heatKey
+        if (phase == null || phase == BoxPhase.WAITING || heat.isNullOrBlank()) {
             reset()
             return null
         }
         if (phase != BoxPhase.RUNNING && phase != BoxPhase.PAUSED && phase != BoxPhase.FINISHED) return null
         if (board.rows.isEmpty()) return null
-        val before = previous
         val byId = before?.rows.orEmpty().associateBy { it.id }
-        val continuous = before != null && before.raceID == heat &&
+        val continuous = before != null && before.sameHeat(board) &&
             (start == null || board.actualStart == null || start == board.actualStart) &&
             board.received - before.received in 0..90_000 && board.rows.any { row ->
                 val old = byId[row.id]
-                row.id.toLongOrNull() != null && old != null && row.laps >= old.laps
+                (row.id.toLongOrNull() ?: 0) > 0 && old != null &&
+                    (!row.hasLapCount || !old.hasLapCount || row.laps >= old.laps)
             }
         if (!continuous) {
             reset()
@@ -116,30 +149,20 @@ internal class FinishRecorder {
         if (start == null) start = board.actualStart
         for (row in board.rows) {
             val id = row.id
-            if (id.toLongOrNull() == null) continue
+            if ((id.toLongOrNull() ?: 0) <= 0) continue
             val old = byId[id]?.takeIf { continuous }
-            row.person?.let { person ->
-                if (people.getOrPut(id) { person } != person) conflicts.add(id)
-            }
-            // A slot can disappear for a few frames and return with another driver.
-            val known = lastSeen.put(id, row)
-            if (known != null && (known.laps > row.laps ||
-                    (known.name != "–" && row.name != "–" && known.name != row.name))) conflicts.add(id)
-            if (id in conflicts) {
-                laps.remove(id)
-                bestKarts.remove(id)
-                continue
-            }
-            val kart = row.kart?.takeIf { old == null || it == old.kart }
-            if (old == null || old.best != row.best) bestKarts[id] = kart
-            if (old != null && old.laps > 0 && row.hasLapCount && old.kart != null && row.kart != null &&
+            val slot = slots.getOrPut(id) { Slot() }
+            slot.observe(row, old)
+            if (slot.conflicted) continue
+            if (old != null && old.hasLapCount && old.laps > 0 && row.hasLapCount && old.kart != null && row.kart != null &&
                 old.kart != row.kart && changes.size < 500) {
-                changes.add(LiveFinish.KartChange(row.name, row.laps, old.kart, row.kart))
+                changes.add(id to LiveFinish.KartChange(row.name, row.laps, old.kart, row.kart))
             }
             if (old == null || !old.hasLapCount || !row.hasLapCount || row.laps != old.laps + 1) continue
             val ms = row.last?.takeIf { it > 0 } ?: continue
-            val recorded = laps.getOrPut(id) { mutableListOf() }
+            val recorded = slot.laps
             if (recorded.size < 500 && row.laps > (recorded.lastOrNull()?.number ?: 0)) {
+                val kart = row.kart?.takeIf { it == old.kart }
                 val info = LiveLapInfo(kart, row.gap, row.gapLaps, row.interval, row.intervalLaps)
                 recorded.add(Lap(row.laps, lapTime(ms), row.position?.toString(), null, true, ms, live = info))
             }
@@ -147,12 +170,14 @@ internal class FinishRecorder {
         previous = board
         if (phase != BoxPhase.FINISHED) return null
         val results = board.rows.map { row ->
+            val slot = slots[row.id]
             Driver(row.position?.toString() ?: "–", row.name, row.kart, row.best?.let(::lapTime),
                 row.laps.takeIf { row.hasLapCount }, row.gap?.let(::lapTime), row.average?.let(::lapTime),
-                laps[row.id].orEmpty().toList(), bestKart = bestKarts[row.id],
-                person = (row.person ?: people[row.id]).takeUnless { row.id in conflicts })
+                slot?.laps.orEmpty().toList(), bestKart = slot?.bestKart,
+                person = if (slot == null) row.person else slot.person)
         }
-        val finish = LiveFinish(heat, board.title, start, firstSeen, board.received / 1000, results, changes.toList())
+        val finish = LiveFinish(heat, board.title, start, firstSeen, board.received / 1000, results,
+            changes.mapNotNull { (id, change) -> change.takeIf { slots[id]?.conflicted == false } })
         reset()
         return finish
     }

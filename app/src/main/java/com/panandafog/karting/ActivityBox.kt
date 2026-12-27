@@ -1,13 +1,15 @@
 package com.panandafog.karting
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-class Rejected(val status: Int? = null) : IOException()
+class Rejected(val status: Int? = null, val invalidCode: Boolean = status == null) : IOException()
 private class RateLimited : IOException()
 
 internal class EmailChallenge(val session: BoxSession, val email: String)
@@ -36,7 +38,13 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
     private fun confirm(club: BoxClub, code: String, previous: BoxSession? = null,
                         challenge: EmailChallenge? = null): BoxSession {
         val session = challenge?.session ?: start(club)
-        val response = request(club.step("login", session.data, code = code))
+        val response = try {
+            request(club.step("login", session.data, code = code))
+        } catch (error: Rejected) {
+            // A forbidden profile or an unavailable catalogue is not a rejected sign-in.
+            if (error.status == 401) throw Rejected(401, invalidCode = true)
+            throw error
+        }
         return BoxSession(club, club.step("confirm", session.data, response, code = code,
             previous = previous?.data, email = challenge?.email), code)
     }
@@ -47,15 +55,30 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
     }
 
     // A read may renew once. A failed login, forbidden route or transport error never replays credentials.
-    fun <T> withRenewal(current: BoxSession, fetch: (BoxSession) -> T): Pair<BoxSession, T> {
-        return try {
-            current to fetch(current)
+    suspend fun <T> withRenewal(
+        current: BoxSession,
+        retryRead: Boolean = false,
+        checkSession: () -> Unit = {},
+        onRenewed: suspend (BoxSession) -> Unit = {},
+        fetch: (BoxSession) -> T
+    ): Pair<BoxSession, T> {
+        val provider = ProviderRequests(current.club.key)
+        suspend fun read(): T {
+            checkSession()
+            return withContext(Dispatchers.IO) { fetch(current) }
+        }
+        val renewed = try {
+            return current to if (retryRead) provider.readWithRetry { read() } else read()
         } catch (e: Rejected) {
             val code = current.code
-            if (code == null || !ProviderRequests(current.club.key).failure(e.status, authenticated = true).renew) throw e
-            val renewed = confirm(current.club, code, current)
-            renewed to fetch(renewed)
+            if (code == null || !provider.failure(e.status, authenticated = true).renew) throw e
+            checkSession()
+            withContext(Dispatchers.IO) { confirm(current.club, code, current) }
         }
+        // A successful sign-in is independent of the second GET. Keep it even
+        // if that request times out, is cancelled or cannot be parsed.
+        onRenewed(renewed)
+        return renewed to withContext(Dispatchers.IO) { fetch(renewed) }
     }
 
     internal fun guestCatalogue(club: BoxClub): BoxSession {
@@ -286,7 +309,7 @@ private fun sendBytes(call: JSONObject, image: Boolean = false, pdf: Boolean = f
         if (status == 429) throw RateLimited()
         if (status == 401 || status == 403 || (payload != null && status == 400)) throw Rejected(status)
         if (image && (status == 404 || status == 410)) return byteArrayOf()
-        if (status !in 200..299) throw IOException()
+        if (status !in 200..299) throw ProviderReadFailure(status, connection.getHeaderField("Retry-After") != null)
         return connection.inputStream.use { input ->
             input.readBounded(connection.contentLengthLong, if (image) MAX_PHOTO_BYTES else MAX_PAGE_BYTES)
         }

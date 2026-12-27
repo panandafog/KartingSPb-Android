@@ -13,14 +13,7 @@ internal fun Board.fresh(now: Long) =
     !disconnected && now - received in -2000L..90_000L && (expiresAt == null || now < expiresAt)
 
 internal data class DisplayTarget(val club: Club, val initial: Board, val driver: LiveRow, val primoOwner: PrimoPilot? = null) {
-    fun sameHeat(board: Board): Boolean {
-        if (initial.raceID != board.raceID || (initial.phase == null) != (board.phase == null)) return false
-        if (initial.phase != null && initial.actualStart != null && board.actualStart != null &&
-            initial.actualStart != board.actualStart) return false
-        if (board.raceID == null && (initial.title != board.title || initial.started != board.started)) return false
-        if (initial.state == BoxPhase.FINISHED && board.state != BoxPhase.FINISHED) return false
-        return true
-    }
+    fun sameHeat(board: Board) = initial.sameHeat(board)
 
     fun resolve(board: Board): LiveRow? {
         if (!sameHeat(board)) return null
@@ -148,9 +141,9 @@ internal suspend fun detect(feed: ClubFeed, book: PilotBook, account: BoxAccount
             delay(1000)
             continue
         }
-        if (heat != board.raceID || board.phase == null ||
+        if (heat != board.heatKey || board.phase == null ||
             (started != null && board.actualStart != null && started != board.actualStart)) {
-            heat = board.raceID
+            heat = board.heatKey
             started = null
             nextLookup = 0
             secondary = null

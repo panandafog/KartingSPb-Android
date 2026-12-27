@@ -87,13 +87,20 @@ internal object Primo {
         JSONObject(call("kartPage", JSONObject().put("start", start).put("html", html)
             .put("cursor", state?.opt("next")).put("samples", state?.optJSONArray("samples"))))
 
-    fun polling() = flow {
+    fun polling(read: suspend (String) -> String = { PublicReads.load(club, it).decodeToString() }) = flow {
         TimingStream(club.key, direct = false).use { stream ->
             var poll = stream.poll(null)
             while (currentCoroutineContext().isActive) {
-                val response = PublicReads.load(club, poll.getString("url")).decodeToString()
+                val response = read(poll.getString("url"))
                 poll = stream.poll(response)
-                poll.value("payload")?.let { stream.apply(it) }?.let { emit(it) }
+                val payload = poll.optString("payload")
+                if (payload.isEmpty()) {
+                    // HTTP 200 without a delta keeps the transport alive. An
+                    // explicit "init|n" is still handled as a real grid reset.
+                    emit(Board("", emptyList(), null, state = BoxPhase.WAITING, heartbeat = true))
+                } else {
+                    stream.apply(payload)?.let { emit(it) }
+                }
                 delay(10_000)
             }
         }

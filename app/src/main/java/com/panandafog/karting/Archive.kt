@@ -55,7 +55,7 @@ object Archive {
             load(club, route, id)
         } catch (e: IOException) {
             ensureActive()
-            if (route.kartChrono || !club.requests.failure((e as? PublicReadFailure)?.status,
+            if (route.kartChrono || !club.requests.failure((e as? ProviderReadFailure)?.status,
                     malformed = e is InvalidArchive).alternate) throw e
             load(club, route, id, accept = "application/json")
         }

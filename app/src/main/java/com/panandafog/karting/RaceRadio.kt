@@ -171,16 +171,19 @@ internal class RaceTracker(val target: DisplayTarget) {
 
     private var confirmedPerson = driver.person
     private var confirmedStart = board.actualStart
+    private var lastReceived = board.received
     private var missingSince: Long? = null
     fun missingExpired(now: Long) = missingSince?.let { now - it >= 10_000 } == true
 
     fun update(next: Board, now: Long): RaceUpdate {
         if (missingExpired(now)) return RaceUpdate.END
-        if (!next.disconnected && next.received < board.received) return RaceUpdate.IGNORED
+        if (!next.disconnected && next.received < lastReceived) return RaceUpdate.IGNORED
         if (next.disconnected || !next.fresh(now)) {
             lost = true
             return RaceUpdate.LOST
         }
+        // Missing driver rows are still newer evidence than the last confirmed board.
+        lastReceived = next.received
         if (next.phase != null && confirmedStart != null && next.actualStart != null &&
             next.actualStart != confirmedStart) return RaceUpdate.END
         val row = target.resolve(next)
@@ -224,5 +227,7 @@ internal fun Board.isNextHeat(current: Board?, now: Long): Boolean {
     if (current == null || current.state == BoxPhase.WAITING || current.state == BoxPhase.STOPPED) return true
     if (current.raceID == null || (current.phase == null) != (phase == null)) return false
     return current.raceID != raceID ||
+        // A new connection can assign a different local key to the same race.
+        (current.streamId == streamId && localHeatKey != null && current.localHeatKey != null && localHeatKey != current.localHeatKey) ||
         (current.actualStart != null && actualStart != null && actualStart > current.actualStart)
 }

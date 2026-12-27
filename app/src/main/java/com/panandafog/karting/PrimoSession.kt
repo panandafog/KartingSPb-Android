@@ -5,6 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 
 internal class PrimoDenied : IOException()
@@ -74,6 +75,13 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
     var ranking: JSONObject? = null
         private set
 
+    private fun Response.checkSession(login: HttpUrl) {
+        val redirect = if (isRedirect) header("Location")?.let { request.url.resolve(it) } else null
+        if (code == 401 || redirect != null && redirect.isHttps && redirect.host == login.host &&
+            redirect.port == login.port && redirect.encodedPath == login.encodedPath
+        ) throw PrimoExpired()
+    }
+
     private fun request(url: String, form: JSONObject? = null, referer: String? = null, password: String? = null,
                         mobile: Boolean = false): String {
         val target = url.cabinetUrl(mobile)
@@ -89,9 +97,8 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
                 .header("Referer", requireNotNull(referer)).header("Origin", "https://" + target.host)
         }
         transport.newCall(request.build()).execute().use { response ->
-            val redirect = response.header("Location")?.let { target.resolve(it) }
-            if (response.code == 401 || response.isRedirect && redirect?.encodedPath == login.encodedPath) throw PrimoExpired()
-            if (!response.isSuccessful) throw IOException("Primo HTTP ${response.code}")
+            response.checkSession(login)
+            if (!response.isSuccessful) throw ProviderReadFailure(response.code, response.header("Retry-After") != null)
             val body = response.body?.bounded()?.string() ?: throw IOException()
             if (target != login && (body.contains("class=\"login_form ax-form\"") || body.trim() == "not_log")) throw PrimoExpired()
             return body
@@ -111,18 +118,36 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
     }
 
     private fun persist() {
-        if (remember) storage.write(requireNotNull(credentials).put("cookies", jar.snapshot()))
+        if (!remember) return
+        val previous = requireNotNull(credentials)
+        val cookies = jar.snapshot()
+        if (previous.optJSONArray("cookies")?.toString() == cookies.toString()) return
+        val updated = JSONObject(previous.toString()).put("cookies", cookies)
+        try {
+            storage.write(updated)
+            credentials = updated
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The login is already saved. Keep the new cookies in memory and retry on the next read.
+        }
     }
 
     fun signIn(login: String, password: String, save: Boolean): JSONObject {
-        val result = authenticate(login, password)
-        val data = JSONObject().put("login", login).put("password", password).put("memberID", result.getString("memberID"))
-        storage.write(if (save) data.put("cookies", jar.snapshot()) else null)
-        resetMobile()
-        credentials = data
-        remember = save
-        ranking = result
-        return result
+        val previous = jar.snapshot()
+        try {
+            val result = authenticate(login, password)
+            val data = JSONObject().put("login", login).put("password", password).put("memberID", result.getString("memberID"))
+            storage.write(if (save) data.put("cookies", jar.snapshot()) else null)
+            resetMobile()
+            credentials = data
+            remember = save
+            ranking = result
+            return result
+        } catch (e: Exception) {
+            jar.restore(loginUrl, previous)
+            throw e
+        }
     }
 
     fun signOut() {
@@ -144,14 +169,15 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
         return verify(authenticate(saved.getString("login"), saved.getString("password")))
     }
 
-    fun restore(): JSONObject? {
+    suspend fun restore(): JSONObject? {
         val saved = storage.read() ?: return null
         resetMobile()
         credentials = saved
         remember = true
         jar.restore(loginUrl, saved.optJSONArray("cookies"))
         return try {
-            val result = try { verify(readRanking()) } catch (_: PrimoExpired) { renew() }
+            val restored = try { Club.PRIMO.requests.readWithRetry { readRanking() } } catch (_: PrimoExpired) { null }
+            val result = restored?.takeIf { it.getString("memberID") == saved.getString("memberID") } ?: renew()
             persist()
             ranking = result
             result
@@ -161,7 +187,7 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
         }
     }
 
-    private fun <T> authorized(read: (JSONObject) -> T): T {
+    private inline fun <T> authorized(read: (JSONObject) -> T): T {
         val config = ranking ?: throw PrimoExpired()
         val result = try {
             read(config)
@@ -171,6 +197,7 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
                 throw e
             }
             ranking = renewed
+            persist()
             read(renewed)
         }
         persist()
@@ -183,10 +210,11 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
         cabinet("page", JSONObject().put("html", response).put("searched", fields.getString("search").isNotEmpty()))
     }
 
-    fun profile(linkedID: String? = null): JSONObject = authorized { config ->
+    suspend fun profile(linkedID: String? = null): JSONObject = authorized { config ->
         val params = JSONObject().put("memberID", linkedID ?: config.getString("memberID")).put("own", linkedID == null)
         val url = cabinet("member", params).getString("url")
-        cabinet("profile", params.put("html", request(url)))
+        val html = Club.PRIMO.requests.readWithRetry { request(url) }
+        cabinet("profile", params.put("html", html))
     }
 
     fun card() = authorized { cabinet("card", JSONObject().put("html", request(routes.getString("dashboard")))) }
@@ -263,6 +291,7 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
 
     fun photo(url: String) = authorized {
         client.newCall(Request.Builder().url(url.cabinetUrl()).header("Accept", "image/*").build()).execute().use { response ->
+            response.checkSession(loginUrl)
             val body = response.body ?: throw IOException()
             if (!response.isSuccessful || body.contentType()?.type != "image") throw IOException()
             body.bounded(MAX_PHOTO_BYTES).bytes()

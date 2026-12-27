@@ -67,7 +67,21 @@ internal class ProviderRequests(private val track: String) {
     }
 }
 
-internal class PublicReadFailure(val status: Int) : IOException("HTTP $status")
+internal class ProviderReadFailure(val status: Int, val backoff: Boolean = false) : IOException("HTTP $status")
+
+// Wrap a single idempotent GET, never a login or the whole session renewal.
+internal suspend fun <T> ProviderRequests.readWithRetry(read: suspend () -> T): T {
+    currentCoroutineContext().ensureActive()
+    return try {
+        read()
+    } catch (error: IOException) {
+        val response = error as? ProviderReadFailure
+        val transient = error is SocketTimeoutException || error is ConnectException
+        if (response?.backoff == true || (response == null && !transient)) throw error
+        delay(failure(response?.status, transient = transient).retryMillis ?: throw error)
+        read()
+    }
+}
 
 internal object PublicReads {
     private val portraits = PortraitArchive()
@@ -78,7 +92,7 @@ internal object PublicReads {
         val request = Request.Builder().url(url).header("Accept", accept).build()
         fun read() = client.newCall(request).execute().use {
             if (it.code == 429) portraits.pause(request.url.host, it.header("Retry-After"))
-            if (!it.isSuccessful) throw PublicReadFailure(it.code)
+            if (!it.isSuccessful) throw ProviderReadFailure(it.code, it.header("Retry-After") != null)
             it.body?.bounded()?.bytes() ?: throw IOException("Empty archive response")
         }
         currentCoroutineContext().ensureActive()
@@ -86,13 +100,6 @@ internal object PublicReads {
             // No retries for optional evidence. Avoid contending with visible screens.
             return portraits.load(request.url.host, "${club.key}:$accept:$url", budget, ::read)
         }
-        return try {
-            read()
-        } catch (error: IOException) {
-            val decision = club.requests.failure((error as? PublicReadFailure)?.status,
-                transient = error is SocketTimeoutException || error is ConnectException)
-            delay(decision.retryMillis ?: throw error)
-            read()
-        }
+        return club.requests.readWithRetry { read() }
     }
 }

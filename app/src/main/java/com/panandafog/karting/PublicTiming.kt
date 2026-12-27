@@ -22,7 +22,21 @@ data class Board(val title: String, val rows: List<LiveRow>, val lastPassing: Lo
                  val phase: BoxPhase? = null, val raceID: String? = null, val expiresAt: Long? = null,
                  val started: Long? = null, val fastest: Int? = null, val remaining: Int? = null,
                  val seconds: Int? = null, val state: BoxPhase? = phase, val received: Long = System.currentTimeMillis(),
-                 val elapsed: Int? = null, val actualStart: Long? = started)
+                 val elapsed: Int? = null, val actualStart: Long? = started,
+                 val localHeatKey: String? = null, val streamId: Long? = null, val heartbeat: Boolean = false) {
+    val heatKey get() = localHeatKey ?: raceID
+
+    fun sameHeat(next: Board) = localHeatKey == next.localHeatKey && samePublishedHeat(next)
+
+    // A provider can reuse these fields. Participant and history lookups
+    // always require the local boundary checked by sameHeat as well.
+    internal fun samePublishedHeat(next: Board): Boolean {
+        if (raceID != next.raceID || (phase == null) != (next.phase == null)) return false
+        if (phase != null && actualStart != null && next.actualStart != null && actualStart != next.actualStart) return false
+        if (raceID == null && (title != next.title || started != next.started)) return false
+        return state != BoxPhase.FINISHED || next.state == BoxPhase.FINISHED
+    }
+}
 
 object PublicTiming {
     suspend fun profile(club: Club, id: Long): PilotProfile = withContext(Dispatchers.IO) {
