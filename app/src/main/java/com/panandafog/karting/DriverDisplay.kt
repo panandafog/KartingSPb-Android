@@ -75,9 +75,10 @@ internal fun liveGapLabel(milliseconds: Int?, laps: Int?) = milliseconds?.let { 
     ?: laps?.let { pluralStringResource(R.plurals.gap_laps, it, it) }
 
 @Composable
-internal fun LapProgress(row: LiveRow, now: Long) {
-    val fraction = row.lapFraction(now) ?: return
-    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+internal fun LapProgress(row: LiveRow, previewAt: Long? = null) {
+    val end = row.lapEnd ?: return
+    val clock = if (previewAt == null) rememberLapClock(end) else rememberUpdatedState(previewAt)
+    LinearProgressIndicator(progress = { row.lapFraction(clock.value) ?: 0f }, modifier = Modifier.fillMaxWidth())
 }
 
 @Composable
@@ -150,7 +151,9 @@ internal fun DisplayWindow(activity: Activity, settings: RaceSettings, board: Bo
                     .padding(vertical = 8.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp)
             } else if (readings?.current == true) {
-                Box(Modifier.padding(vertical = 8.dp)) { LapProgress(row, now) }
+                Box(Modifier.padding(vertical = 8.dp)) {
+                    LapProgress(row, previewAt = if (club == null) now else null)
+                }
             }
         }
     }

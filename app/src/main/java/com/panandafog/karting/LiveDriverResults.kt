@@ -88,7 +88,7 @@ internal fun LiveDriverPage(target: DisplayTarget, now: Long, disconnected: Bool
                     }
                 }
                 row.kartModel?.let { Caption(it) }
-                if (canDisplay && !readings.finished) LapProgress(row, now)
+                if (canDisplay && !readings.finished) LapProgress(row)
                 val times = listOf(LAST, BEST, AVERAGE, PREVIOUS).mapNotNull(readings::read)
                 if (times.isNotEmpty() && summary.isNotEmpty()) HorizontalDivider()
                 times.forEach { ResultFact(it) }
