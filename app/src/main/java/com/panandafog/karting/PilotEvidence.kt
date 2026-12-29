@@ -11,7 +11,8 @@ internal class PilotEvidence(private val directory: File, private val club: Club
     private val indexFile get() = AtomicFile(directory.resolve("pilot-results-${club.key}"))
     private val pairFile get() = AtomicFile(directory.resolve("pilot-pairs-${club.key}"))
     private var loaded = false
-    private var index: String? = null
+    var index: String? = null
+        private set
     private var pairs = emptyList<PilotRow>()
     private var dirty = false
 

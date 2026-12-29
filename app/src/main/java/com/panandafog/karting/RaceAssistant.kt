@@ -136,7 +136,7 @@ internal object RaceAssistant {
         val selection = book.myArchiveId
         return waitForRace(club, book.radioScope, selection, LiveHub.boards(club), {
             book.account.sessionScope(club) === revision && (book.signedIn || book.myArchiveId == selection)
-        }) { feed, _ -> detect(feed, book, book.account) }
+        }) { feed, _ -> detect(feed, book, book.account, waiting = true) }
     }
 
     fun waitForNextDriver(club: Club, current: Board?): Boolean {

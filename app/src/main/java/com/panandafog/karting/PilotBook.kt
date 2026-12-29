@@ -41,6 +41,11 @@ internal data class PilotRow(
 
 internal val LocalPilots = staticCompositionLocalOf<PilotBook> { error("No active club") }
 
+private val archiveClock = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+internal fun Race.archiveStart() = runCatching {
+    LocalDateTime.parse("$date $time", archiveClock).atZone(ProgressRun.moscow).toEpochSecond()
+}.getOrNull()
+
 // One per club, recreated on an account change. Private history and account details stay in memory.
 internal class PilotBook(context: Context, val club: Club, val account: BoxAccount) {
     val radioScope = Any()
@@ -65,6 +70,27 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
     val ownerPerson get() = owner?.person
     val myArchiveId get() = if (signedIn) rows.singleOrNull { it.me && it.person == owner?.person && it.person != null }?.id else selected?.id
     val identified get() = signedIn || selected?.id != null
+
+    // A one-shot read for the engineer. Never persist an inferred link or change link preferences.
+    suspend fun previousEngineerId(person: String): Long? {
+        val session = target ?: return null
+        val revision = account.sessionScope(club)
+        val cached = lock.withLock {
+            withContext(Dispatchers.IO) { evidence.restore(); evidence.index }
+        }
+        return withContext(PortraitReads(18)) {
+            previousEngineerPilot(club, person, cached, rankings = {
+                if (account.sessionScope(club) === revision) account.rankings(session, 7) else null
+            }, history = { Archive.races(club, it, publicCatalog = true).races },
+                drivers = { Archive.results(club, it, publicCatalog = true) })
+        }?.takeIf { account.sessionScope(club) === revision }
+    }
+
+    fun acceptsEngineerId(person: String, id: Long): Boolean {
+        fun conflicts(row: PilotRow) = row.id == id && row.person != null && row.person != person
+        return (ownerPerson == null || ownerPerson == person) && rows.none(::conflicts) &&
+            choices.links.none { conflicts(it) || (it.person == person && it.id != id) }
+    }
 
     suspend fun ownerId(): String? {
         if (target != null && owner == null) {
@@ -185,11 +211,7 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
 
     suspend fun observe(race: Race, drivers: List<Driver>, fetchRankings: Boolean = true,
                         verifyHistory: Boolean = true) {
-        val timestamp = runCatching {
-            LocalDateTime.parse(race.date + " " + race.time, DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
-                .atZone(ZoneId.of("Europe/Moscow")).toEpochSecond()
-        }.getOrNull()
-        observe(race.id, timestamp, drivers, fetchRankings, verifyHistory)
+        observe(race.id, race.archiveStart(), drivers, fetchRankings, verifyHistory)
     }
 
     suspend fun observe(heat: Long, timestamp: Long?, drivers: List<Driver>, fetchRankings: Boolean = true,

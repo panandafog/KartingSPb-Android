@@ -45,8 +45,9 @@ struct DirectoryInput: Decodable {
         let best, position: Int?
     }
 
-    enum Operation: String, Decodable { case recent, pilotDay, directory, candidates, filter, portraits, leaderboard, lookup }
+    enum Operation: String, Decodable { case recent, pilotDay, directory, candidates, filter, portraits, leaderboard, lookup, engineer }
     let lookup: PilotLookupBridge?
+    let proofs: [PilotLookupBridge.Proof]?
     let standings: [Standing]?
     let operation: Operation
     let html: String?
@@ -72,6 +73,8 @@ struct DirectoryInput: Decodable {
     func run(track: RaceTrack) throws -> Data {
         let encoder = JSONEncoder()
         switch operation {
+        case .engineer:
+            return try encoder.encode(engineer(track))
         case .lookup:
             guard let lookup else { throw ArchiveError.format }
             return try encoder.encode(lookup.run(self, track: track))
@@ -154,6 +157,50 @@ struct DirectoryInput: Decodable {
         ([records].compactMap { $0 } + (raceRecords ?? [])).flatMap {
             (try? JSONDecoder().decode([ActivityBoxPilotRanking].self, from: Data($0.utf8))) ?? []
         }
+    }
+
+    private struct EngineerPlan: Encodable {
+        let slots: [Int]
+        var archive: Int?
+    }
+
+    // Read the per-club index without updating it or recording a profile link.
+    private func engineer(_ track: RaceTrack) throws -> EngineerPlan {
+        struct CachedRankings: Decodable {
+            let scope: RaceTrack?
+            let rankings: [PilotResultIndex.Result]
+        }
+        guard let person = owner?.member(track)?.id else { throw ArchiveError.format }
+        var cached: [PilotResultIndex.Result] = []
+        if let cachedIndex, let index = try? JSONDecoder().decode(CachedRankings.self, from: Data(cachedIndex.utf8)),
+           index.scope == nil || index.scope == track {
+            cached = index.rankings
+        }
+
+        // Select slots independently so a weekly refresh cannot displace conflicting cached results.
+        let fresh = rankings
+        let previous = Set(cached.lazy.filter { $0.personID == person && $0.lap > 0 }.map(\.date))
+        let recent = Set(fresh.lazy.filter { $0.pilotID == person && ($0.lapTime ?? 0) > 0 }.compactMap(\.recordedAt))
+        let slots = Set(previous.sorted(by: >).prefix(2)).union(recent.sorted(by: >).prefix(2))
+        let seconds = slots.compactMap { Int(exactly: $0.timeIntervalSince1970.rounded(.towardZero)) }
+        var plan = EngineerPlan(slots: Set(seconds).sorted(by: >))
+        guard let proofs, !proofs.isEmpty, !plan.slots.isEmpty else { return plan }
+        let heats = proofs.compactMap { $0.details(track) }
+        guard heats.count == proofs.count else { return plan }
+
+        // Include everyone in the selected slots. A second account can invalidate an otherwise exact match.
+        var evidence = fresh.filter { $0.recordedAt.map(slots.contains) ?? false }
+        evidence += cached.filter { slots.contains($0.date) }.map {
+            ActivityBoxPilotRanking(position: 0, participant: $0.name, profileID: .init($0.personID), kart: $0.kart,
+                                    date: $0.date.formatted(.iso8601), score: ArchiveTime.formatted($0.lap))
+        }
+        let pilots = heats.flatMap(\.drivers).compactMap { row in
+            row.profile.map { Pilot(reference: $0, name: row.name, nickname: row.nickname) }
+        }
+        let lookup = PilotLookup(track: track, start: slots.max(), scope: .personalRace)
+        let links = lookup.links(for: pilots, heats: heats, records: evidence)
+        plan.archive = links.first { $0.activityBox.id == person }?.archive.reference.id
+        return plan
     }
 
     private func directory(_ track: RaceTrack) throws -> Data {

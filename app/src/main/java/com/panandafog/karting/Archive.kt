@@ -39,8 +39,8 @@ enum class Club(val key: String, val title: Int) {
 data class Page(val races: List<Race>, val next: Long?)
 
 object Archive {
-    suspend fun races(club: Club, before: Long? = null): Page = withContext(Dispatchers.IO) {
-        val page = JSONObject(load(club, club.requests.archive(0, before), 0, before))
+    suspend fun races(club: Club, before: Long? = null, publicCatalog: Boolean = false): Page = withContext(Dispatchers.IO) {
+        val page = JSONObject(load(club, club.requests.archive(0, before, publicCatalog), 0, before))
         val rows = page.getJSONArray("races").rows().map {
             Race(it.getLong("id"), it.getString("name"), it.getString("date"), it.getString("time"), it.count(), it.text("configuration"), it.optJSONObject("primo"))
         }

@@ -119,30 +119,75 @@ private suspend fun <T> optionalEvidence(read: suspend () -> T): T? = try {
 } catch (_: Exception) { null }
 
 // Keep optional lookups off the socket collector. Never transfer evidence between heats.
-internal suspend fun detect(feed: ClubFeed, book: PilotBook, account: BoxAccount) {
+internal suspend fun detect(feed: ClubFeed, book: PilotBook, account: BoxAccount, waiting: Boolean = false) {
     val club = book.club
     val target = account.signedIn(club)
+    val manual = waiting && target != null
+    val revision = account.sessionScope(club)
+    detectPilot(feed, club, manual,
+        owner = if (target == null) null else suspend {
+            if (manual) book.ownerPerson ?: account.cachedMember(target)?.personId ?: account.member(target).personId
+            else book.ownerId()
+        },
+        archiveId = { book.myArchiveId },
+        previous = { book.previousEngineerId(it) },
+        accepts = { person, id -> account.sessionScope(club) === revision && book.acceptsEngineerId(person, id) },
+        rankings = { book.liveRankings(it) },
+        publicBoards = { PublicTiming.boards(club) })
+}
+
+internal suspend fun detectPilot(
+    feed: ClubFeed, club: Club, manual: Boolean,
+    owner: (suspend () -> String?)?, archiveId: () -> Long?,
+    previous: suspend (String) -> Long?, accepts: (String, Long) -> Boolean,
+    rankings: suspend (Board) -> List<String>, publicBoards: () -> Flow<Board>
+) = coroutineScope {
     var person: String? = null
     var nextOwner = 0L
+    var temporary: Long? = null
+    var archive: Long? = null
+    var publicJob: Job? = null
+    var rankingJob: Job? = null
     var heat: String? = null
     var started: Long? = null
     var nextLookup = 0L
     var records = emptyList<String>()
     var secondary: Board? = null
     var evaluated: Board? = null
-    while (currentCoroutineContext().isActive) {
+    var evaluatedPublic: Board? = null
+    var evaluatedRecords: List<String>? = null
+    while (isActive) {
         val board = feed.board
         val now = System.currentTimeMillis()
-        if (board == null || board.rows.isEmpty() || !board.fresh(now) ||
-            board.state == BoxPhase.WAITING || (board.state == BoxPhase.SNAPSHOT && board.lastPassing == null)) {
+        val ready = board != null && board.rows.isNotEmpty() && board.fresh(now) && board.state != BoxPhase.WAITING &&
+            (board.state != BoxPhase.SNAPSHOT || board.lastPassing != null || (manual && board.canSelectVoice(now)))
+        if (owner != null && person == null && (manual || ready) && now >= nextOwner) {
+            nextOwner = now + if (manual) 15_000 else 60_000
+            val id = optionalEvidence { owner() }
+            person = id
+            evaluated = null
+            if (manual && id != null && archiveId() == null) launch {
+                // This child belongs to a single wait, even when the same club is selected again.
+                temporary = optionalEvidence { previous(id) }
+            }
+        }
+        if (board == null || !ready) {
             feed.mine = null
             evaluated = null
             heat = null
+            publicJob?.cancel()
+            publicJob = null
+            rankingJob?.cancel()
             delay(1000)
             continue
         }
+        val ownerId = person
+        val current = archiveId() ?: temporary?.takeIf { ownerId != null && accepts(ownerId, it) }
         if (heat != board.heatKey || board.phase == null ||
             (started != null && board.actualStart != null && started != board.actualStart)) {
+            publicJob?.cancel()
+            publicJob = null
+            rankingJob?.cancel()
             heat = board.heatKey
             started = null
             nextLookup = 0
@@ -150,30 +195,47 @@ internal suspend fun detect(feed: ClubFeed, book: PilotBook, account: BoxAccount
             records = emptyList()
         }
         if (started == null) started = board.actualStart
-        if (target != null && person == null && now >= nextOwner) {
-            nextOwner = now + 60_000
-            person = optionalEvidence { book.ownerId() }
+        if (archive != current) {
+            archive = current
             evaluated = null
         }
-        val archive = book.myArchiveId
-        if (evaluated !== board) {
+        val public = secondary?.takeIf { !manual || it.fresh(now) }
+        val proof = records
+        if (evaluated !== board || evaluatedPublic !== public || evaluatedRecords !== proof) {
             val row = withContext(Dispatchers.Default) {
-                PilotLinks.personal(club, board, person, archive, secondary, records)
+                PilotLinks.personal(club, board, ownerId, current, public, proof)
             }
             feed.mine = row?.let { DisplayTarget(club, board, it) }
             evaluated = board
+            evaluatedPublic = public
+            evaluatedRecords = proof
         }
-        if (feed.mine == null && board.phase != null && board.raceID != null && now >= nextLookup &&
-            board.rows.any { it.best != null && it.person == null }) {
+        val needsEvidence = feed.mine == null && board.phase != null && board.raceID != null &&
+            board.rows.any { it.best != null && it.person == null }
+        if (manual && needsEvidence && current != null && publicJob == null) {
+            // Standings can reach the two feeds in either order. Don't wait for the next ranking refresh.
+            publicJob = launch {
+                while (isActive) {
+                    optionalEvidence { publicBoards().collect { ensureActive(); secondary = it } }
+                    delay(5_000)
+                }
+            }
+        }
+        if (needsEvidence && now >= nextLookup && rankingJob?.isActive != true) {
             nextLookup = now + 60_000
-            evaluated = null
-            if (archive != null) {
-                secondary = optionalEvidence { withTimeoutOrNull(4500) { PublicTiming.boards(club).first() } }
-            }
-            if (target != null && person != null && board.started != null && now / 1000 - board.started in -5..7200) {
-                records = optionalEvidence { book.liveRankings(board) }.orEmpty()
+            rankingJob = launch {
+                if (!manual && current != null) {
+                    val snapshot = optionalEvidence { withTimeoutOrNull(4500) { publicBoards().first() } }
+                    ensureActive()
+                    secondary = snapshot
+                }
+                if (ownerId != null && board.started != null && now / 1000 - board.started in -5..7200) {
+                    val result = optionalEvidence { rankings(board) }.orEmpty()
+                    ensureActive()
+                    records = result
+                }
             }
         }
-        delay(1500)
+        delay(if (manual) 500 else 1500)
     }
 }

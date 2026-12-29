@@ -33,6 +33,11 @@ private suspend fun Club.calendarHeats(day: Long, drivers: List<Driver>) = withC
     found
 }
 
+internal fun rosterRows(drivers: List<Driver>) = JSONArray(drivers.map {
+    JSONObject().put("id", it.publicId).put("name", it.name).put("alias", it.nickname)
+        .put("person", it.person).put("best", it.best).put("kart", it.bestKart ?: it.kart)
+})
+
 // All matching and stopping rules live in KartingCore. This object holds only
 // the current lookup's inputs and translates the next requested read for JNI.
 internal class PortraitLookup(
@@ -50,11 +55,6 @@ internal class PortraitLookup(
 
     private fun pilots(drivers: List<Driver>) = JSONArray(drivers.map {
         PilotRow(it.publicId, null, it.name, it.nickname).json()
-    })
-
-    private fun rosterRows(drivers: List<Driver>) = JSONArray(drivers.map {
-        JSONObject().put("id", it.publicId).put("name", it.name).put("alias", it.nickname)
-            .put("person", it.person).put("best", it.best).put("kart", it.bestKart ?: it.kart)
     })
 
     private fun read() = JSONObject(club.directory(input))
