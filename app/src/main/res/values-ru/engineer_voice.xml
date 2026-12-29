@@ -1,0 +1,34 @@
+<resources>
+    <string name="engineer_bind_headset">Только эти Bluetooth-наушники</string>
+    <string name="engineer_headset_away">Выбранные наушники не подключены. Выключите привязку, чтобы выбрать другие.</string>
+    <string name="engineer_headset_connect">Чтобы выбрать наушники, подключите их по Bluetooth.</string>
+    <string name="engineer_style">Стиль речи</string>
+    <string name="engineer_decimal">Целые и доли</string>
+    <string name="engineer_concise">Коротко</string>
+    <string name="engineer_time_first">Сначала время</string>
+    <string name="engineer_team">Командный</string>
+    <string name="engineer_detailed">Подробно</string>
+    <string name="engineer_ru_male">Мужской · GigaEdge</string>
+    <string name="engineer_ru_female">Женский · GigaEdge</string>
+    <string name="engineer_en_heart">Heart · Женский</string>
+    <string name="engineer_en_michael">Michael · Мужской</string>
+    <string name="engineer_offline">Встроенный голос. Работает без интернета.</string>
+    <string name="engineer_voice_unavailable">Голос недоступен</string>
+    <string name="engineer_precision">Точность времени и интервалов</string>
+    <string name="engineer_seconds">Секунды</string>
+    <string name="engineer_tenths">Десятые</string>
+    <string name="engineer_hundredths">Сотые</string>
+    <string name="engineer_thousandths">Тысячные</string>
+    <string name="engineer_rounding">Округление</string>
+    <string name="engineer_nearest">До ближайшего</string>
+    <string name="engineer_down">Вниз</string>
+    <string name="engineer_up">Вверх</string>
+    <string name="engineer_stop_sample">Остановить пример</string>
+    <string name="engineer_position_change">Изменение позиции</string>
+    <string name="engineer_best_delta">К лучшему кругу заезда</string>
+    <string name="engineer_gap_ahead">Отставание от пилота впереди</string>
+    <string name="engineer_gap_behind">Отрыв от следующего пилота</string>
+    <string name="engineer_extra">Вне очереди</string>
+    <string name="engineer_yellow_lap">Жёлтый флаг на пройденном круге</string>
+    <string name="engineer_yellow_hint">В Драйве инженер сверяет заезд на двух табло и сообщает о флаге на уже пройденном круге. Следите за сигналами на трассе.</string>
+</resources>

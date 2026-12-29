@@ -1,7 +1,7 @@
 package com.panandafog.karting
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,10 +21,12 @@ internal class LiveScales(rows: List<LiveRow>) {
 
 @Composable
 internal fun LiveDriverCard(row: LiveRow, name: String, scales: LiveScales, modifier: Modifier,
-                            avatar: @Composable () -> Unit, open: () -> Unit) {
+                            avatar: @Composable () -> Unit, actions: () -> Unit, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surface)
-        .then(modifier).clickable(onClick = open).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        .then(modifier).combinedClickable(onClick = open, onLongClick = actions,
+            onLongClickLabel = stringResource(R.string.live_driver_actions))
+        .padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(row.position?.toString() ?: "–", Modifier.width(32.dp), color = colors.primary)
             avatar()

@@ -38,7 +38,7 @@ class RacesModel(app: Application) : AndroidViewModel(app) {
     private var historyRequest: Job? = null
     private var raceRequest: Job? = null
     private val pages = Snapshots<Club, Page>(Club.entries.size, budget = 2000, weight = { it.races.size })
-    private val heats = Snapshots<Pair<Club, Long>, List<Driver>>(16, budget = 8000,
+    internal val heats = Snapshots<Pair<Club, Long>, List<Driver>>(16, budget = 8000,
         weight = { drivers -> drivers.sumOf { 1 + it.laps.size } })
     private var historyAt = 0L
     private var paginated = false

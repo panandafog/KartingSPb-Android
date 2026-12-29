@@ -38,4 +38,45 @@ class LiveDriverResultTest {
         check(driver.update(packet.copy(rows = listOf(public.copy(publicId = 25))), emptyMap()) == null)
         check(driver.update(board, emptyMap()) == null)
     }
+
+    @Test fun partialPacketsCannotEraseIdentityLapOrStartEvidence() {
+        val confirmed = row.copy(person = "17", publicId = 24, laps = 8)
+        val withIds = board.copy(rows = listOf(confirmed), actualStart = 400, received = 2000)
+        val linked = checkNotNull(selected.update(withIds, emptyMap()))
+        val partial = board.copy(rows = listOf(row.copy(laps = 0, hasLapCount = false)), received = 3000)
+        val result = checkNotNull(linked.update(partial, emptyMap()))
+        fun next(driver: LiveRow = confirmed, start: Long = 400) =
+            result.update(board.copy(rows = listOf(driver), actualStart = start, received = 4000), emptyMap())
+        check(next(confirmed.copy(person = "99")) == null)
+        check(next(confirmed.copy(publicId = 25)) == null)
+        check(next(confirmed.copy(laps = 6)) == null)
+        check(next(start = 700) == null)
+        check(next(confirmed.copy(laps = 9))?.target?.driver?.laps == 9)
+    }
+
+    @Test fun kartBeforeDriverNameCanBeFilledInOnce() {
+        val grid = LiveRow("kart:8", kart = "8")
+        val waiting = board.copy(rows = listOf(grid), state = BoxPhase.WAITING)
+        val target = checkNotNull(WaitingKart(Club.PREMIUM, "8").match(waiting, waiting.received))
+        fun running(name: String) = board.copy(rows = listOf(grid.copy(name = name, laps = 1)))
+        val first = checkNotNull(LiveDriverResult(target, null).update(running("Alex"), emptyMap()))
+        check(first.target.driver.name == "Alex")
+        check(first.update(running("Sam"), emptyMap()) == null)
+    }
+
+    @Test fun displayKeepsConfirmedFinishTimesAcrossOpeningAndRepeatedPackets() {
+        val last = board.copy(state = BoxPhase.FINISHED, received = System.currentTimeMillis(),
+            rows = listOf(row.copy(last = null, best = null)))
+        val result = checkNotNull(selected.update(last, emptyMap()))
+        check(result.target.driver.best == row.best && result.target.driver.last == row.last)
+        val monitor = RaceMonitor()
+        monitor.feeds.getValue(Club.PREMIUM).board = last
+        check(monitor.openDisplay(result.target))
+        val display = monitor.display as DisplayTarget
+        check(display.driver.best == row.best)
+        val duplicate = checkNotNull(result.update(last.copy(received = last.received + 1), emptyMap()))
+        check(duplicate.target.driver.last == row.last)
+        val newLap = last.copy(rows = listOf(last.rows.single().copy(laps = row.laps + 1)))
+        check(checkNotNull(selected.update(newLap, emptyMap())).target.driver.last == null)
+    }
 }

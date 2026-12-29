@@ -1,0 +1,5 @@
+<resources>
+    <string name="display_open_kart">Open kart #%1$s</string>
+    <string name="display_waiting_kart">Waiting for kart #%1$s</string>
+    <string name="live_driver_actions">Driver actions</string>
+</resources>

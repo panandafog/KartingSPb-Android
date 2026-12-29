@@ -179,7 +179,11 @@ class RaceServiceTest {
                 RaceAssistant.check(monitor, emptyMap(), PrimoPilot("87901", "Blue")) { boards }
                 check(RaceAssistant.active == null)
                 RaceAssistant.check(monitor, emptyMap(), pilot) { boards }
-                awaitState { notification()?.getCharSequence(Notification.EXTRA_TITLE)?.contains(app.getString(R.string.primo)) == true }
+                awaitState {
+                    val notice = notification()
+                    notice?.getCharSequence(Notification.EXTRA_TITLE)?.contains(row.name) == true &&
+                        notice.getCharSequence(Notification.EXTRA_SUB_TEXT) == app.getString(R.string.primo)
+                }
                 val running = checkNotNull(RaceAssistant.active)
                 val updated = RaceMonitor(monitor.feeds + (Club.PREMIUM to ClubFeed()))
                 RaceAssistant.check(updated, emptyMap(), pilot) { boards }

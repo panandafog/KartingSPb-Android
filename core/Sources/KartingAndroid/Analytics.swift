@@ -13,7 +13,10 @@ struct ProgressRequest: Decodable {
 
     struct Output: Encodable {
         struct Point: Encodable { let id: String; let ms: Int }
+        struct Interval: Encodable { let start, end: Double }
         let start, end, previous, next: Double?
+        let intervals: [Interval]
+        let indices: [Int]?
         let races, days: Int
         let best, mean: Int?
         let wins, podiums: Int
@@ -38,7 +41,9 @@ struct ProgressRequest: Decodable {
         let intervals = selected.intervals(for: runs.compactMap(\.start))
         let interval = filter.interval(in: intervals)
         let index = interval.flatMap { intervals.firstIndex(of: $0) }
-        let entries = runs.filter { filter.includes($0.start, in: interval) }
+        // Include untimed finishes in the list and counts, even when they have no point on the chart.
+        let indices = selected == .all ? nil : runs.indices.filter { filter.includes(runs[$0].start, in: interval) }
+        let entries = indices?.map { runs[$0] } ?? runs
         let stats = PersonalRaceStats(positions: entries.compactMap(\.position), times: entries.compactMap(\.lap),
                                       dates: entries.compactMap(\.start))
         let trend = LapTrend(points: entries.compactMap { run in
@@ -60,7 +65,9 @@ struct ProgressRequest: Decodable {
             return intervals[index + delta].start.timeIntervalSince1970
         }
         return Output(start: interval?.start.timeIntervalSince1970, end: interval?.end.timeIntervalSince1970,
-                      previous: adjacent(-1), next: adjacent(1), races: entries.count, days: stats.dates.count,
+                      previous: adjacent(-1), next: adjacent(1),
+                      intervals: intervals.map { .init(start: $0.start.timeIntervalSince1970, end: $0.end.timeIntervalSince1970) },
+                      indices: indices, races: entries.count, days: stats.dates.count,
                       best: stats.best, mean: stats.laps?.mean, wins: stats.wins, podiums: stats.podiums, position: stats.average,
                       points: points)
     }
@@ -96,7 +103,10 @@ struct KartSample: Codable {
     }
 
     static func number(_ raw: String?) -> String? {
-        guard let kart = ActivityBoxKartRecord.kartNumber(raw), kart != "–", kart != "—" else { return nil }
+        guard let label = raw?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        let digits = label.dropFirst(label.hasPrefix("#") ? 1 : 0)
+        let number = digits.dropFirst(digits.hasPrefix("№") ? 1 : 0)
+        guard let kart = ActivityBoxKartRecord.kartNumber(String(number)), kart != "–", kart != "—" else { return nil }
         if let n = Int(kart) { return n > 0 ? String(n) : nil }
         return kart
     }

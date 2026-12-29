@@ -84,6 +84,7 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
         }
     }
     suspend fun card() = access { this.card() }
+    suspend fun cabinetCookies(scope: PrimoDirectory) = access(scope) { this.cabinetCookies() }
     suspend fun page(filters: JSONObject, start: Int) = access { this.page(filters, start) }
     suspend fun history(profile: JSONObject, start: Int): PrimoHistory {
         val scope = directory

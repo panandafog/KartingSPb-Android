@@ -99,6 +99,7 @@ internal data class PilotChoices(val links: List<PilotRow> = emptyList(), val bl
     fun connect(archive: PilotRow, member: PilotRow): PilotChoices? {
         val id = archive.id ?: return null
         val person = member.person ?: return null
+        if (id <= 0 || archive.withArchiveName(null).name.isBlank()) return null
         if (archive.person != null || member.id != null || links.any { it.id == id || it.person == person }) return null
         val link = PilotRow(id, person, archive.name, member.name)
         return PilotChoices(links + link, blocked - person)

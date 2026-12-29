@@ -134,11 +134,41 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
     private var history: String? = null
     var personalRaces by mutableStateOf(emptyList<PersonalRace>())
         private set
-    // Keep only verified participants from opened protocols, scoped to this club and sign-in.
-    var participants by mutableStateOf(emptyMap<String, List<PilotAppearance>>())
-        private set
+    // The book belongs to one club and one sign-in. Search data never goes to disk.
+    val protocolRosters = Snapshots<String, List<ProtocolPilot>>(256, budget = 6000, weight = { it.size })
+
+    private val sessionAtCreation = account.sessionScope(club)
+    fun checkSearchScope() {
+        if (sessionAtCreation !== account.sessionScope(club) || target == null || !account.canRestore(target)) {
+            throw CancellationException()
+        }
+    }
+    fun rememberProtocols(index: ProtocolIndex, recentOnly: Boolean) {
+        checkSearchScope()
+        if (!recentOnly && !index.historyError) personalRaces = index.races
+        val latest = personalRaces.take(100).mapTo(mutableSetOf()) { it.id }
+        // A refresh publishes partial batches. Keep previous successful lookups until
+        // an updated list arrives for that race or the race leaves the current history.
+        searchParticipants = buildMap {
+            for (id in latest) {
+                val people = index.rosters[id]?.mapNotNull { it.appearance } ?: searchParticipants[id]
+                if (people != null) put(id, people)
+            }
+        }
+    }
+
+    // Full results take precedence over a name-only roster when both are available.
+    private var searchParticipants by mutableStateOf(emptyMap<String, List<PilotAppearance>>())
+    private var openedParticipants by mutableStateOf(emptyMap<String, OpenedRoster>())
+    val participants by derivedStateOf {
+        searchParticipants + openedParticipants.mapValues { (id, opened) ->
+            opened.withRoster(searchParticipants[id].orEmpty())
+        }
+    }
     private var loaded = false
     var rows by mutableStateOf(favorites)
+        private set
+    var unidentified by mutableStateOf(emptyList<UnidentifiedRanking>())
         private set
     var next by mutableStateOf<Long?>(null)
         private set
@@ -369,8 +399,9 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
             driver.copy(person = rows.singleOrNull { it.id == id }?.person)
         }
         if (target != null && personal) {
-            participants = (participants - race.id).entries.toList().takeLast(99).associate { it.toPair() } +
-                (race.id to resolved.mapNotNull(PilotAppearance::from))
+            openedParticipants = (openedParticipants - race.id).entries.toList().takeLast(99).associate { it.toPair() } +
+                (race.id to OpenedRoster(resolved.mapNotNull(PilotAppearance::from),
+                    enriched.mapNotNullTo(mutableSetOf()) { it.person }))
         }
         resolved
     }
@@ -397,18 +428,24 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
     private suspend fun rebuild(matches: List<PilotRow> = emptyList()) {
         val input = choices.json().put("operation", "directory").put("signedIn", signedIn)
             .put("rows", JSONArray((seeds.values + members.values + favorites + listOfNotNull(selected)).map { it.json() }))
-            .put("raceRecords", JSONArray(raceRecords.values.flatten() + indexRecords + periods.values))
+            .put("raceRecords", JSONArray(raceRecords.values.flatten() + indexRecords))
+            .put("periodRecords", JSONArray(periods.values))
             .put("facts", JSONArray(facts.values.toList())).put("owner", owner?.json())
             .put("selected", selected?.json()).put("records", records).put("history", history)
-        rows = withContext(Dispatchers.IO) {
-            if (!club.usesBox) return@withContext JSONArray(club.directory(input)).objects().map(PilotRow::decode)
+        val (pilots, recordsWithoutId) = withContext(Dispatchers.IO) {
+            if (!club.usesBox) {
+                val public = JSONArray(club.directory(input)).objects().map(PilotRow::decode)
+                return@withContext public to emptyList<UnidentifiedRanking>()
+            }
             evidence.restore()
             evidence.remember(matches)
             evidence.prepare(input)
             val result = JSONObject(club.directory(input))
             evidence.store(result)
-            result.getJSONArray("rows").objects().map(PilotRow::decode)
+            result.getJSONArray("rows").objects().map(PilotRow::decode) to UnidentifiedRanking.decode(result)
         }
+        rows = pilots
+        unidentified = recordsWithoutId
     }
 
     suspend fun link(archive: PilotRow, member: PilotRow): Boolean = lock.withLock {
@@ -486,16 +523,13 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
     }
 
     suspend fun search(all: List<PilotRow>, query: String) = withContext(Dispatchers.Default) {
-        if (query.isBlank()) return@withContext all
-        val input = JSONObject().put("operation", "filter").put("rows", JSONArray(all.map { it.json() })).put("query", query)
-        val indices = JSONArray(club.directory(input))
-        List(indices.length()) { all[indices.getInt(it)] }
+        club.filterPilots(all, query)
     }
 
-    suspend fun toggleFavorite(row: PilotRow) = lock.withLock {
+    suspend fun setFavorite(row: PilotRow, favorite: Boolean) = lock.withLock {
         val current = rows.firstOrNull { it.same(row) } ?: row
-        val rest = favorites.filterNot { it.same(current) }
-        favorites = if (rest.size == favorites.size) rest + current.copy(favorite = true) else rest
+        if (favorites.any { it.same(current) } == favorite) return@withLock
+        favorites = if (favorite) favorites + current.copy(favorite = true) else favorites.filterNot { it.same(current) }
         prefs.edit { putString("favorites", JSONArray(favorites.map { it.json() }).toString()) }
         rebuild()
     }

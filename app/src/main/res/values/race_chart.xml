@@ -1,0 +1,7 @@
+<resources>
+    <string name="chart_empty_lap">No readings for this lap.</string>
+    <string name="chart_position_hint">Positions are shown at the end of each lap.</string>
+    <string name="chart_lap_time">Lap time %1$s</string>
+    <string name="chart_sector_time">Sector %1$d, %2$s</string>
+    <string name="chart_gap_to_best">%1$s behind the fastest selected driver</string>
+</resources>

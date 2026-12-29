@@ -78,11 +78,11 @@ internal class PrimoLinks(
 }
 
 @Composable
-internal fun primoArchiveLinks(model: RacesModel, account: PrimoAccount, showAccount: () -> Unit): PrimoLinks? {
+internal fun primoArchiveLinks(model: RacesModel, account: PrimoAccount, showAccount: () -> Unit,
+                              race: Race? = model.race, results: Load<Driver> = model.results): PrimoLinks? {
     val directory = account.directory ?: return null
     val history = (model.history as? Load.Ready)?.items ?: return null
-    val race = model.race
-    val drivers = (model.results as? Load.Ready)?.items.orEmpty()
+    val drivers = (results as? Load.Ready)?.items.orEmpty()
     var races by remember(directory, history) { mutableStateOf<Map<Long, Map<String, String>>?>(null) }
     LaunchedEffect(directory, history) {
         races = optionalPrimo { directory.matches(history) }.orEmpty()

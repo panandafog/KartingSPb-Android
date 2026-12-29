@@ -121,9 +121,11 @@ class SnapshotsTest {
         check(pages[key + ("period" to "year")] == null && pages[key + ("search" to "B")] == null)
     }
 
-    @Test fun chartSnapsAcrossMissingLaps() {
-        val laps = listOf(2, 4, 9)
-        check(listOf(0, 3, 4, 7, 9, 10).map { nearestLap(laps, it) } == listOf(2, 2, 4, 9, 9, 9))
+    @Test fun chartSelectsExactLapAcrossGapsAndClampsAtBothEdges() {
+        check(listOf(-.1f, 0f, .25f, .5f, .75f, 1.1f).map { chartLapAt(2, 6, it) } ==
+            listOf(2, 2, 3, 4, 5, 6))
+        check(chartLapAt(0, 3, .5f) == 2)
+        check(chartLapAt(5, 5, .3f) == 5)
     }
 
     @Test fun paceLabelsAcceptFormattedTimesOnly() {

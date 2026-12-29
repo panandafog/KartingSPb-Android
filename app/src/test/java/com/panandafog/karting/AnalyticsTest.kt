@@ -59,6 +59,19 @@ class AnalyticsTest {
         check(classic.map { it.percent } == listOf(1.7, -1.7, null))
         val recent = KartAnalysis.scores(club, 14, samples, method = KartMethod.RECENT)
         check(recent.map { it.percent } == fleet.map { it.percent })
+        val records = listOf(Record("1", "30.000", true, 1), Record("2", "29.000", true, 2))
+        val window = KartCardRequest("1", records, compareFleet = true)
+        val cached = listOf(KartPage(1, samples[0]), KartPage(3, samples[2]))
+        check(window.missing(cached, retry = false).map { it.id } == listOf(2L))
+        check(window.missing(cached, retry = true) == records)
+        val current = window.merge(cached, listOf(KartPage(2, samples[1])))
+        check(current.map { it.id }.toSet() == setOf(1L, 2L))
+        val switched = KartAnalysis.scores(club, 7, current.map { it.raw })
+        check(switched.map { it.percent } == listOf(1.0, -1.0))
+        check(switched.first().matches.single().opponent == "2")
+        val direct = KartCardRequest("1", records, compareFleet = false)
+        check(direct.missing(emptyList(), retry = false) == listOf(records.first()))
+        check(KartCardRequest("8", records, compareFleet = true).records.single().id == 8L)
         check(runCatching { KartAnalysis.scores(Club.REVO, 14, samples) }.isFailure)
     }
 
@@ -70,6 +83,14 @@ class AnalyticsTest {
             println("Karts " + karts.size + " profiles " + samples.size + " averages " +
                 samples.count { it.average != null } + " adjusted " + samples.count { it.percent != null })
             check(samples.any { it.average != null })
+            val week = PublicTiming.ranking(club, true, 7)
+            val number = week.firstOrNull { it.kart && it.id > 0 }?.id?.toString() ?: return@runBlocking
+            val request = KartCardRequest(number, week, compareFleet = false)
+            val pages = KartAnalysis.pages(club, 7, request.missing(emptyList(), retry = false))
+            val metrics = KartAnalysis.scores(club, 7, pages.map { it.raw })
+            val card = KartAnalysis.combine(request.records, emptyList(), metrics, pages.map { it.id }.toSet())
+            check(card.single().number == number && !card.single().missing)
+            println("Weekly kart card: " + metrics.single { it.id == number }.count + " races")
         }
     }
 }

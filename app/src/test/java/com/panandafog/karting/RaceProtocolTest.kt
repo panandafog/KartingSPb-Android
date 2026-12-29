@@ -72,6 +72,16 @@ class RaceProtocolTest {
     private val timed = Lap(1, "32.000", "P2", null, true, 32000, sectors = listOf(10100, null, 9800))
     private fun driver(vararg laps: Lap) = Driver("1", "Pilot", "2", null, null, null, null, laps.toList())
 
+    @Test fun classificationStillLeadsToTheKartWhenThereIsNoReplay() {
+        val classified = driver().copy(publicId = 5)
+        for (source in listOf(Provider.ARCHIVE, Provider.KART_CENTER, Provider.ACTIVITY_BOX, Provider.SAVED_LIVE)) {
+            check(classified.hasKartDetails(source))
+            check(classified.copy(kart = null, bestKart = "4").hasKartDetails(source))
+            check(!classified.copy(kart = "–").hasKartDetails(source))
+        }
+        check(!classified.copy(kart = "SR5 R").hasKartDetails(Provider.KART_CENTER))
+    }
+
     @Test fun onlyTrueStartsGetPositionZeroAndMissingLapsStayMissing() {
         val missing = Lap(0, "–", "P3", null, false, 0)
         val start = missing.copy(details = LapDetails(start = true))
@@ -98,5 +108,30 @@ class RaceProtocolTest {
         val drivers = listOf(row("10.000"), row("9.987"), row("–"))
         check(chartLines(drivers, false, 0).isEmpty())
         check(publishedSectors(drivers).single().second == listOf(ChartReading(1, 9987), ChartReading(0, 10000)))
+    }
+
+    @Test fun selectedReadingsUseTheExactCrossingAndDoNotFillGaps() {
+        val marked = timed.copy(pace = false, milliseconds = 28000, sectors = listOf(8100), position = "P4")
+        val later = timed.copy(number = 3, milliseconds = 31000, live = LiveLapInfo("8", 350, null, 130, null))
+        val drivers = listOf(driver(timed, marked, later), driver(timed.copy(position = "P1")))
+        val times = chartLines(drivers, false, includeMarked = true)
+        check(lapReadings(times, 1).map { it.index } == listOf(0, 1))
+        check(lapReadings(times, 1).first().result === timed)
+        check(lapReadings(times, 2).isEmpty())
+        check(lapReadings(times, 3) == listOf(ChartReading(0, 31000, later)))
+        check(bestReadings(times).first().result?.live?.kart == "8")
+        val positions = lapReadings(chartLines(drivers, true), 1)
+        check(positions.map { it.value } == listOf(1, 4))
+        check(positions.last().result === marked)
+    }
+
+    @Test fun partialPrimoCrossingHasOnlyItsActualSectors() {
+        val partial = timed.copy(counted = false, pace = false, position = null,
+            sectors = listOf(0, null, 6400, null, 5300), details = LapDetails(sectorOnly = true))
+        val drivers = listOf(driver(partial))
+        check(sectorIndices(drivers) == listOf(2, 4))
+        check(chartLines(drivers, false, includeMarked = true).isEmpty())
+        check(chartLines(drivers, true).isEmpty())
+        check(lapReadings(chartLines(drivers, false, sector = 4), 1).single().result?.chartTime == null)
     }
 }

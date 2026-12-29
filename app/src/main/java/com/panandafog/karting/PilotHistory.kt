@@ -25,10 +25,13 @@ internal data class PilotAppearance(
 
 internal data class PilotResult(
     val archive: PilotHeat? = null, val box: PersonalRace? = null, val finish: Long? = null,
-    val title: String, val date: String, val timestamp: Long?, val best: String?, val kart: String?, val position: Int?
+    val title: String, val date: String, val timestamp: Long?, val best: String?, val kart: String?, val position: Int?,
+    val firstSeen: Long? = null
 ) {
     val key get() = archive?.let { "a:${it.id}" } ?: box?.let { "b:${it.id}" } ?: "f:$finish"
-    val progress get() = ProgressRun(key, timestamp, best, "$title · $date", position)
+    // First observation can date a live result, but only a confirmed start can match another protocol.
+    val displayTimestamp get() = timestamp ?: firstSeen
+    val progress get() = ProgressRun(key, displayTimestamp, best, "$title · $date", position)
     fun combine(other: PilotResult) = copy(
         archive = archive ?: other.archive, box = box ?: other.box, finish = finish ?: other.finish,
         title = title.ifBlank { other.title }, best = best ?: other.best, kart = kart ?: other.kart,
@@ -59,7 +62,7 @@ internal fun pilotHistory(
         if (minute == null || group.count { it.archive != null } > 1 || group.count { it.box != null } > 1 ||
             group.count { it.finish != null } > 1) group
         else listOf(group.reduce(PilotResult::combine))
-    }.sortedByDescending { it.timestamp }
+    }.sortedByDescending { it.displayTimestamp }
 }
 
 internal fun Club.listedHeats(id: Long, day: Long, cursor: Long, html: String): Pair<List<PilotHeat>, Long?> {

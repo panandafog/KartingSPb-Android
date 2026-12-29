@@ -16,24 +16,26 @@ import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun PilotWindow(member: PilotRow, close: () -> Unit) {
+internal fun PilotWindow(
+    member: PilotRow, initialPeriod: String = "all", initialStart: Long? = null, close: () -> Unit
+) {
     Dialog(onDismissRequest = close, properties = fullScreenDialogProperties) {
-        PilotPage(member, close)
+        PilotPage(member, initialPeriod, initialStart, close)
     }
 }
 
 @Composable
 internal fun PilotWindow(id: Long, close: () -> Unit) {
-    PilotWindow(PilotRow(id, null, ""), close)
+    PilotWindow(PilotRow(id, null, ""), close = close)
 }
 
 @Composable
-private fun PilotPage(seed: PilotRow, close: () -> Unit) {
+private fun PilotPage(seed: PilotRow, initialPeriod: String, initialStart: Long?, close: () -> Unit) {
     val book = LocalPilots.current
     // Keep the entry identity stable when a manual link is created or removed on this screen.
-    val row = book.rows.firstOrNull {
+    val row = (book.rows.firstOrNull {
         if (seed.id != null) it.id == seed.id else seed.person != null && it.person == seed.person
-    } ?: seed
+    } ?: seed).withArchiveName(null)
     val title = stringResource(R.string.pilot_profile)
     BackHandler(onBack = close)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -47,7 +49,7 @@ private fun PilotPage(seed: PilotRow, close: () -> Unit) {
                 if (row.name.isNotBlank()) PilotFavoriteButton(row)
             }
             HeaderDivider()
-            key(book, seed.key) { PilotBody(row) }
+            key(book, seed.key) { PilotBody(row, initialPeriod, initialStart) }
         }
     }
 }
@@ -56,14 +58,14 @@ private fun PilotPage(seed: PilotRow, close: () -> Unit) {
 internal fun PilotFavoriteButton(row: PilotRow) {
     val book = LocalPilots.current
     val scope = rememberCoroutineScope()
-    IconToggleButton(row.favorite, { scope.launch { book.toggleFavorite(row) } }) {
+    IconToggleButton(row.favorite, { favorite -> scope.launch { book.setFavorite(row, favorite) } }) {
         Icon(painterResource(if (row.favorite) R.drawable.favorite_star_filled else R.drawable.favorite_star),
             stringResource(if (row.favorite) R.string.remove_favorite else R.string.add_favorite))
     }
 }
 
 @Composable
-private fun PilotBody(row: PilotRow) {
+private fun PilotBody(row: PilotRow, initialPeriod: String, initialStart: Long?) {
     val book = LocalPilots.current
     val club = book.club
     val id = row.id
@@ -86,12 +88,16 @@ private fun PilotBody(row: PilotRow) {
     }
     val records = key(person) { pilotRecords(book, person, retry) }
     val saved = key(person) { savedPilotRaces(book, person, retry) }
-    val races = remember(row, expansion.heats, book.personalRaces, book.participants, saved.items) {
+    val history = remember(row, expansion.heats, book.personalRaces, book.participants, saved.items) {
         pilotHistory(row, expansion.heats, book.personalRaces, book.participants, saved.items)
     }
+    val period = rememberProfilePeriod(initialPeriod = initialPeriod, initialStart = initialStart)
+    val progress = rememberProfileProgress(club, history, period, PilotResult::progress)
+    val races = progress.items
     val times = remember(races) { races.mapNotNull { displayedLap(it.best) } }
     val colors = remember(times) { PaceColors(times) }
-    val name = row.name.ifBlank { profile?.name ?: stringResource(R.string.pilot_profile) }
+    val resolved = row.withArchiveName(profile)
+    val name = resolved.name.ifBlank { stringResource(R.string.pilot_profile) }
     val subtitle = listOfNotNull(row.alias, profile?.name).firstOrNull { it.isNotBlank() && !it.equals(name, true) }
     // PilotPage keys this body by entry identity. A late account match must not close an open protocol.
     var selected by remember { mutableStateOf<PilotResult?>(null) }
@@ -107,18 +113,16 @@ private fun PilotBody(row: PilotRow) {
         if (archive is Load.Loading) item { LoadingRows(2, chart = true) }
         if (archive is Load.Error) item { RetryRow(R.string.failed) { retry++ } }
         if (archive is Load.Ready && archive.stale) item { CachedNotice { retry++ } }
-        if (times.isNotEmpty()) item("chart") {
-            ProgressCard(club, remember(races) { races.filter { displayedLap(it.best) != null }.map { it.progress } })
-        }
-        if (profile != null) item("stats") { ArchiveStats(profile, expansion.heats) }
+        if (history.isNotEmpty()) item("chart") { ProgressCard(progress) }
+        if (profile != null && progress.all) item("stats") { ArchiveStats(profile, expansion.heats) }
         if (person != null) item("box") {
-            PilotRecords(row, records, races)
+            if (progress.all) PilotRecords(resolved, records, races)
             if (records.failed || saved.stale || book.unavailable.isNotEmpty()) {
                 TextButton({ retry++ }) { Text(stringResource(R.string.pilot_retry)) }
             }
         }
         item("history") {
-            val pending = archive is Load.Loading || book.loading || saved.loading
+            val pending = archive is Load.Loading || book.loading || saved.loading || progress.loading
             Text(if (pending) stringResource(R.string.archive) else stringResource(R.string.race_count, races.size),
                 style = MaterialTheme.typography.titleLarge)
             if (id != null && expansion.hasMore) {
@@ -131,7 +135,7 @@ private fun PilotBody(row: PilotRow) {
                 }
                 if (expansion.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-            if (races.isEmpty() && archive !is Load.Loading) {
+            if (races.isEmpty() && archive !is Load.Loading && !progress.loading) {
                 if (book.loading || saved.loading) LoadingRows(2)
                 else Caption(stringResource(R.string.pilot_no_races))
             }
@@ -150,7 +154,7 @@ private fun PilotBody(row: PilotRow) {
         }
         if (saved.more) item { TextButton(saved.next) { Text(stringResource(R.string.older)) } }
         item("links") {
-            PilotLinksSection(row)
+            PilotLinksSection(resolved)
             if (id != null && profile != null) OlderPilotLookup(id, profile)
         }
     }

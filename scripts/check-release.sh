@@ -26,7 +26,7 @@ fi
 # R8 must preserve the class referenced by name from the JNI entry points.
 grep -Fx 'com.panandafog.karting.NativeArchive -> com.panandafog.karting.NativeArchive:' \
     app/build/outputs/mapping/release/mapping.txt
-if grep -Eq '^com\.panandafog\.karting\.(DebugApplication|DebugReport|VoicePreviewKt)' \
+if grep -Eq '^com\.panandafog\.karting\.(DebugApplication|DebugReport|VoicePreviewKt|EngineerJournal|EngineerTestRace|EngineerDiagnosticsKt|PrimoBrowser|PrimoCabinetLog|PrimoDebugCabinetKt)' \
     app/build/outputs/mapping/release/mapping.txt; then
     echo "Debug implementation in release mapping" >&2
     exit 1
@@ -42,6 +42,11 @@ for archive in "$apk" "$bundle"; do
     unzip -p "$archive" "$dex" | LC_ALL=C grep -aF 'https://github.com/panandafog/KartingSPb-Android/releases' >/dev/null
     if unzip -p "$archive" "$dex" | LC_ALL=C grep -aF 'Karting SPb debug report' >/dev/null; then
         echo "Debug reporting code in $archive" >&2
+        exit 1
+    fi
+    if grep -Fq 'primo_requests' <<< "$entries" ||
+        unzip -p "$archive" "$dex" | LC_ALL=C grep -aE 'Primo web cabinet · network diagnostics|engineer-diagnostics' >/dev/null; then
+        echo "Debug diagnostics in $archive" >&2
         exit 1
     fi
     if grep -Fq 'update_demo_network' <<< "$entries" ||

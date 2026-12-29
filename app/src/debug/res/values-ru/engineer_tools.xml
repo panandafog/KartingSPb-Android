@@ -1,0 +1,15 @@
+<resources>
+    <string name="debug_test_race">Тестовый заезд на 12 минут</string>
+    <string name="debug_test_info">24 круга без подключения к табло. Действуют ваши настройки голоса. Перед блокировкой телефона дождитесь включения фонового сопровождения.</string>
+    <string name="debug_test_progress">Пройдено кругов · %1$d из 24</string>
+    <string name="debug_test_busy">Завершите текущее сопровождение перед проверкой.</string>
+    <string name="debug_test_disabled">Для проверки включите голосового инженера.</string>
+    <string name="debug_test_background">Для проверки с выключенным экраном включите фоновое сопровождение и разрешите уведомления.</string>
+    <string name="debug_test_now">Старт сейчас</string>
+    <string name="debug_test_later">Старт через минуту ожидания</string>
+    <string name="debug_test_unavailable">Не удалось запустить тест. Попробуйте ещё раз.</string>
+    <string name="debug_engineer_journal">Журнал голосового инженера</string>
+    <string name="debug_engineer_help">Время по UTC, новые события сверху. На телефоне хранится до %1$d записей без имён и текста объявлений.</string>
+    <string name="debug_engineer_clear">Очистить</string>
+    <string name="debug_engineer_empty">Пока нет событий.</string>
+</resources>

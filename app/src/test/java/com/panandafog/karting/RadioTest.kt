@@ -39,6 +39,48 @@ class RadioTest {
         check(radio.step(board.copy(received = 34000), next, options)?.record == false)
     }
 
+    @Test fun afterAMissedLapUseOnlyThePreviousTimePublishedByTheBoard() {
+        val custom = options.copy(delta = true)
+        val current = driver.copy(laps = 4, last = 32000, best = 32000)
+        fun missed(previous: Int?): RadioCue {
+            val radio = LapRadio(Club.PREMIUM)
+            check(radio.step(board, driver, custom) == null)
+            return checkNotNull(radio.step(board.copy(received = 66000), current.copy(publishedPrevious = previous), custom))
+        }
+        val cue = missed(32500)
+        check(cue.previous == 32500)
+        check("Faster by 0 point 5" in EngineerPhrases(custom, false).message(current, cue))
+        check(missed(null).previous == null && missed(0).previous == null)
+    }
+
+    @Test fun automaticStartRequiresActualProgressOnASnapshot() {
+        val policy = RaceVoicePolicy()
+        val active = board.copy(state = BoxPhase.SNAPSHOT, phase = BoxPhase.SNAPSHOT,
+            rows = listOf(driver.copy(currentLapTime = 2600)), supportsLapProgress = true)
+        fun starts(input: Board, headphones: Boolean = true) = policy.mode(
+            VoiceMode.OFF, options, Club.PREMIUM, input, 1500) { headphones } == VoiceMode.AUTOMATIC
+        check(active.canSelectVoice(1500) && starts(active))
+        check(!starts(active, headphones = false))
+        check(!starts(active.copy(supportsLapProgress = false)))
+        check(!starts(active.copy(state = BoxPhase.PAUSED)))
+        check(!starts(active.copy(disconnected = true)))
+        check(!starts(active.copy(expiresAt = 1400)))
+    }
+
+    @Test fun changesUseTheLastAnnouncedPositionAndOnlyFreshPublishedGaps() {
+        val radio = LapRadio(Club.PREMIUM)
+        val custom = options.copy(frequency = 2, positionChange = true, ahead = true, behind = true)
+        fun update(stamp: Long, lap: Int, place: Int) = radio.step(board.copy(received = stamp),
+            driver.copy(laps = lap, position = place, ahead = 450, behind = 380), custom)
+        check(update(1_000, 1, 6) == null)
+        check(update(33_000, 2, 5) == null)
+        val call = checkNotNull(update(66_000, 3, 4))
+        check(call.oldPosition == 6 && call.ahead == 450 && call.behind == 380)
+        check(update(156_000, 6, 2) == null)
+        check(update(188_000, 7, 3) == null)
+        check(update(220_000, 8, 4)?.oldPosition == 2)
+    }
+
     @Test fun manualSelectionChecksTheFreshRowAndRejectsChangedRaces() {
         val updated = driver.copy(laps = 3, last = 32123)
         val next = board.copy(rows = listOf(updated), received = 31000)
@@ -114,6 +156,27 @@ class RadioTest {
         check(tracker.update(board.copy(state = BoxPhase.FINISHED, received = 2000), 3500) == RaceUpdate.IGNORED)
         check(tracker.lost && tracker.board === board)
         check(tracker.update(board.copy(received = 4000), 4000) == RaceUpdate.CURRENT)
+    }
+
+    @Test fun timingAndCounterInSeparateFramesDoNotOverrideTheLastSettledLap() {
+        fun frame(count: Int, time: Int) = """{"S":1,"T":1,"D":[{"D":12,"P":1,"K":"3","T":$time,"L":$count}]}"""
+        for (timeFirst in listOf(false, true)) {
+            TimingStream("premium", direct = true).use { stream ->
+                val radio = LapRadio(Club.PREMIUM)
+                val first = checkNotNull(stream.apply(frame(2, 33025)))
+                val before = first.rows.single()
+                check(radio.step(first, before, options) == null)
+                val partial = checkNotNull(stream.apply(if (timeFirst) frame(2, 32000) else frame(3, 33025)))
+                val row = partial.rows.single()
+                if (timeFirst) check(!row.crossedSince(before, Club.PREMIUM))
+                else check(row.settledAfter(before).last == null)
+                val full = checkNotNull(stream.apply(frame(3, 32000)))
+                val settled = full.rows.single().settledAfter(before)
+                check(settled.last == 32000 && settled.publishedPrevious == null)
+                check(radio.step(full, settled, options)?.previous == 33025)
+            }
+        }
+        check(driver.copy(laps = 3, publishedPrevious = driver.last).settledAfter(driver).last == driver.last)
     }
 
     @Test fun splitFramesNeverReadBackTheOldTime() {

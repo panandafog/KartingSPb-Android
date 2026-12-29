@@ -11,7 +11,7 @@ import java.io.Closeable
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.TimeUnit
 
-private val timingClient = OkHttpClient.Builder()
+internal val timingClient = OkHttpClient.Builder()
     .followRedirects(false).pingInterval(15, TimeUnit.SECONDS).build()
 
 internal fun timingSocket(request: Request, subscription: String, track: String, direct: Boolean) = callbackFlow {
@@ -80,7 +80,8 @@ internal class TimingStream(private val track: String, private val direct: Boole
                     stint.positive("number")?.let { number ->
                         LiveStint(number, stint.positive("laps"), stint.positive("average"), stint.positive("best"))
                     }
-                })
+                }, ahead = it.positive("ahead"), behind = it.positive("behind"),
+                publishedPrevious = it.positive("publishedPrevious"))
         }
         return Board(frame.getString("title"), rows, frame.optLong("lastPassing").takeIf { it > 0 },
             phase = phase, raceID = frame.value("raceID"), expiresAt = frame.optLong("expiresAt").takeIf { it > 0 },
@@ -88,7 +89,23 @@ internal class TimingStream(private val track: String, private val direct: Boole
             remaining = frame.number("remaining"), seconds = frame.number("seconds"), elapsed = frame.number("elapsed"),
             state = BoxPhase.entries.firstOrNull { it.name == frame.value("state") },
             actualStart = frame.optLong("actualStart").takeIf { it > 0 },
-            localHeatKey = frame.value("localHeatKey"), streamId = stream)
+            localHeatKey = frame.value("localHeatKey"), streamId = stream,
+            supportsLapProgress = frame.optBoolean("supportsLapProgress"),
+            yellowLapAt = frame.optLong("yellowLapAt").takeIf { it > 0 })
+    }
+
+    @Synchronized fun drivePassing(frame: DriveFrame, board: Board?): DrivePassing? {
+        check(track == Club.DRIVE.key && !direct && stream != 0L)
+        val input = when (frame) {
+            is DriveFrame.Grid -> JSONObject().put("frame", frame.text)
+            is DriveFrame.Laps -> JSONObject().put("packet", frame.bytes.base64())
+                .put("board", with(PilotLinks) { board?.snapshot(public = true) })
+        }
+        val bytes = NativeArchive.driveCaution(input.toString().encodeToByteArray(), stream) ?: return null
+        val data = JSONObject(bytes.decodeToString())
+        if (!data.has("passing")) return null
+        return DrivePassing(data.getString("heat"), data.getLong("passing"),
+            data.getBoolean("yellow"), data.getBoolean("matched"))
     }
 
     @Synchronized fun poll(response: String?): JSONObject {
@@ -244,7 +261,10 @@ internal object LiveHub {
                         emitAll(upstream.withFrameTimeout(if (club == Club.PRIMO) 35_000 else 15_000, 95_000))
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        if (BuildConfig.DEBUG && RaceAssistant.active?.let { it.club == club && it.simulation == null } == true) {
+                            engineerDecision("disconnect") { "Timing failure=${error.javaClass.simpleName} retry=5s" }
+                        }
                         emit(Board("", emptyList(), null, disconnected = true))
                     }
                     delay(5000)

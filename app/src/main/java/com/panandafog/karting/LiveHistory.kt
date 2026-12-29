@@ -20,11 +20,15 @@ internal data class LiveFinish(
 
     fun matches(query: String): Boolean {
         val q = query.trim()
-        return q.isEmpty() || title.contains(q, true) || date.contains(q) ||
+        return q.isEmpty() || title.matchesProtocolText(q) || heat == q || date.contains(q) ||
             changes.any { it.from == q || it.to == q } || drivers.any {
-            it.name.contains(q, true) || it.person == q || it.kart == q || it.best == q
+            it.name.matchesProtocolText(q) || it.person == q || it.kart == q || it.best == q
         }
     }
+
+    fun matchingDrivers(query: String): List<String> = if (query.isBlank()) emptyList() else drivers.filter {
+        it.name.matchesProtocolText(query) || it.person == query || it.kart == query || it.best == query
+    }.map { it.name }.distinct()
 
     fun json() = JSONObject().put("heat", heat).put("title", title).put("start", start)
         .put("seen", seen).put("end", end)
@@ -35,7 +39,10 @@ internal data class LiveFinish(
                 .put("person", d.person).put("gap", d.gap).put("average", d.average)
                 .put("laps", JSONArray(d.laps.map { lap ->
                     JSONArray().put(lap.number).put(lap.milliseconds).put(lap.position).apply {
-                        lap.live?.let { put(it.kart).put(it.gap).put(it.gapLaps).put(it.interval).put(it.intervalLaps) }
+                        lap.live?.let {
+                            put(it.kart).put(it.gap).put(it.gapLaps).put(it.interval).put(it.intervalLaps)
+                            if (!lap.counted) put(false)
+                        }
                     }
                 }))
         }))
@@ -52,7 +59,8 @@ internal data class LiveFinish(
                     fun number(index: Int) = if (lap.isNull(index)) null else lap.getInt(index)
                     val live = if (lap.length() < 8) null else LiveLapInfo(
                         if (lap.isNull(3)) null else lap.getString(3), number(4), number(5), number(6), number(7))
-                    Lap(lap.getInt(0), lapTime(ms), if (lap.isNull(2)) null else lap.getString(2), null, true, ms, live = live)
+                    Lap(lap.getInt(0), lapTime(ms), if (lap.isNull(2)) null else lap.getString(2), null, true, ms,
+                        counted = lap.optBoolean(8, true), live = live)
                 }
                 Driver(d.getString("position"), d.getString("name"), d.value("kart"), d.value("best"),
                     d.optInt("count", -1).takeIf { it >= 0 }, d.value("gap"), d.value("average"), laps,

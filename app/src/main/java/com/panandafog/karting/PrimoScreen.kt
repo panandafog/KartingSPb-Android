@@ -3,11 +3,15 @@ package com.panandafog.karting
 import android.graphics.Bitmap
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -29,6 +33,7 @@ internal fun PrimoScreen(account: PrimoAccount) {
             when {
                 config != null -> {
                     PrimoProfile(account, null, config.value("nickname"))
+                    diagnostics()?.PrimoCabinet(account)
                     OutlinedButton(account::logout, enabled = !account.busy) { Text(stringResource(R.string.logout)) }
                 }
                 account.saved -> {
@@ -202,7 +207,11 @@ private fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Strin
         PrimoStat(R.string.primo_position, data.value("lastRank"))
         PrimoStat(R.string.best, best)
         if (laps.isNotEmpty()) {
-            LapChart(listOf(Driver("", data.value("nickname") ?: fallback.orEmpty(), null, best, laps.size, null, null, laps)))
+            LapChart(listOf(Driver("", name, null, best, laps.size, null, null, laps))) { _, modifier ->
+                val image = avatar
+                if (image != null) Image(image.asImageBitmap(), null, modifier.clip(CircleShape), contentScale = ContentScale.Crop)
+                else PrimoAvatar(null, null, name, modifier)
+            }
             var expanded by remember { mutableStateOf(false) }
             TextButton({ expanded = !expanded }) {
                 DisclosureLabel(stringResource(R.string.laps, laps.size), expanded)

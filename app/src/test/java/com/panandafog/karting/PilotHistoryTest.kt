@@ -38,6 +38,18 @@ class PilotHistoryTest {
         check(ambiguous.size == 3 && ambiguous.map { it.key }.distinct().size == 3)
     }
 
+    @Test fun sharedRaceOpensTheOwnersResultAndRetainsTheArchiveRoute() {
+        val club = BoxClub("premium", 0, JSONObject().put("venue", "fixture"))
+        val merged = pilotHistory(pilot, listOf(heat), listOf(race), emptyMap(), emptyList()).single()
+        val route = merged.route(club) as PilotRaceRoute.Personal
+        check(route.club == club && route.archive == heat)
+        check(merged.position == 1 && merged.best == "30.011")
+        check(route.race.myResult(emptyList()) == MyResult(6, "35.100", null))
+        check(merged.route(null) == PilotRaceRoute.Archive(heat))
+        check(merged.copy(box = null).route(club) == PilotRaceRoute.Archive(heat))
+        check(merged.copy(archive = null, finish = 7L).route(null) == PilotRaceRoute.Saved(7L))
+    }
+
     @Test fun protocolAppearancesAreScopedToBothIds() {
         val other = race.copy(winnerPersonId = "234")
         val match = PilotAppearance(pilot.person, pilot.id, "31.700", "7", 3)

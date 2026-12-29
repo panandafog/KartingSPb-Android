@@ -156,7 +156,9 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
         DetailPage(pilot.name, { selected = null }) {
             val result = withKart(pilot)
             when {
-                result != null -> LapTable(result)
+                result != null -> LapTable(result) { modifier ->
+                    PrimoAvatar(account.directory, pilot.member, pilot.name, modifier)
+                }
                 pilot.id in errors -> PrimoRetry(::reload)
                 pilot.id in results -> Text(stringResource(R.string.primo_unavailable), Modifier.padding(16.dp))
                 else -> LoadingRows()

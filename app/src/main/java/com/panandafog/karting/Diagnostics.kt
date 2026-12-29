@@ -16,6 +16,8 @@ internal interface Diagnostics {
     @Composable fun Settings(club: Club, close: () -> Unit)
     @Composable fun Source(source: Provider)
     @Composable fun Account(club: Club, signedIn: Boolean, loaded: Boolean, license: Boolean?)
+    @Composable fun PrimoCabinet(account: PrimoAccount)
+    @Composable fun EngineerTools(club: Club)
     @Composable fun Pilot(row: PilotRow)
     @Composable fun Results(club: Club, source: Provider, drivers: List<Driver>)
     @Composable fun Live(club: Club, board: Board?, display: Boolean)

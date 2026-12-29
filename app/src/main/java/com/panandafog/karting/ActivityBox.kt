@@ -10,7 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class Rejected(val status: Int? = null, val invalidCode: Boolean = status == null) : IOException()
-private class RateLimited : IOException()
+internal class RateLimited : IOException()
 
 internal class EmailChallenge(val session: BoxSession, val email: String)
 
@@ -115,6 +115,15 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
     fun history(session: BoxSession): List<PersonalRace> {
         val raw = rawHistory(session)
         return PersonalResults.history(session.club.key, raw)
+    }
+
+    // Search needs names, including non-starters. Request laps only when a protocol is opened.
+    fun searchRoster(session: BoxSession, race: String): List<ProtocolPilot> {
+        val current = session.withRoute("racestatistics.session")
+        val track = Club.entries.first { it.key == current.club.key }
+        return protocolRoster(track, race) { action ->
+            if (current.has(action)) current.read(action, race) else null
+        }
     }
 
     fun results(session: BoxSession, race: PersonalRace): List<Driver> {

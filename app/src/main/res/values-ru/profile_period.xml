@@ -1,0 +1,5 @@
+<resources>
+    <string name="profile_period">Период</string>
+    <string name="profile_period_races">Заезды за этот период</string>
+    <string name="profile_period_empty">Время кругов за этот период недоступно.</string>
+</resources>

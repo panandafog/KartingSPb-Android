@@ -65,15 +65,18 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                 var retry by remember { mutableIntStateOf(0) }
                 if (account.error != null) CachedNotice { account.connect(club) }
                 val history = cachedList(account.historyPages, club, retry) { account.history(club) }
+                val period = rememberProfilePeriod(selected, profile.personId)
+                val races = (history as? Load.Ready)?.items
+                val progress = rememberProfileProgress(selected, races.orEmpty(), period, ::ProgressRun)
                 when (val state = history) {
                     Load.Loading -> LoadingRows(chart = true)
                     Load.Error -> TextButton({ retry++ }) { Text(stringResource(R.string.retry_progress)) }
                     is Load.Ready -> {
                         if (state.stale) CachedNotice { retry++ }
-                        ProgressCard(selected, remember(state.items) { state.items.map(::ProgressRun) }, profile.races)
+                        ProgressCard(progress, profile.races)
                     }
                 }
-                BoxStats(profile)
+                if (progress.all) BoxStats(profile)
                 val book = LocalPilots.current
                 val member = book.rows.firstOrNull { it.person == profile.personId }
                     ?: PilotRow(null, profile.personId, profile.name, profile.alias, me = true)
@@ -85,8 +88,7 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                 }
                 PilotLinkControls(member)
                 SavedFinishesLink(profile.personId)
-                val races = (history as? Load.Ready)?.items
-                BoxRaceHistory(account, club, races)
+                BoxRaceHistory(account, club, progress.takeIf { races != null })
                 AccountLinks(account, club, profile)
                 TextButton(onClick = { account.forget(club); account.select(club) }) { Text(stringResource(R.string.logout)) }
             } else if (account.canRestore(club)) {

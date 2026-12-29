@@ -10,6 +10,22 @@ class EngineerDetectionTest {
     private val race = Board("Heat", listOf(driver, other), null, phase = BoxPhase.RUNNING, raceID = "abc")
     private val public = Board("", listOf(other.copy(publicId = 45), driver.copy(publicId = 44)), null, raceID = "51")
 
+    @Test fun automaticDetectionDoesNotWaitForAnotherLapOfAnActiveSnapshot() = runBlocking {
+        val feed = ClubFeed()
+        val live = driver.copy(person = "123", currentLapTime = 2600)
+        feed.board = race.copy(state = BoxPhase.SNAPSHOT, phase = BoxPhase.SNAPSHOT,
+            rows = listOf(live), supportsLapProgress = true)
+        val task = launch {
+            detectPilot(feed, Club.PREMIUM, false, owner = { "123" }, archiveId = { null },
+                previous = { error("No history required") }, accepts = { _, _ -> false },
+                rankings = { emptyList() }, publicBoards = { error("No other feed required") })
+        }
+        try {
+            withTimeout(3_000) { while (feed.mine == null) delay(25) }
+            check(feed.mine?.driver == live)
+        } finally { task.cancelAndJoin() }
+    }
+
     @Test fun waitBeforeTheHeatRecognizesTheDriverWhenOnlyThePublicBoardUpdates() = runBlocking {
         val feed = ClubFeed()
         val ready = CompletableDeferred<Unit>()

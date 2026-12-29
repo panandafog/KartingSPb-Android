@@ -203,16 +203,16 @@ internal fun LazyListScope.driverFacts(driver: Driver) {
 }
 
 @Composable
-internal fun lapNotes(lap: Lap): String {
+internal fun lapNotes(lap: Lap, includeKart: Boolean = true, includeGaps: Boolean = true): String {
     val info = lap.live
     val details = lap.details
     val gap = details.gap?.let { resultGapLabel(it, true) } ?: info?.gap?.let { "+" + lapTime(it) }
         ?: info?.gapLaps?.let { pluralStringResource(R.plurals.gap_laps, it, it) }
     val interval = details.interval?.let { resultGapLabel(it, true) } ?: info?.interval?.let { "+" + lapTime(it) }
         ?: info?.intervalLaps?.let { pluralStringResource(R.plurals.gap_laps, it, it) }
-    val notes = listOfNotNull(info?.kart?.let { stringResource(R.string.kart, it) },
-        gap?.let { stringResource(R.string.to_leader) + " " + it },
-        interval?.let { stringResource(R.string.to_ahead) + " " + it },
+    val notes = listOfNotNull(info?.kart?.takeIf { includeKart }?.let { stringResource(R.string.kart, it) },
+        gap?.takeIf { includeGaps }?.let { stringResource(R.string.to_leader) + " " + it },
+        interval?.takeIf { includeGaps }?.let { stringResource(R.string.to_ahead) + " " + it },
         details.stint?.let { stringResource(R.string.report_stint, it) },
         details.raceLap?.takeIf { it != lap.number }?.let { stringResource(R.string.report_race_lap, it) },
         details.recorded?.let { clock.format(Instant.ofEpochSecond(it)) },

@@ -166,8 +166,16 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
     }
     selected?.let { number ->
         val entry = entries.firstOrNull { it.number == number }
-        if (entry != null) KartCard(entry, days, pending || busy, retryDetails, trends,
-            (analysis as? Load.Ready)?.items.orEmpty()) { selected = null }
-        else if (!pending) LaunchedEffect(number) { selected = null }
+        KartWindow(number, days, { selected = null }, adjusted = sort == Sort.ADJUSTED) {
+            when {
+                entry != null -> KartResults(entry, pending || busy, {
+                    if (stale || records == Load.Error || published == Load.Error) reload()
+                    retryDetails()
+                }, trends, (analysis as? Load.Ready)?.items.orEmpty(),
+                    incomplete || stale || analysis == Load.Error || records == Load.Error || published == Load.Error)
+                pending -> LoadingRows(4)
+                else -> TextButton(reload) { Text(stringResource(R.string.kart_unavailable)) }
+            }
+        }
     }
 }

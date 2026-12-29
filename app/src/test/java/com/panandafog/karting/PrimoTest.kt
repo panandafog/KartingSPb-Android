@@ -11,6 +11,17 @@ class PrimoTest {
         <tr><td>A</td><td>12</td><td>29.030</td></tr></table></div>"""
     private val date = """<p class="session-sub">Track — <time dateTime="2026-01-03T08:30:00.000Z"></time></p>"""
 
+    @Test fun onlyNumberedPrimoKartsCanOpenAndAlreadyOpenOnesAreExcluded() {
+        for (invalid in listOf(null, "", "SR5 R", "KID", "SR5", "SR5ne", "TRN", "–", "0", "-1", "+7", "2147483648")) {
+            check(primoKartNumber(invalid) == null)
+        }
+        for (label in listOf("7", "07", "#7", "№ 07")) {
+            check(primoKartNumber(label) == 7)
+            check(primoKartNumber(label, setOf(7, 9)) == null)
+        }
+        check(primoKartNumber("8", setOf(7, 9)) == 8)
+    }
+
     @Test fun comparePublishedSectorsAcrossTheNativeBridge() {
         val html = """<h1>Race</h1>$date<h2>Final classification</h2><div><table>
             <tr><th>Driver</th><th>Kart</th><th>S4</th><th>S5</th></tr>
@@ -42,6 +53,8 @@ class PrimoTest {
         val page = Primo.kartPage(1700000000, history)
         val run = PrimoKartRun(page.getJSONArray("runs").getJSONObject(0))
         check(run.race.id == 18L && run.kart == 12 && run.pilot == "A" && run.time == 29030)
+        check(primoKartNumber(driver.kart) == run.kart)
+        check(primoKartNumber(Primo.parseResults(18, html, null).single().kart) == run.kart)
         val older = Primo.kartPage(1700000000, history, page)
         check(older.getJSONArray("runs").length() == 0)
         check(!older.has("url") && older.getJSONArray("rows").getJSONObject(0).getInt("count") == 1)

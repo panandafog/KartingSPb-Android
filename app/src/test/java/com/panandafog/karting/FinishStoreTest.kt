@@ -23,6 +23,28 @@ class FinishStoreTest {
         return LiveFinish(id, id, 1000, 1000, 1040, listOf(driver))
     }
 
+    @Test fun searchingStoredFinishesReturnsTheRightParticipantAndNoUnrelatedName() = runBlocking {
+        val store = store()
+        val original = heat("Sprint")
+        val one = original.drivers.single().copy(name = "Лётчик")
+        val other = one.copy(name = "Other", person = "124", kart = "9")
+        store.save(original.copy(drivers = listOf(one, other)))
+        for (query in listOf("лЕтч", "123", "4")) {
+            check(store.browse(null, query)!!.single().matched == listOf(one.name))
+        }
+        check(store.browse(null, "spr")!!.single().matched.isEmpty())
+        check(store.browse("222", "Other")!!.isEmpty())
+    }
+
+    @Test fun savedLiveResultKeepsItsDisplayDateSeparateFromTheConfirmedStart() = runBlocking {
+        val store = store()
+        val heat = heat("Live").copy(start = null, seen = 1020L)
+        store.save(heat)
+        val result = checkNotNull(store.browse("123", "")!!.single().result)
+        check(result.timestamp == null && result.date == heat.date)
+        check(result.progress.date == heat.seen)
+    }
+
     @Test fun failedWritesCanBeRetriedWithoutLosingTheArchiveOrCreatingDuplicates() = runBlocking {
         val store = store()
         store.save(heat("A"))

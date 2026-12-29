@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -29,24 +30,26 @@ internal fun PrimoProgress(account: PrimoAccount) {
     if (error) CachedNotice { retry++ }
     if (series.isNotEmpty()) {
         diagnostics()?.Source(Provider.PRIMO_MOBILE)
-        var selection by remember(account.directory) { mutableStateOf<String?>(null) }
-        val selected = series.firstOrNull { it.title == selection } ?: series.first()
+        var selection by rememberSaveable(account.directory) { mutableStateOf<String?>(null) }
+        val selected = series.firstOrNull { it.seriesID == selection } ?: series.first()
         if (series.size > 1) {
             var expanded by remember { mutableStateOf(false) }
             Box {
                 OutlinedButton({ expanded = true }) { DisclosureLabel(selected.title, expanded) }
                 DropdownMenu(expanded, { expanded = false }) {
                     series.forEach { item ->
-                        DropdownMenuItem(text = { Text(item.title) }, onClick = { selection = item.title; expanded = false })
+                        DropdownMenuItem(text = { Text(item.title) }, onClick = { selection = item.seriesID; expanded = false })
                     }
                 }
             }
         } else Caption(selected.title)
-        key(selected.title) { ProgressCard(Club.PRIMO, selected.runs) }
+        val period = rememberProfilePeriod(account.directory)
+        ProgressCard(rememberProfileProgress(Club.PRIMO, selected.runs, period) { it })
     }
 }
 
 private val PrimoTrend.title get() = listOf(track, kart).joinToString(" · ")
+internal val PrimoTrend.seriesID get() = row.getString("trackID") + "/" + row.getString("kartID")
 
 @Composable
 internal fun PrimoRetry(retry: () -> Unit) {

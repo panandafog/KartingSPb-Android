@@ -15,7 +15,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 internal data class FinishItem(val id: Long, val title: String, val date: String, val count: Int, val best: Int?,
-                               val result: PilotResult? = null)
+                               val result: PilotResult? = null, val matched: List<String> = emptyList())
 
 // Only the recent working set used by the live index and kart analysis stays in memory.
 // The archive itself has no eviction policy. All access, including migration, is serialized per club.
@@ -213,15 +213,40 @@ internal class FinishStore(directory: File, club: Club) {
                         val result = person?.let { id ->
                             heat.drivers.singleOrNull { it.person == id }?.let { driver ->
                                 PilotResult(finish = key, title = heat.title, date = heat.date, timestamp = heat.start,
-                                    best = driver.best, kart = driver.bestKart ?: driver.kart,
+                                    firstSeen = heat.seen, best = driver.best, kart = driver.bestKart ?: driver.kart,
                                     position = driver.position.removePrefix("P").toIntOrNull()?.takeIf { it > 0 })
                             }
                         }
-                        add(FinishItem(key, heat.title, heat.date, heat.drivers.size, best, result))
+                        add(FinishItem(key, heat.title, heat.date, heat.drivers.size, best, result,
+                            heat.matchingDrivers(query.trim())))
                     }
                 }
             }
         }
+    }
+
+    // The compact summary doesn't contain individual laps. Read full rows in bounded
+    // batches, releasing the club lock between pages so a live finish can still be saved.
+    suspend fun kartHistory(number: String): List<SavedKartRace>? = withContext(Dispatchers.IO) {
+        val kart = kartKey(number) ?: return@withContext emptyList()
+        val matches = mutableListOf<SavedKartRace>()
+        var before = Long.MAX_VALUE
+        do {
+            val count = read { db ->
+                val sql = "SELECT id, body FROM finishes WHERE id < ? ORDER BY id DESC LIMIT $PAGE"
+                db.rawQuery(sql, arrayOf(before.toString())).use { rows ->
+                    while (rows.moveToNext()) {
+                        ensureActive()
+                        before = rows.getLong(0)
+                        val finish = decode(rows.getBlob(1)) ?: continue
+                        finish.kartResult(before, kart)?.let(matches::add)
+                    }
+                    rows.count
+                }
+            } ?: return@withContext null
+        } while (count == PAGE)
+        matches.sortWith(compareByDescending<SavedKartRace> { it.start }.thenByDescending { it.id })
+        matches
     }
 
     suspend fun details(id: Long): LiveFinish? = read { db ->

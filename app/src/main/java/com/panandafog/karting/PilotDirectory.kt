@@ -18,6 +18,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+// A ranking entry without a profile ID is a result, not a selectable pilot.
+internal data class UnidentifiedRanking(val name: String, val kart: String?, val ms: Int?, val date: Long?) {
+    companion object {
+        fun decode(result: JSONObject) = result.getJSONArray("unidentified").objects().map {
+            UnidentifiedRanking(it.getString("name"), it.value("kart"), it.positive("ms"),
+                it.optLong("date").takeIf { seconds -> seconds > 0 })
+        }
+
+        fun matching(records: List<UnidentifiedRanking>, query: String): List<UnidentifiedRanking> {
+            val name = query.trim()
+            return if (name.isEmpty()) records else records.filter { it.name.matchesProtocolText(name) }
+        }
+    }
+}
 
 @Composable
 internal fun PilotAvatar(row: PilotRow, large: Boolean = false) {
@@ -76,22 +92,45 @@ internal fun PilotDirectory(openPilot: (Long) -> Unit, page: PilotList = PilotLi
 
 @Composable
 internal fun PilotDirectoryList(openPilot: (Long) -> Unit, page: PilotList, initialQuery: String) {
+    var selected by remember(LocalPilots.current, page, initialQuery) { mutableStateOf<PilotRow?>(null) }
+    PilotDirectoryList(page, initialQuery) { row ->
+        row.id?.let(openPilot) ?: run { selected = row }
+    }
+    selected?.let { PilotWindow(it) { selected = null } }
+}
+
+@Composable
+internal fun PilotDirectoryList(page: PilotList, initialQuery: String, choosingFavorite: Boolean = false, choose: (PilotRow) -> Unit) {
     val book = LocalPilots.current
-    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var query by rememberSaveable(book, page, initialQuery) { mutableStateOf(initialQuery) }
     val favorites = page == PilotList.FAVORITES
     val request = LocalPageRefresh.current
     LaunchedEffect(book, favorites, request) {
         if (request?.running == true) request.track { book.load(refresh = true) }
         else if (!favorites) book.load()
     }
-    var selected by remember { mutableStateOf<PilotRow?>(null) }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
-    var matches by remember { mutableStateOf<List<PilotRow>?>(null) }
-    LaunchedEffect(query, book.rows, favorites) {
+    var matches by remember(book, page, query) { mutableStateOf<List<PilotRow>?>(null) }
+    LaunchedEffect(book, query, book.rows, favorites) {
         if (query.isNotBlank()) delay(120)
         matches = book.search(if (favorites) book.rows.filter { it.favorite } else book.rows, query)
     }
+    val unidentified = if (favorites) emptyList() else remember(book.unidentified, query) {
+        UnidentifiedRanking.matching(book.unidentified, query)
+    }
+    val colors = remember(unidentified) { PaceColors(unidentified.mapNotNull { it.ms }) }
+    var retry by remember(book) { mutableIntStateOf(0) }
+    val protocols = if (book.signedIn && !favorites && query.isNotBlank() &&
+        !(query.trimStart().startsWith('#') && archivePilotId(query) != null)) {
+        rememberProtocolIndex(book, retry, recentOnly = true)
+    } else null
+    val missing = protocols?.missingRosters ?: 0
+    val extra = remember(protocols, matches, query) {
+        matches?.let { protocols?.pilots(query, it) }.orEmpty()
+    }
+    var search by remember(book) { mutableStateOf(false) }
+    var preview by remember(book) { mutableStateOf<Long?>(null) }
     OutlinedTextField(query, { query = it; list.requestScrollToItem(0) }, singleLine = true,
         label = { Text(stringResource(R.string.find_pilot)) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp))
@@ -102,21 +141,51 @@ internal fun PilotDirectoryList(openPilot: (Long) -> Unit, page: PilotList, init
                 Text(stringResource(R.string.partial_directory, book.unavailable.map { stringResource(it) }.joinToString(", ")))
             }
         }
-        if (matches?.isEmpty() == true && (favorites || !book.loading)) item {
+        if (!favorites && matches != null) pilotSearchActions(book, query, matches.orEmpty(), { direct ->
+            if (choosingFavorite) preview = direct.id else choose(direct)
+        }) { search = true }
+        if (missing > 0) item {
+            Caption(stringResource(R.string.protocol_partial, missing))
+            TextButton({ retry++ }) { Text(stringResource(R.string.retry)) }
+        }
+        if (matches?.isEmpty() == true && unidentified.isEmpty() && extra.isEmpty() && protocols?.loading != true && missing == 0 &&
+            (favorites || (!book.loading && archivePilotId(query) == null))) item {
             Caption(stringResource(if (favorites && query.isBlank()) R.string.empty_favorites else R.string.empty))
         }
         items(matches.orEmpty(), key = { it.key }) { row ->
             Entry(row.name, row.best?.let(::lapTime), { PilotAvatar(row) }, {
                 Caption(listOfNotNull(if (row.me) stringResource(R.string.you) else null,
                     row.id?.let { "#$it" }, row.person?.let { stringResource(R.string.pilot_club_number, it) }).joinToString(" · "))
-            }) { row.id?.let(openPilot) ?: run { selected = row } }
+            }) { choose(row) }
         }
-        if (!favorites && book.loading) item { LoadingRows(if (book.rows.isEmpty()) 5 else 1) }
+        if (extra.isNotEmpty()) {
+            item { Text(stringResource(R.string.protocol_participants), style = MaterialTheme.typography.titleMedium) }
+            items(extra, key = { "personal:" + it.key }) { row ->
+                Entry(row.name, null, { PilotAvatar(row) }, {
+                    Caption(stringResource(R.string.pilot_club_number, row.person.orEmpty()))
+                }) { choose(row) }
+            }
+        }
+        if (protocols?.loading == true && !book.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (unidentified.isNotEmpty()) {
+            item {
+                Text(stringResource(R.string.pilot_unidentified_results), Modifier.padding(top = 12.dp, start = 4.dp),
+                    style = MaterialTheme.typography.titleMedium)
+            }
+            items(unidentified) { result ->
+                Entry(result.name, result.ms?.let(::lapTime), { PublicAvatar(null, result.name) }, {
+                    Caption(listOfNotNull(result.kart?.let { stringResource(R.string.kart, it) },
+                        result.date?.rankDate()).joinToString(" · "))
+                }, tint = colors[result.ms])
+            }
+        }
+        if (!favorites && book.loading) item { LoadingRows(if (book.rows.isEmpty() && unidentified.isEmpty()) 5 else 1) }
         else if (!favorites && book.next != null) item {
             TextButton(onClick = { scope.launch { book.load(older = true) } }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.older_pilots))
             }
         }
     }
-    selected?.let { PilotWindow(it) { selected = null } }
+    if (search) ProtocolSearchPage(query, null) { search = false }
+    preview?.let { id -> PilotWindow(id) { preview = null } }
 }

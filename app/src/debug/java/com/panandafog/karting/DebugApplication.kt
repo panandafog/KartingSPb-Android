@@ -24,6 +24,7 @@ internal class DebugApplication : Application(), Diagnostics {
     override var banner by mutableStateOf<Club?>(null)
         private set
     override fun dismiss() { banner = null }
+    private val journal by lazy { EngineerJournal(this) }
     private val report = DebugReport(Build.VERSION.SDK_INT)
 
     override fun onCreate() {
@@ -31,6 +32,7 @@ internal class DebugApplication : Application(), Diagnostics {
         sources = prefs.getBoolean("sources", false)
         enabled = prefs.getBoolean("enabled", false)
         useSpinner = prefs.getBoolean("spinner", false)
+        if (enabled) EngineerLog.sink = journal
     }
 
     @Composable
@@ -42,7 +44,11 @@ internal class DebugApplication : Application(), Diagnostics {
             }
             Toggle(R.string.debug_toggle, enabled) {
                 enabled = it
-                if (!it) dismiss()
+                if (!it) {
+                    dismiss()
+                    RaceAssistant.active?.takeIf { run -> run.simulation != null }?.end()
+                }
+                EngineerLog.sink = if (it) journal else null
                 prefs.edit { putBoolean("enabled", it) }
             }
             if (enabled) {
@@ -55,9 +61,15 @@ internal class DebugApplication : Application(), Diagnostics {
                     banner = club
                     close()
                 }
+                EngineerTools(club)
                 if (club.usesBox) key(club) { Catalogue(club) }
             }
         }
+    }
+
+    @Composable
+    override fun EngineerTools(club: Club) {
+        if (enabled) EngineerDiagnostics(club, journal) { build -> Copy(build) }
     }
 
     @Composable
@@ -123,6 +135,11 @@ internal class DebugApplication : Application(), Diagnostics {
     @Composable
     override fun Account(club: Club, signedIn: Boolean, loaded: Boolean, license: Boolean?) {
         if (enabled) Copy { report.account(club, signedIn, loaded, license) }
+    }
+
+    @Composable
+    override fun PrimoCabinet(account: PrimoAccount) {
+        if (enabled) PrimoDebugCabinet(account) { build -> Copy(build) }
     }
 
     @Composable

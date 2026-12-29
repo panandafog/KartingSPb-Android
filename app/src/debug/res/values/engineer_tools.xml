@@ -1,0 +1,15 @@
+<resources>
+    <string name="debug_test_race">12-minute test race</string>
+    <string name="debug_test_info">24 simulated laps with your voice settings. No timing feed or race history required. Wait for background mode before locking your phone.</string>
+    <string name="debug_test_progress">Laps completed · %1$d / 24</string>
+    <string name="debug_test_busy">Stop the current session to start a test.</string>
+    <string name="debug_test_disabled">Enable the race engineer to start a test.</string>
+    <string name="debug_test_background">For screen-off testing, enable background tracking and allow notifications.</string>
+    <string name="debug_test_now">Start now</string>
+    <string name="debug_test_later">Start after a minute of waiting</string>
+    <string name="debug_test_unavailable">Could not start the test. Try again.</string>
+    <string name="debug_engineer_journal">Race engineer log</string>
+    <string name="debug_engineer_help">Recent events in UTC, newest first. This phone keeps up to %1$d. Names and spoken text are omitted.</string>
+    <string name="debug_engineer_clear">Clear</string>
+    <string name="debug_engineer_empty">No events recorded yet.</string>
+</resources>

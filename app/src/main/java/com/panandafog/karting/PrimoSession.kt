@@ -219,6 +219,13 @@ internal class PrimoSession(private val storage: PrimoStorage, builder: OkHttpCl
 
     fun card() = authorized { cabinet("card", JSONObject().put("html", request(routes.getString("dashboard")))) }
 
+    // Validate the active web identity before lending a one-way snapshot to the debug browser.
+    // Neither the mobile jar nor the native credentials are shared with the WebView.
+    fun cabinetCookies(): List<Cookie> = authorized { config ->
+        if (readRanking().getString("memberID") != config.getString("memberID")) throw PrimoExpired()
+        jar.loadForRequest(routes.getString("results").cabinetUrl())
+    }
+
     fun history(profile: JSONObject, start: Int): PrimoHistory = authorized { config ->
         val id = config.getString("memberID")
         val params = JSONObject().put("memberID", id).put("start", start).put("count", profile.getInt("historyPageSize"))

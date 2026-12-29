@@ -6,8 +6,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -18,78 +16,28 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.time.Instant
-import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
-private val periods = listOf("all" to R.string.all, "day" to R.string.by_day, "week" to R.string.by_week,
-    "month" to R.string.by_month, "year" to R.string.by_year)
-
 @Composable
-internal fun ProgressCard(club: Club, runs: List<ProgressRun>, total: Int? = null) {
-    if (runs.isEmpty()) return
-    var period by rememberSaveable { mutableStateOf("all") }
-    var start by rememberSaveable { mutableStateOf<Long?>(null) }
-    var data by remember(club, runs) { mutableStateOf<Progress?>(null) }
-    var failed by remember(club, runs) { mutableStateOf(false) }
-    LaunchedEffect(club, runs, period, start) {
-        try {
-            data = withContext(Dispatchers.Default) { club.progress(runs, period, start) }
-            failed = false
-        } catch (_: IOException) { failed = true }
-    }
+internal fun ProgressCard(progress: ProfileProgress<*>, total: Int? = null) {
+    if (progress.items.isEmpty() && !progress.hasDates) return
     Surface(shape = MaterialTheme.shapes.large) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.progress), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                if (runs.any { it.date != null }) Box {
-                    var expanded by remember { mutableStateOf(false) }
-                    TextButton({ expanded = true }) {
-                        DisclosureLabel(stringResource(periods.first { it.first == period }.second), expanded)
-                    }
-                    DropdownMenu(expanded, { expanded = false }) {
-                        for ((value, title) in periods) {
-                            DropdownMenuItem(text = { Text(stringResource(title)) }, onClick = {
-                                start = null
-                                period = value
-                                expanded = false
-                            })
-                        }
-                    }
-                }
+            ProgressPeriodPicker(progress, R.string.progress)
+            if (progress.all && total != null && total > progress.items.size) {
+                Caption(stringResource(R.string.sample_size, progress.items.size, total))
             }
-            if (total != null && total > runs.size) Caption(stringResource(R.string.sample_size, runs.size, total))
-            val result = data
+            val result = progress.data
             when {
-                failed -> Caption(stringResource(R.string.failed))
-                result == null -> LoadingRows(chart = true)
-                else -> {
-                    if (result.start != null && result.end != null) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween) {
-                            IconButton({ start = result.previous }, enabled = result.previous != null) {
-                                Chevron(direction = ChevronDirection.BACK, description = stringResource(R.string.previous_period),
-                                    tint = LocalContentColor.current)
-                            }
-                            val format = DateTimeFormatter.ofPattern("dd.MM.yyyy").withZone(ProgressRun.moscow)
-                            val days = listOf(result.start, result.end - 1).map { format.format(Instant.ofEpochSecond(it)) }
-                            Text(days.distinct().joinToString(" – "), Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                style = MaterialTheme.typography.bodyMedium)
-                            IconButton({ start = result.next }, enabled = result.next != null) {
-                                Chevron(direction = ChevronDirection.FORWARD, description = stringResource(R.string.next_period),
-                                    tint = LocalContentColor.current)
-                            }
-                        }
-                    }
+                result == null && !progress.failed -> LoadingRows(chart = true)
+                result != null -> {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Metric(R.string.archive, result.races.toString())
                         result.best?.let { Metric(R.string.best, lapTime(it)) }
                         result.mean?.let { Metric(R.string.average, lapTime(it)) }
                     }
-                    if (result.points.size >= 2) ProgressPlot(result.points)
+                    if (result.points.isNotEmpty()) ProgressPlot(result.points)
+                    if (result.best == null) Caption(stringResource(R.string.profile_period_empty))
                     result.position?.let { value ->
                         HorizontalDivider()
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -146,8 +94,12 @@ internal fun ProgressPlot(points: List<TrendPoint>, runningMean: Boolean = false
             detectTapGestures { selected = (it.x / size.width.coerceAtLeast(1) * points.lastIndex)
                 .roundToInt().coerceIn(0, points.lastIndex) }
         }) {
-        fun point(i: Int, time: Int = points[i].ms) = Offset(size.width * i / points.lastIndex,
+        fun point(i: Int, time: Int = points[i].ms) = Offset(if (points.size == 1) size.width / 2 else size.width * i / points.lastIndex,
             if (range == 0) size.height / 2 else size.height * (time - fastest) / range)
+        if (points.size == 1) {
+            drawCircle(primary, 5.dp.toPx(), point(0))
+            return@Canvas
+        }
         val path = Path()
         points.indices.forEach { index ->
             val p = point(index)

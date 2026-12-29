@@ -5,6 +5,36 @@ private struct Metrics {
     var heat: LiveHeat?
     var estimates = LiveLapEstimates()
     var laps: [String: DriverDisplayLaps] = [:]
+    var intervals = StandingsIntervals()
+}
+
+// The core validates adjacent positions against the entire field. Don't repeat
+// that work on every clock tick or while a qualifying board is on screen.
+private struct StandingsIntervals {
+    private struct Input: Equatable {
+        let id: String
+        let position, laps: Int?
+        let interval, leaderGap: LiveGap?
+    }
+
+    private var inputs: [Input] = []
+    private var values: [String: (ahead: Int?, behind: Int?)] = [:]
+
+    mutating func update(_ race: LiveRace) -> [String: (ahead: Int?, behind: Int?)] {
+        guard race.ranking != .bestLap, race.drivers.count > 1,
+              race.drivers.contains(where: { $0.interval != nil || $0.leaderGap != nil }) else { return [:] }
+        let next = race.drivers.map {
+            Input(id: $0.id, position: $0.position, laps: $0.laps, interval: $0.interval, leaderGap: $0.leaderGap)
+        }
+        if next != inputs {
+            inputs = next
+            values.removeAll(keepingCapacity: true)
+            for row in race.drivers where row.position != nil {
+                values[row.id] = race.intervals(for: row)
+            }
+        }
+        return values
+    }
 }
 
 private struct Board: Encodable {
@@ -21,6 +51,7 @@ private struct Board: Encodable {
         let interval: Int?
         let intervalLaps: Int?
         let previous: Int?
+        let publishedPrevious: Int?
         let pits: Int?
         let average: Int?
         let delta: Int?
@@ -35,6 +66,8 @@ private struct Board: Encodable {
         let sessionTime: Int?
         let pitTime: Int?
         let stint: Stint?
+        let ahead: Int32?
+        let behind: Int32?
     }
 
     struct Stint: Encodable {
@@ -49,9 +82,11 @@ private struct Board: Encodable {
     let title: String
     let phase: String?
     let lastPassing: Double?
+    let yellowLapAt: Double?
     let expiresAt: Double?
     let rows: [Row]
     let state: String
+    let supportsLapProgress: Bool
     let started: Double?
     let actualStart: Double?
     let fastest: Int?
@@ -63,7 +98,8 @@ private struct Board: Encodable {
         let heat = LiveHeat(race)
         if metrics.heat != heat { metrics = Metrics(heat: heat) }
         metrics.estimates.update(race, at: now)
-        let progressing = race.supportsLapProgress(at: now)
+        supportsLapProgress = race.supportsLapProgress(at: now)
+        let progressing = supportsLapProgress
         let ids = Set(race.drivers.map(\.id))
         metrics.laps = metrics.laps.filter { ids.contains($0.key) }
         state = race.phase(at: now).rawValue.uppercased()
@@ -84,6 +120,9 @@ private struct Board: Encodable {
         phase = direct ? race.flag?.rawValue.uppercased() : nil
         expiresAt = race.timingExpiresAt.map { $0.timeIntervalSince1970 * 1000 }
         lastPassing = (race.lastPassingAt ?? race.lastNewLap).map { $0.timeIntervalSince1970 * 1000 }
+        // A locally observed lap is not a provider-confirmed yellow passing.
+        yellowLapAt = race.yellowLapAt != nil && race.yellowLapAt == race.lastPassingAt ? lastPassing : nil
+        let intervals = metrics.intervals.update(race)
         rows = race.drivers.map { driver in
             metrics.laps[driver.id, default: DriverDisplayLaps()].update(driver, at: now)
             var gap: Int?
@@ -96,9 +135,11 @@ private struct Board: Encodable {
             if case .laps(let count) = driver.interval { intervalLaps = count }
             let start = driver.lapStartedAt ?? metrics.estimates.initialLapStarts[driver.id]
             let duration = driver.estimatedLapDuration ?? metrics.estimates.typicalLapDuration
+            let gaps = intervals[driver.id]
             return Row(id: driver.id, position: driver.position, name: driver.name, kart: driver.kart, laps: driver.laps,
                        best: driver.bestLap, last: driver.lastLap, gap: gap, gapLaps: gapLaps, interval: interval,
-                       intervalLaps: intervalLaps, previous: metrics.laps[driver.id]?.previous, pits: driver.pitCount,
+                       intervalLaps: intervalLaps, previous: metrics.laps[driver.id]?.previous,
+                       publishedPrevious: driver.previousLap, pits: driver.pitCount,
                        average: driver.averageLap, delta: metrics.laps[driver.id]?.delta,
                        lapStart: progressing ? start.map { $0.timeIntervalSince1970 * 1000 } : nil,
                        passing: driver.lapStartedAt.map { $0.timeIntervalSince1970 * 1000 },
@@ -107,7 +148,9 @@ private struct Board: Encodable {
                        person: direct ? ActivityBoxPilotIdentity.id(driver.activityBoxPersonID) : nil,
                        kartModel: driver.kartModel, lapBeforePrevious: driver.lapBeforePrevious,
                        currentLapTime: driver.currentLapTime, sessionTime: driver.sessionTime, pitTime: driver.pitTime,
-                       stint: driver.stint.map { Stint(number: $0.number, laps: $0.laps, average: $0.averageLap, best: $0.bestLap) })
+                       stint: driver.stint.map { Stint(number: $0.number, laps: $0.laps, average: $0.averageLap, best: $0.bestLap) },
+                       ahead: gaps?.ahead.flatMap { Int32(exactly: $0) },
+                       behind: gaps?.behind.flatMap { Int32(exactly: $0) })
         }
     }
 }
@@ -175,4 +218,5 @@ final class LiveStreams: @unchecked Sendable {
 @_cdecl("karting_close_stream")
 public func closeStream(_ id: Int64) {
     LiveStreams.shared.close(Int(id))
+    DriveCaution.close(Int(id))
 }

@@ -18,10 +18,12 @@ private val LocalKartCard = compositionLocalOf<String?> { null }
 
 @Composable
 internal fun KartLink(raw: String) {
-    val number = raw.trim().let { it.toLongOrNull()?.toString() ?: it }
+    val number = kartKey(raw)
     val book = LocalPilots.current
     val title = stringResource(R.string.kart, raw)
-    if (book.club == Club.PRIMO || number in listOf("", "0", "–", "-", "—") || LocalKartCard.current == number) {
+    val primo = book.club == Club.PRIMO
+    val primoNumber = if (primo) primoKartNumber(raw, LocalPrimoKartPath.current) else null
+    if (number == null || LocalKartCard.current == number || (primo && primoNumber == null)) {
         Text(title)
         return
     }
@@ -30,17 +32,53 @@ internal fun KartLink(raw: String) {
         Text(title)
         Chevron(Modifier.padding(start = 4.dp), ChevronDirection.FORWARD)
     }
-    if (open) DirectKartCard(number) { open = false }
+    if (open) {
+        if (primoNumber != null) PrimoKartWindow(primoNumber, { open = false })
+        else KartWindow(number, close = { open = false })
+    }
 }
 
-// Opening a kart from a protocol fetches just that kart. Use fleet comparisons if already cached.
+// A card owns its period. Returning to the original window reuses the ranking's
+// fleet and scroll state. Live history never starts a request for an unbounded period.
 @Composable
-private fun DirectKartCard(number: String, close: () -> Unit) {
+internal fun KartWindow(number: String, initialDays: Int = 14, close: () -> Unit, adjusted: Boolean = false,
+                        ranking: (@Composable () -> Unit)? = null) {
+    val book = LocalPilots.current
+    val title = stringResource(R.string.kart, number) + " · " + stringResource(book.club.title)
+    CompositionLocalProvider(LocalKartCard provides number) {
+        DetailPage(title, close) {
+            KartPeriods(initialDays, book.club.usesBox) { days ->
+                when {
+                    days == null -> SavedKartHistory(book.historyStore, number)
+                    days == initialDays && ranking != null -> ranking()
+                    else -> DirectKartCard(number, days, fromRanking = ranking != null, adjusted = adjusted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun KartPeriods(initialDays: Int, canShowSaved: Boolean, content: @Composable (Int?) -> Unit) {
+    var days by rememberSaveable(initialDays, canShowSaved) { mutableStateOf<Int?>(initialDays) }
+    val choices = if (canShowSaved) listOf(1, 7, 14, null) else listOf(1, 7, 14)
+    SlidingTabs(choices, days, { days = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        compact = true) { item ->
+        Text(if (item == null) stringResource(R.string.kart_all_time) else period(item),
+            style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+    key(days) { content(days) }
+}
+
+// A card opened from the ranking needs the other karts in the new period to
+// recompute head-to-head and adjusted pace. A protocol only requests its own kart.
+@Composable
+private fun DirectKartCard(number: String, days: Int, fromRanking: Boolean, adjusted: Boolean) {
     val book = LocalPilots.current
     val club = book.club
-    val days = 14
     val method = LocalKartSettings.current.kartMethod
     val insights = LocalKartSettings.current.kartInsights
+    val trends = LocalKartSettings.current.kartTrends && days > 1 && (adjusted || !fromRanking)
     val useBox = LocalPreferBox.current && club.usesBox
     val finishes = if (useBox) book.historyStore.races.collectAsState().value else emptyList()
     var retry by remember { mutableIntStateOf(0) }
@@ -48,45 +86,62 @@ private fun DirectKartCard(number: String, close: () -> Unit) {
         book.ranking(days)
     } else null
     val published = (ranking as? Load.Ready)?.items.orEmpty()
-    val id = number.toLongOrNull()?.takeIf { it > 0 }
-    val cached = remember(book, retry) { PublicSnapshots.kartSamples[club to days].orEmpty() }
-    val record = remember(book, number, retry) {
-        PublicSnapshots.rankings[RankingKey(club, true, days)]?.firstOrNull { it.id == id }
-            ?: id?.let { Record(number, "", true, it) }
+    val rankKey = RankingKey(club, true, days)
+    val rankingRecords = if (fromRanking) cachedList(PublicSnapshots.rankings, rankKey, retry) {
+        PublicTiming.ranking(club, true, days)
+    } else null
+    val archive = (rankingRecords as? Load.Ready)?.items ?: PublicSnapshots.rankings[rankKey].orEmpty()
+    val request = remember(archive, number, fromRanking, rankingRecords is Load.Ready) {
+        KartCardRequest(number, archive, fromRanking && rankingRecords is Load.Ready)
     }
-    var pages by remember(book, retry) { mutableStateOf<Load<KartPage>>(Load.Loading) }
-    LaunchedEffect(book, retry) {
-        pages = if (record == null || cached.any { it.id == id }) Load.Ready(cached)
-        else read { cached + KartAnalysis.pages(club, days, listOf(record)) }
+    val pages by key(book, days, request, retry) {
+        produceState<Load<KartPage>>(Load.Loading, rankingRecords == Load.Loading) {
+            if (rankingRecords == Load.Loading) return@produceState
+            val cache = PublicSnapshots.kartSamples
+            val cacheKey = club to days
+            val cached = cache[cacheKey].orEmpty()
+            val missing = request.missing(cached, retry > 0)
+            if (missing.isEmpty()) {
+                value = Load.Ready(request.relevant(cached))
+            } else {
+                val fresh = read { KartAnalysis.pages(club, days, missing) }
+                val combined = request.merge(cached, (fresh as? Load.Ready)?.items.orEmpty())
+                // A direct lookup must not extend the lifetime of unrelated cached samples.
+                if (fresh is Load.Ready && (cached.isEmpty() || request.fleet && fresh.items.size == request.records.size)) {
+                    cache[cacheKey] = fresh.items
+                }
+                value = Load.Ready(combined, stale = fresh !is Load.Ready || fresh.items.size < missing.size)
+            }
+        }
     }
     val samples = (pages as? Load.Ready)?.items.orEmpty()
-    val metrics by produceState<Load<KartMetrics>>(Load.Loading, samples, finishes, retry, method, insights) {
-        value = read { withContext(Dispatchers.Default) {
-            KartAnalysis.scores(club, days, samples.map { it.raw }, finishes, method = method, insights = insights)
-        } }
+    val metrics by key(samples, finishes, retry, method, trends, insights) {
+        produceState<Load<KartMetrics>>(Load.Loading) {
+            value = read { withContext(Dispatchers.Default) {
+                KartAnalysis.scores(club, days, samples.map { it.raw }, finishes, method = method, trends = trends, insights = insights)
+            } }
+        }
     }
-    val entry = remember(record, published, metrics, samples) {
-        KartAnalysis.combine(listOfNotNull(record), published, (metrics as? Load.Ready)?.items.orEmpty(),
+    val entry = remember(request, published, metrics, samples) {
+        KartAnalysis.combine(request.records, published, (metrics as? Load.Ready)?.items.orEmpty(),
             samples.map { it.id }.toSet()).firstOrNull { it.number == number }
     }
-    val pending = ranking == Load.Loading || pages == Load.Loading || metrics == Load.Loading
-    if (entry != null) KartCard(entry, days, pending, { retry++ }, false, (metrics as? Load.Ready)?.items.orEmpty(), close)
-    else DetailPage(stringResource(R.string.kart, number), close) {
-        Column(Modifier.padding(16.dp)) {
-            if (pending) LoadingRows(4)
-            else {
-                Caption(stringResource(if (pages == Load.Error || metrics == Load.Error || ranking == Load.Error)
-                    R.string.failed else R.string.kart_empty))
-                TextButton({ retry++ }) { Text(stringResource(R.string.retry)) }
-            }
+    val pending = ranking == Load.Loading || rankingRecords == Load.Loading || pages == Load.Loading || metrics == Load.Loading
+    val incomplete = listOf(ranking, rankingRecords, pages, metrics).any { it is Load.Error || (it is Load.Ready && it.stale) }
+    if (entry != null) KartResults(entry, pending, { retry++ }, trends,
+        (metrics as? Load.Ready)?.items.orEmpty(), incomplete)
+    else Column(Modifier.padding(16.dp)) {
+        if (pending) LoadingRows(4)
+        else {
+            Caption(stringResource(if (incomplete) R.string.failed else R.string.kart_empty))
+            TextButton({ retry++ }) { Text(stringResource(R.string.retry)) }
         }
     }
 }
 
 @Composable
-internal fun KartCard(entry: KartEntry, days: Int, pending: Boolean, retry: () -> Unit,
-                      trends: Boolean, fleet: List<KartMetrics>, close: () -> Unit) {
-    val book = LocalPilots.current
+internal fun KartResults(entry: KartEntry, pending: Boolean, retry: () -> Unit,
+                         trends: Boolean, fleet: List<KartMetrics>, incomplete: Boolean = false) {
     val metrics = entry.metrics
     val insights = LocalKartSettings.current.kartInsights
     val heats = metrics?.heats.orEmpty()
@@ -100,83 +155,77 @@ internal fun KartCard(entry: KartEntry, days: Int, pending: Boolean, retry: () -
     val tint = remember(heats) { PaceColors(heats.map { it.ms }) }
     var selected by remember { mutableStateOf<KartHeat?>(null) }
     var member by remember { mutableStateOf<PilotRow?>(null) }
-    val title = stringResource(R.string.kart, entry.number) + " · " + stringResource(book.club.title)
-    CompositionLocalProvider(LocalKartCard provides entry.number) {
-        DetailPage(title, close) {
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    Text(period(days), style = MaterialTheme.typography.titleMedium)
-                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Metric(R.string.best, lapTime(entry.best))
-                        entry.average?.let { average ->
-                            Metric(R.string.average, lapTime(average))
-                            Metric(R.string.archive, heats.size.toString())
-                        }
-                    }
-                    val sources = listOfNotNull(
-                        if (entry.archiveBest != null || heats.any { it.archive != null }) stringResource(R.string.public_archive) else null,
-                        if (entry.published.isNotEmpty()) stringResource(R.string.box_ranking) else null,
-                        if (heats.any { it.finish != null }) stringResource(R.string.kart_live) else null)
-                    Caption(sources.joinToString(" · "))
-                    if (pending) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                    else if (entry.missing) TextButton(retry) { Text(stringResource(R.string.kart_unavailable)) }
-                }
-                if (metrics?.percent != null) item {
-                    HorizontalDivider()
-                    Text(stringResource(metrics.method.label), style = MaterialTheme.typography.titleMedium)
-                    Caption(stringResource(metrics.method.hint))
-                    Text(stringResource(R.string.kart_adjustment) + "  " + kartPercent(metrics.percent))
-                    if (insights && !pending && metrics.group != null) {
-                        val values = fleet.filter { it.group == metrics.group }.mapNotNull { it.percent }
-                        KartGroupPlot(metrics.percent, values)
-                    }
-                    Caption(listOfNotNull(metrics.group?.let { stringResource(R.string.fleet, it) },
-                        stringResource(R.string.kart_support, metrics.drivers ?: 0, metrics.comparisons ?: 0)).joinToString(" · "))
-                    Caption(stringResource(R.string.adjusted_hint))
-                }
-                if (insights && !pending && metrics != null && metrics.insights.isNotEmpty()) item(key = "insights") {
-                    KartInsights(entry.number, metrics.insights)
-                }
-                if (trends && !pending) item(key = "trends") { KartTrendBlock(entry.number, metrics?.trend) }
-                if (metrics != null && metrics.matches.isNotEmpty()) item(key = "direct") {
-                    DirectComparison(entry.number, metrics.matches, insights)
-                }
-                if (points.size >= 2) item {
-                    Text(stringResource(R.string.kart_trend), style = MaterialTheme.typography.titleMedium)
-                    ProgressPlot(points, runningMean = true)
-                }
-                if (entry.published.isNotEmpty()) {
-                    item { Text(stringResource(R.string.kart_published), style = MaterialTheme.typography.titleMedium) }
-                    items(entry.published) { result ->
-                        val name = result.name ?: stringResource(R.string.rank_unknown)
-                        val person = result.person
-                        Entry(name, lapTime(result.ms), { PublicAvatar(null, name, person) }, {
-                            result.date?.let { Caption(it.rankDate()) }
-                        }, open = person?.let { id ->
-                            { member = PilotRow(null, id, name, best = result.ms) }
-                        })
-                    }
-                }
-                item {
-                    Text(stringResource(R.string.archive), style = MaterialTheme.typography.titleMedium)
-                    Caption(stringResource(R.string.kart_explanation))
-                    if (heats.isEmpty() && !pending && !entry.missing) Caption(stringResource(R.string.kart_empty))
-                }
-                items(heats) { heat ->
-                    Entry(heat.title.ifBlank { stringResource(R.string.race) }, lapTime(heat.ms), {}, {
-                        val origin = if (heat.finish != null) R.string.kart_live else R.string.public_archive
-                        Caption(listOfNotNull(heat.date?.rankDate() ?: heat.label, heat.driver,
-                            stringResource(origin)).joinToString(" · "))
-                    }, tint = tint[heat.ms]) { selected = heat }
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Metric(R.string.best, lapTime(entry.best))
+                entry.average?.let { average ->
+                    Metric(R.string.average, lapTime(average))
+                    Metric(R.string.archive, heats.size.toString())
                 }
             }
-            selected?.let { heat ->
-                if (heat.finish != null) FinishDetails(heat.finish) { selected = null }
-                else ArchiveKartRace(heat) { selected = null }
+            val sources = listOfNotNull(
+                if (entry.archiveBest != null || heats.any { it.archive != null }) stringResource(R.string.public_archive) else null,
+                if (entry.published.isNotEmpty()) stringResource(R.string.box_ranking) else null,
+                if (heats.any { it.finish != null }) stringResource(R.string.kart_live) else null)
+            Caption(sources.joinToString(" · "))
+            if (pending) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+            else if (entry.missing || incomplete) TextButton(retry) { Text(stringResource(R.string.kart_unavailable)) }
+        }
+        if (metrics?.percent != null) item {
+            HorizontalDivider()
+            Text(stringResource(metrics.method.label), style = MaterialTheme.typography.titleMedium)
+            Caption(stringResource(metrics.method.hint))
+            Text(stringResource(R.string.kart_adjustment) + "  " + kartPercent(metrics.percent))
+            if (insights && !pending && metrics.group != null) {
+                val values = fleet.filter { it.group == metrics.group }.mapNotNull { it.percent }
+                KartGroupPlot(metrics.percent, values)
             }
-            member?.let { PilotWindow(it) { member = null } }
+            Caption(listOfNotNull(metrics.group?.let { stringResource(R.string.fleet, it) },
+                stringResource(R.string.kart_support, metrics.drivers ?: 0, metrics.comparisons ?: 0)).joinToString(" · "))
+            Caption(stringResource(R.string.adjusted_hint))
+        }
+        if (insights && !pending && metrics != null && metrics.insights.isNotEmpty()) item(key = "insights") {
+            KartInsights(entry.number, metrics.insights)
+        }
+        if (trends && !pending) item(key = "trends") { KartTrendBlock(entry.number, metrics?.trend) }
+        if (metrics != null && metrics.matches.isNotEmpty()) item(key = "direct") {
+            DirectComparison(entry.number, metrics.matches, insights)
+        }
+        if (points.size >= 2) item {
+            Text(stringResource(R.string.kart_trend), style = MaterialTheme.typography.titleMedium)
+            ProgressPlot(points, runningMean = true)
+        }
+        if (entry.published.isNotEmpty()) {
+            item { Text(stringResource(R.string.kart_published), style = MaterialTheme.typography.titleMedium) }
+            items(entry.published) { result ->
+                val name = result.name ?: stringResource(R.string.rank_unknown)
+                val person = result.person
+                Entry(name, lapTime(result.ms), { PublicAvatar(null, name, person) }, {
+                    result.date?.let { Caption(it.rankDate()) }
+                }, open = person?.let { id ->
+                    { member = PilotRow(null, id, name, best = result.ms) }
+                })
+            }
+        }
+        item {
+            Text(stringResource(R.string.archive), style = MaterialTheme.typography.titleMedium)
+            Caption(stringResource(R.string.kart_explanation))
+            if (heats.isEmpty() && !pending && !entry.missing) Caption(stringResource(R.string.kart_empty))
+        }
+        items(heats) { heat ->
+            Entry(heat.title.ifBlank { stringResource(R.string.race) }, lapTime(heat.ms), {}, {
+                val origin = if (heat.finish != null) R.string.kart_live else R.string.public_archive
+                Caption(listOfNotNull(heat.date?.rankDate() ?: heat.label, heat.driver,
+                    stringResource(origin)).joinToString(" · "))
+            }, tint = tint[heat.ms]) { selected = heat }
         }
     }
+    selected?.let { heat ->
+        if (heat.finish != null) FinishDetails(heat.finish) { selected = null }
+        else ArchiveKartRace(heat) { selected = null }
+    }
+    member?.let { PilotWindow(it) { member = null } }
 }
 
 @Composable

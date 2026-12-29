@@ -12,18 +12,38 @@ internal val LocalMonitor = staticCompositionLocalOf<RaceMonitor> { error("No li
 internal fun Board.fresh(now: Long) =
     !disconnected && now - received in -2000L..90_000L && (expiresAt == null || now < expiresAt)
 
-internal data class DisplayTarget(val club: Club, val initial: Board, val driver: LiveRow, val primoOwner: PrimoPilot? = null) {
+internal sealed interface DisplaySelection { val club: Club }
+
+internal fun kartNumber(input: String) = input.trim().removePrefix("#").removePrefix("№").trim()
+
+internal val LiveRow.unnamed get() = when (name.trim()) {
+    "", "–", "—", "-" -> true
+    else -> false
+}
+
+internal data class WaitingKart(override val club: Club, val kart: String) : DisplaySelection {
+    fun match(board: Board?, now: Long): DisplayTarget? {
+        if (kart.isBlank() || board == null || !board.fresh(now) || board.state == BoxPhase.FINISHED) return null
+        val row = board.rows.singleOrNull { it.kart?.trim().equals(kart, ignoreCase = true) } ?: return null
+        return DisplayTarget(club, board, row).refreshed(board, now, voice = false)
+    }
+}
+
+internal data class DisplayTarget(override val club: Club, val initial: Board, val driver: LiveRow,
+                                  val primoOwner: PrimoPilot? = null) : DisplaySelection {
     fun sameHeat(board: Board) = initial.sameHeat(board)
 
-    fun resolve(board: Board): LiveRow? {
+    fun resolve(board: Board, allowNameFill: Boolean = false): LiveRow? {
         if (!sameHeat(board)) return null
         val row = if (driver.id.startsWith("kart:")) {
             board.rows.singleOrNull { !driver.kart.isNullOrEmpty() && it.kart == driver.kart }
         } else board.rows.singleOrNull { it.id == driver.id }
         if (row == null || (row.hasLapCount && driver.hasLapCount && row.laps < driver.laps)) return null
         if (driver.person != null && row.person != null && driver.person != row.person) return null
-        if (driver.id.startsWith("kart:") && row.name != driver.name) return null
-        if (club == Club.PRIMO && (driver.name != row.name || driver.kart != row.kart)) return null
+        if (driver.publicId != null && row.publicId != null && driver.publicId != row.publicId) return null
+        if (club == Club.PRIMO && driver.kart != row.kart) return null
+        if ((driver.id.startsWith("kart:") || club == Club.PRIMO) && row.name != driver.name &&
+            !(allowNameFill && driver.unnamed && row.kart == driver.kart)) return null
         return row
     }
 }
@@ -47,7 +67,29 @@ internal class ClubFeed {
 }
 
 internal class RaceMonitor(val feeds: Map<Club, ClubFeed> = Club.entries.associateWith { ClubFeed() }) {
-    var display by mutableStateOf<DisplayTarget?>(null)
+    var display by mutableStateOf<DisplaySelection?>(null)
+
+    fun openDisplay(target: DisplayTarget): Boolean {
+        val board = feeds.getValue(target.club).board ?: return false
+        if (!board.fresh(System.currentTimeMillis())) return false
+        val current = LiveDriverResult(target, target.driver.person).update(board, emptyMap()) ?: return false
+        if (target.driver.kart != current.target.driver.kart) return false
+        display = current.target
+        return true
+    }
+
+    fun selectKart(club: Club, input: String) {
+        val kart = kartNumber(input).ifEmpty { return }
+        val request = WaitingKart(club, kart)
+        display = request.match(feeds.getValue(club).board, System.currentTimeMillis()) ?: request
+    }
+
+    // Consume this request once. A reused kart number must not follow the next heat.
+    suspend fun awaitKart(request: WaitingKart) {
+        val target = snapshotFlow { feeds.getValue(request.club).board }
+            .mapNotNull { request.match(it, System.currentTimeMillis()) }.first()
+        if (display == request) display = target
+    }
 }
 
 @Composable
@@ -160,7 +202,8 @@ internal suspend fun detectPilot(
         val board = feed.board
         val now = System.currentTimeMillis()
         val ready = board != null && board.rows.isNotEmpty() && board.fresh(now) && board.state != BoxPhase.WAITING &&
-            (board.state != BoxPhase.SNAPSHOT || board.lastPassing != null || (manual && board.canSelectVoice(now)))
+            (board.state != BoxPhase.SNAPSHOT || board.supportsLapProgress || board.lastPassing != null ||
+                (manual && board.canSelectVoice(now)))
         if (owner != null && person == null && (manual || ready) && now >= nextOwner) {
             nextOwner = now + if (manual) 15_000 else 60_000
             val id = optionalEvidence { owner() }
@@ -169,6 +212,7 @@ internal suspend fun detectPilot(
             if (manual && id != null && archiveId() == null) launch {
                 // This child belongs to a single wait, even when the same club is selected again.
                 temporary = optionalEvidence { previous(id) }
+                engineerEvent { "Wait history match=${temporary != null}" }
             }
         }
         if (board == null || !ready) {
@@ -206,6 +250,9 @@ internal suspend fun detectPilot(
                 PilotLinks.personal(club, board, ownerId, current, public, proof)
             }
             feed.mine = row?.let { DisplayTarget(club, board, it) }
+            if (manual) engineerDecision("identity") {
+                "Wait identity owner=${ownerId != null} archive=${current != null} public=${public != null} records=${proof.size} matched=${row != null}"
+            }
             evaluated = board
             evaluatedPublic = public
             evaluatedRecords = proof

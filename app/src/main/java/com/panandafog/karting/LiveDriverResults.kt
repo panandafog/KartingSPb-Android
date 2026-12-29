@@ -20,17 +20,43 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 
 // Only advance the displayed result with packets belonging to this driver and heat.
-internal data class LiveDriverResult(val target: DisplayTarget, val person: String?) {
+internal data class LiveDriverResult(
+    val target: DisplayTarget,
+    val person: String?,
+    private val confirmedLaps: Int = if (target.driver.hasLapCount) target.driver.laps else 0,
+    private val confirmedStart: Long? = target.initial.actualStart
+) {
     fun update(board: Board?, portraits: Map<LivePortrait, String>): LiveDriverResult? {
         if (board == null || board.disconnected || board.received < target.initial.received) return null
-        val row = target.resolve(board) ?: return null
+        val row = target.resolve(board, allowNameFill = true) ?: return null
+        if (board.phase != null && confirmedStart != null && board.actualStart != null && confirmedStart != board.actualStart) return null
+        if (row.hasLapCount && row.laps < confirmedLaps) return null
         if (person != null && row.person != null && row.person != person) return null
         val previous = target.driver
-        if (previous.name != row.name && (previous.person == null || previous.person != row.person)) return null
-        if (previous.publicId != null && row.publicId != null && previous.publicId != row.publicId) return null
+        val filledName = previous.unnamed && previous.kart != null && previous.kart == row.kart
+        if (previous.name != row.name && !filledName && (previous.person == null || previous.person != row.person)) return null
         val identified = row.person ?: person ?: portraits[LivePortrait(row)]
-        return LiveDriverResult(target.copy(initial = board, driver = row), identified)
+        // Partial packets must not erase the identity or the lap count used to reject a reused row.
+        val timed = when {
+            board.state != BoxPhase.FINISHED -> row
+            board === target.initial -> previous
+            else -> row.finishTimes(previous)
+        }
+        val driver = if (timed.publicId == null && previous.publicId != null) timed.copy(publicId = previous.publicId) else timed
+        return LiveDriverResult(target.copy(initial = board, driver = driver), identified,
+            if (row.hasLapCount) row.laps else confirmedLaps, confirmedStart ?: board.actualStart)
     }
+}
+
+internal data class LiveDriverState(val result: LiveDriverResult, val present: Boolean)
+
+@Composable
+internal fun rememberLiveDriver(selection: LiveDriverResult, board: Board?,
+                               portraits: Map<LivePortrait, String> = emptyMap()): LiveDriverState {
+    var last by remember(selection) { mutableStateOf(selection) }
+    val current = remember(last, board, portraits) { last.update(board, portraits) }
+    if (current != null) SideEffect { last = current }
+    return LiveDriverState(current ?: last, current != null)
 }
 
 private val packetTime = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ProgressRun.moscow)
@@ -39,16 +65,10 @@ private val packetTime = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(Progre
 internal fun LiveDriverResults(selection: LiveDriverResult, feed: ClubFeed, portraits: Map<LivePortrait, String>,
                                now: Long, close: () -> Unit) = key(selection) {
     val monitor = LocalMonitor.current
-    var last by remember { mutableStateOf(selection) }
-    val current = last.update(feed.board, portraits)
-    if (current != null) SideEffect { last = current }
-    val result = current ?: last
+    val (result, present) = rememberLiveDriver(selection, feed.board, portraits)
     val disconnected = feed.board?.disconnected != false
-    LiveDriverPage(result.target, now, disconnected, current != null, close, openDisplay = {
-        result.target.refreshed(feed.board, System.currentTimeMillis(), voice = false)?.let {
-            close()
-            monitor.display = it
-        }
+    LiveDriverPage(result.target, now, disconnected, present, close, openDisplay = {
+        if (monitor.openDisplay(result.target)) close()
     }) { LivePilotHeader(result) }
 }
 

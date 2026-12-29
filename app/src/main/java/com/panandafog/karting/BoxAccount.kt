@@ -342,6 +342,8 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
 
     suspend fun history(target: BoxClub) = read(target, api::history)
 
+    internal suspend fun searchRoster(target: BoxClub, race: String) = read(target) { api.searchRoster(it, race) }
+
     suspend fun results(target: BoxClub, race: PersonalRace) = read(target) { api.results(it, race) }
 
     fun forget(target: BoxClub) {

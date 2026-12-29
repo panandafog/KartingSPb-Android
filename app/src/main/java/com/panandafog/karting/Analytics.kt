@@ -42,11 +42,15 @@ internal data class ProgressRun(val id: String, val date: Long?, val time: Strin
 }
 
 internal data class TrendPoint(val run: ProgressRun, val ms: Int)
+internal data class ProgressInterval(val start: Long, val end: Long)
 internal data class Progress(
     val start: Long?, val end: Long?, val previous: Long?, val next: Long?,
     val races: Int, val days: Int, val best: Int?, val mean: Int?, val position: Double?,
-    val wins: Int, val podiums: Int, val points: List<TrendPoint>
-)
+    val wins: Int, val podiums: Int, val points: List<TrendPoint>,
+    val intervals: List<ProgressInterval>, val indices: List<Int>?
+) {
+    fun <T> selected(items: List<T>): List<T> = indices?.map(items::get) ?: items
+}
 
 internal fun Club.progress(runs: List<ProgressRun>, period: String, start: Long?): Progress {
     val input = JSONObject().put("runs", JSONArray(runs.map { it.json() })).put("period", period).put("start", start)
@@ -59,7 +63,9 @@ internal fun Club.progress(runs: List<ProgressRun>, period: String, start: Long?
     }
     return Progress(date("start"), date("end"), date("previous"), date("next"), data.getInt("races"),
         data.getInt("days"), data.positive("best"), data.positive("mean"), data.optDouble("position").takeIf { it.isFinite() },
-        data.getInt("wins"), data.getInt("podiums"), points)
+        data.getInt("wins"), data.getInt("podiums"), points,
+        data.getJSONArray("intervals").objects().map { ProgressInterval(it.getLong("start"), it.getLong("end")) },
+        data.optJSONArray("indices")?.let { List(it.length(), it::getInt) })
 }
 
 internal data class BoxRank(val rank: Int, val name: String?, val person: String?, val kart: String?,
@@ -76,6 +82,26 @@ internal data class BoxRank(val rank: Int, val name: String?, val person: String
 }
 
 internal data class KartPage(val id: Long, val raw: String)
+
+internal class KartCardRequest(number: String, archive: List<Record>, compareFleet: Boolean) {
+    private val id = number.toLongOrNull()?.takeIf { it > 0 }
+    private val target = archive.filter { it.kart && it.id == id }.minByOrNull { displayedLap(it.time) ?: Int.MAX_VALUE }
+    val fleet = compareFleet && target != null
+    val records = if (fleet) archive.filter { it.kart } else listOfNotNull(target ?: id?.let { Record(number, "", true, it) })
+    private val ids = records.mapTo(mutableSetOf()) { it.id }
+
+    fun relevant(cached: List<KartPage>) = if (fleet) cached.filter { it.id in ids } else cached
+
+    fun missing(cached: List<KartPage>, retry: Boolean): List<Record> {
+        val unique = records.distinctBy { it.id }
+        if (retry) return unique
+        val present = cached.mapTo(mutableSetOf()) { it.id }
+        return unique.filterNot { it.id in present }
+    }
+
+    fun merge(cached: List<KartPage>, fresh: List<KartPage>) = (fresh + relevant(cached)).distinctBy { it.id }
+}
+
 internal data class KartHeat(val archive: Long?, val finish: LiveFinish?, val title: String, val date: Long?,
                              val label: String?, val driver: String?, val ms: Int)
 internal enum class KartMethod(val key: String, val label: Int, val hint: Int) {

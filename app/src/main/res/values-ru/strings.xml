@@ -141,7 +141,7 @@
     <string name="radio_off">Выключено</string>
     <string name="radio_start_engineer">Запустить инженера</string>
     <string name="radio_stop_engineer">Остановить инженера</string>
-    <string name="live_pick_display">Выберите пилота, чтобы открыть его дисплей.</string>
+    <string name="live_pick_display">Выберите пилота или введите номер карта. Дисплей дождётся его появления на табло.</string>
     <string name="live_pick_voice">Выберите пилота на этот заезд. Ваш профиль не изменится.</string>
     <string name="live_find_driver">Номер карта или имя пилота</string>
     <string name="live_no_active_heat">Сейчас нет активного заезда</string>
@@ -163,16 +163,10 @@
     <string name="radio_starting">Подготовка голоса…</string>
     <string name="radio_ready">Голос готов</string>
     <string name="radio_error">Не удалось воспроизвести звук</string>
-    <string name="radio_unavailable">Установите синтезатор речи и голос для этого языка</string>
+    <string name="radio_unavailable">Не удалось озвучить фразу. Выберите другой голос.</string>
     <string name="radio_headset">Подключите наушники</string>
     <string name="radio_position_label">Позиция</string>
-    <string name="radio_position">Позиция %1$d</string>
     <string name="radio_record">Личный рекорд заезда</string>
-    <string name="radio_faster">Быстрее на %1$s</string>
-    <string name="radio_slower">Медленнее на %1$s</string>
-    <string name="radio_two">Осталось два круга</string>
-    <string name="radio_last">Последний круг</string>
-    <string name="radio_seconds">%1$s точка %2$s %3$s</string>
     <string name="radio_frequency">Интервал объявлений</string>
     <string name="radio_one">Каждый круг</string>
     <string name="radio_every_two">Каждые 2 круга</string>
@@ -180,7 +174,6 @@
     <string name="radio_left">Последние два круга</string>
     <string name="radio_done">Готово</string>
     <string name="radio_menu">Настройки</string>
-    <string name="radio_preview_text">Позиция 2. 32 точка 0 4. Быстрее на 0 точка 1 6.</string>
     <string name="primo">Primo Karting</string>
     <string name="no_replay">Для этого заезда нет повтора с временами кругов.</string>
     <string name="primo_archive_records">Рекорды из архива</string>
@@ -454,8 +447,8 @@
     <string name="radio_default">Как в системе</string>
     <string name="radio_voice">Голос</string>
     <string name="radio_speed">Скорость речи</string>
-    <string name="radio_voices_hint">Список голосов зависит от установленного речевого движка и доступных офлайн-языков.</string>
-    <string name="radio_voice_missing">Выбранный голос недоступен. Используется стандартный голос.</string>
+    <string name="radio_voices_hint">В списке доступны офлайн-голоса системного синтезатора речи для выбранного языка.</string>
+    <string name="radio_voice_missing">Не удаётся прослушать выбранный голос. В заезде инженер попробует запасной голос.</string>
     <string name="radio_reset">Сбросить настройки голоса</string>
     <string name="sign_in_info">Вход и хранение данных</string>
     <string name="sign_in_temporary">Вход до перезапуска приложения. После успешного входа сохранённые данные для авторизации в этом аккаунте клуба будут удалены.</string>
@@ -508,7 +501,6 @@
     <string name="pilot_no_races">Пока нет подтверждённых заездов этого пилота.</string>
     <string name="radio_wait_for_me">Ждать мой заезд</string>
     <string name="radio_waiting">Жду ваш заезд</string>
-    <string name="radio_connected">Гоночный инженер на связи</string>
     <string name="radio_debug_next">Отладка · Случайный пилот следующего заезда</string>
     <string name="kart_balanced">Сбалансированный</string>
     <string name="kart_recent">Свежие заезды</string>

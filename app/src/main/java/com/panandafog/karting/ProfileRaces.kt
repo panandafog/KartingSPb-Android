@@ -11,12 +11,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 
 @Composable
-internal fun MyRacesLink(showAll: () -> Unit) {
+internal fun MyRacesLink(filtered: Boolean = false, showAll: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.open_mine), onClick = showAll)
         .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.mine), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.full_archive), style = MaterialTheme.typography.labelLarge,
+        Text(stringResource(if (filtered) R.string.profile_period_races else R.string.full_archive), style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary)
         Chevron(direction = ChevronDirection.FORWARD)
     }
@@ -24,10 +24,10 @@ internal fun MyRacesLink(showAll: () -> Unit) {
 
 @Composable
 internal fun <T> MyRacesSection(
-    races: List<T>?, best: (T) -> String?, showAll: () -> Unit, row: @Composable (T, PaceColors) -> Unit
+    races: List<T>?, best: (T) -> String?, showAll: () -> Unit, filtered: Boolean = false, row: @Composable (T, PaceColors) -> Unit
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        MyRacesLink(showAll)
+        MyRacesLink(filtered, showAll)
         if (races != null) {
             val recent = races.take(5)
             val colors = PaceColors(recent.mapNotNull { displayedLap(best(it)) })
@@ -38,16 +38,18 @@ internal fun <T> MyRacesSection(
 }
 
 @Composable
-internal fun BoxRaceHistory(account: BoxAccount, club: BoxClub, races: List<PersonalRace>?) {
+internal fun BoxRaceHistory(account: BoxAccount, club: BoxClub, progress: ProfileProgress<PersonalRace>?) {
     var selected by remember(club) { mutableStateOf<PersonalRace?>(null) }
     var showAll by remember(club) { mutableStateOf(false) }
-    MyRacesSection(races, PersonalRace::best, { showAll = true }) { race, colors ->
+    val races = progress?.items?.takeUnless { it.isEmpty() && progress.loading }
+    MyRacesSection(races, PersonalRace::best, { showAll = true }, filtered = progress?.all == false) { race, colors ->
         PersonalRaceRow(race, colors) { selected = race }
     }
     if (showAll || selected != null) {
         val close = { showAll = false; selected = null }
         Dialog(close, properties = fullScreenDialogProperties) {
-            PersonalPanel(account, club, close, initialRace = selected)
+            PersonalPanel(account, club, close, initialRace = selected, initialPeriod = progress?.period ?: "all",
+                initialStart = progress?.data?.start)
         }
     }
 }

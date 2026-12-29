@@ -139,7 +139,7 @@
     <string name="radio_off">Off</string>
     <string name="radio_start_engineer">Start race engineer</string>
     <string name="radio_stop_engineer">Stop race engineer</string>
-    <string name="live_pick_display">Choose a driver to open their dashboard.</string>
+    <string name="live_pick_display">Choose a driver or enter a kart number. The display will wait for the kart to appear on the board.</string>
     <string name="live_pick_voice">Choose a driver for this race. Your profile will stay unchanged.</string>
     <string name="live_find_driver">Kart number or driver name</string>
     <string name="live_no_active_heat">No active race</string>
@@ -161,16 +161,10 @@
     <string name="radio_starting">Preparing voice…</string>
     <string name="radio_ready">Voice ready</string>
     <string name="radio_error">Could not play audio</string>
-    <string name="radio_unavailable">Install a speech engine and a voice for this language</string>
+    <string name="radio_unavailable">Could not speak this phrase. Try a different voice.</string>
     <string name="radio_headset">Connect headphones</string>
     <string name="radio_position_label">Position</string>
-    <string name="radio_position">Position %1$d</string>
     <string name="radio_record">Personal best</string>
-    <string name="radio_faster">Faster by %1$s</string>
-    <string name="radio_slower">Slower by %1$s</string>
-    <string name="radio_two">Two laps to go</string>
-    <string name="radio_last">Final lap</string>
-    <string name="radio_seconds">%1$s point %2$s %3$s</string>
     <string name="radio_frequency">Announce every</string>
     <string name="radio_one">Every lap</string>
     <string name="radio_every_two">Every 2 laps</string>
@@ -178,7 +172,6 @@
     <string name="radio_left">Last two laps</string>
     <string name="radio_done">Done</string>
     <string name="radio_menu">Settings</string>
-    <string name="radio_preview_text">Position 2. 32 point 0 4. Faster by 0 point 1 6.</string>
     <string name="primo">Primo Karting</string>
     <string name="no_replay">Lap replay is unavailable for this race.</string>
     <string name="primo_archive_records">Archive records</string>
@@ -452,8 +445,8 @@
     <string name="radio_default">System default</string>
     <string name="radio_voice">Voice</string>
     <string name="radio_speed">Speech rate</string>
-    <string name="radio_voices_hint">Available offline voices depend on the speech engine and installed languages.</string>
-    <string name="radio_voice_missing">Selected voice unavailable. Using the default voice.</string>
+    <string name="radio_voices_hint">The list includes offline voices for this language from your default speech engine.</string>
+    <string name="radio_voice_missing">This voice is unavailable for preview. During a race, the engineer will try a backup voice.</string>
     <string name="radio_reset">Reset voice settings</string>
     <string name="sign_in_info">Sign-in and data storage</string>
     <string name="sign_in_temporary">Sign-in lasts until the app restarts. A successful sign-in removes saved credentials for this account at this club.</string>
@@ -506,7 +499,6 @@
     <string name="pilot_no_races">No confirmed races for this driver yet.</string>
     <string name="radio_wait_for_me">Wait for my race</string>
     <string name="radio_waiting">Waiting for your race</string>
-    <string name="radio_connected">Race engineer connected</string>
     <string name="radio_debug_next">Debug · Random driver in the next race</string>
     <string name="kart_balanced">Balanced</string>
     <string name="kart_recent">Recent form</string>

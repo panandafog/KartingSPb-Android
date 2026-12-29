@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 CompositionLocalProvider(LocalPilots provides book, LocalMonitor provides monitor,
+                    LocalPrimoKartRace provides { target, dismiss -> PrimoKartRace(model, primo, target, dismiss) },
                     LocalKartSettings provides raceSettings, LocalPreferBox provides raceSettings.preferBox) {
                     val live = model.club.takeIf { tab == MainTab.LIVE && pilotId == null }
                     PilotIndexing(books, raceSettings.preferBox && raceSettings.refreshPilots)
@@ -314,29 +315,34 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
 @Composable
 internal fun <T> Results(
     data: Load<T>, scroll: LazyListState, retry: () -> Unit,
+    header: (@Composable () -> Unit)? = null,
     content: LazyListScope.(List<T>) -> Unit
 ) {
-    val hasList = data is Load.Ready && (data.items.isNotEmpty() || data.stale)
-    val inset = if (hasList) 0.dp else LocalDockInset.current
+    // History and the archive link remain useful even if the detailed protocol is unavailable.
+    if (header != null || data is Load.Ready && (data.items.isNotEmpty() || data.stale)) {
+        LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = pagePadding(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (data is Load.Ready && data.stale) item { CachedNotice(retry) }
+            if (header != null) item { header() }
+            when (data) {
+                Load.Loading -> item { LoadingRows(7) }
+                Load.Error -> item { RetryRow(R.string.failed, retry) }
+                is Load.Ready -> if (data.items.isEmpty()) item { Caption(stringResource(R.string.empty)) }
+                    else content(data.items)
+            }
+        }
+        return
+    }
     // Empty and failed results also need a scroll source for pull-to-refresh.
-    val gesture = if (hasList) Modifier else Modifier.scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
-    Box(Modifier.fillMaxSize().padding(bottom = inset).then(gesture), contentAlignment = Alignment.Center) {
+    val gesture = Modifier.scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
+    Box(Modifier.fillMaxSize().padding(bottom = LocalDockInset.current).then(gesture), contentAlignment = Alignment.Center) {
         when (data) {
             Load.Loading -> LoadingRows(7, inset = true)
             Load.Error -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.failed), Modifier.padding(16.dp))
                 Button(onClick = retry) { Text(stringResource(R.string.retry)) }
             }
-            is Load.Ready -> if (data.items.isEmpty() && !data.stale) {
-                Text(stringResource(R.string.empty))
-            } else {
-                LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = pagePadding(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (data.stale) item { CachedNotice(retry) }
-                    if (data.items.isEmpty()) item { Caption(stringResource(R.string.empty)) }
-                    else content(data.items)
-                }
-            }
+            is Load.Ready -> Text(stringResource(R.string.empty))
         }
     }
 }
@@ -366,7 +372,8 @@ internal fun Caption(value: String) {
 }
 
 @Composable
-internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: PrimoLinks? = null) {
+internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: PrimoLinks? = null,
+                      chartAvatar: (@Composable (Modifier) -> Unit)? = null) {
     primo?.Resolve(driver)
     val book = LocalPilots.current
     val person = driver.profilePerson(book.ownerPerson)
@@ -413,7 +420,13 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: 
         driverFacts(driver)
         if (canChart(driver)) item {
             Text(stringResource(R.string.chart_single), style = MaterialTheme.typography.titleMedium)
-            LapChart(listOf(driver))
+            LapChart(listOf(driver)) { _, modifier ->
+                when {
+                    chartAvatar != null -> chartAvatar(modifier)
+                    primo != null -> primo.Avatar(driver, modifier)
+                    else -> DriverAvatar(driver, modifier)
+                }
+            }
         }
         if (driver.laps.isNotEmpty()) item {
             LapRow(stringResource(R.string.lap), stringResource(R.string.position),
