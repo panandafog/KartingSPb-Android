@@ -1,0 +1,15 @@
+<resources>
+    <!-- The launcher picks the matching chart and text even when it only has cached RemoteViews. -->
+    <style name="WidgetLabel.Day">
+        <item name="android:visibility">gone</item>
+    </style>
+    <style name="WidgetLabel.Night">
+        <item name="android:visibility">visible</item>
+    </style>
+    <style name="WidgetChart.Day">
+        <item name="android:visibility">gone</item>
+    </style>
+    <style name="WidgetChart.Night">
+        <item name="android:visibility">visible</item>
+    </style>
+</resources>

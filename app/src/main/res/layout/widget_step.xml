@@ -3,7 +3,7 @@
     android:layout_marginHorizontal="3dp" android:orientation="vertical" android:gravity="bottom">
     <TextView android:id="@+id/widget_stamp" style="@style/WidgetLabel" android:gravity="center"
         android:layout_height="15dp" android:autoSizeMaxTextSize="12sp"/>
-    <TextView android:id="@+id/widget_time" style="@style/WidgetLabel" android:gravity="center" android:textColor="#FFFFFF"
+    <TextView android:id="@+id/widget_time" style="@style/WidgetLabel" android:gravity="center" android:textColor="@color/widget_primary"
         android:layout_height="23dp" android:textStyle="bold" android:autoSizeMaxTextSize="21sp"/>
     <TextView android:id="@+id/widget_place" style="@style/WidgetLabel" android:gravity="center" android:textStyle="bold"
         android:textColor="#17181C" android:layout_height="wrap_content" android:textSize="16sp" android:autoSizeTextType="none"/>

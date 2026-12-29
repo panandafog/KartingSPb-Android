@@ -46,7 +46,8 @@ internal data class WidgetStats(
                     WidgetSample(displayedLap(it.best) ?: return@mapNotNull null, stamp.format(it.start),
                         position = it.position?.takeIf { place -> place > 0 })
                 }
-            return WidgetStats(club, profile.best, profile.races?.toString(), wins = profile.first?.toString(), linked = true,
+            return WidgetStats(club, displayedLap(profile.best)?.let(::lapTime), profile.races?.toString(),
+                wins = profile.first?.toString(), linked = true,
                 podiums = if (places.size == 3) places.sumOf { it.toLong() }.toString() else null, samples = recent)
         }
 

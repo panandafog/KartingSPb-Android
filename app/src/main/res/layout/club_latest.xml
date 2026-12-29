@@ -1,11 +1,15 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root" style="@style/WidgetPanel" android:orientation="vertical">
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" style="@style/WidgetPanel">
     <TextView android:id="@+id/widget_club" style="@style/WidgetLabel.Title"/>
-    <TextView android:id="@+id/widget_best_label" style="@style/WidgetLabel"/>
-    <TextView android:id="@+id/widget_best" style="@style/WidgetLabel.Time"/>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="18dp" android:gravity="center_vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical" android:orientation="vertical"
+        android:layout_marginTop="24dp" android:layout_marginBottom="24dp">
+        <TextView android:id="@+id/widget_best_label" style="@style/WidgetLabel"/>
+        <TextView android:id="@+id/widget_best" style="@style/WidgetLabel.Time"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="18dp" android:layout_gravity="bottom" android:gravity="center_vertical">
         <TextView android:id="@+id/widget_stamp" style="@style/WidgetLabel" android:layout_width="0dp" android:layout_weight="1"/>
         <TextView android:id="@+id/widget_place" style="@style/WidgetLabel" android:layout_width="30dp" android:layout_marginStart="2dp"
-            android:background="@drawable/widget_badge" android:textStyle="bold" android:textColor="#FFFFFF" android:gravity="center"/>
+            android:background="@drawable/widget_badge" android:textStyle="bold" android:textColor="@color/widget_primary" android:gravity="center"/>
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>

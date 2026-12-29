@@ -2,4 +2,5 @@
     android:minWidth="250dp" android:minHeight="110dp"
     android:initialLayout="@layout/club_statistics" android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" android:updatePeriodMillis="0"
+    android:previewImage="@drawable/widget_wide_preview"
     android:description="@string/widget_description"/>

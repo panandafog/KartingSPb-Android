@@ -1,14 +1,11 @@
 package com.panandafog.karting
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.widget.RemoteViews
-import androidx.core.graphics.createBitmap
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -45,39 +42,27 @@ internal fun RemoteViews.displayTop(context: Context, stats: WidgetStats, height
     }
 }
 
-internal fun RemoteViews.displaySpread(context: Context, stats: WidgetStats) {
+internal fun RemoteViews.displaySpread(context: Context, stats: WidgetStats, width: Int, height: Int,
+                                       palettes: List<WidgetPalette>) {
     val times = stats.samples.map { it.ms }
     val low = times.min()
     val high = times.max()
     val span = high - low
-    val mint = 0xFF66E5C1.toInt()
-    val pink = 0xFFFF7889.toInt()
-    val accent = context.getColor(R.color.karting_accent)
     setTextViewText(R.id.widget_best_label, context.getString(R.string.widget_spread))
     setTextViewText(R.id.widget_best, String.format(Locale.ROOT, "%.3f", span / 1000.0))
-    setTextViewText(R.id.widget_delta, context.getString(R.string.widget_average, stats.average))
+    val average = stats.average?.let { context.widgetAverage(it) }
     val best = lapTime(low)
     val worst = lapTime(high)
-    val range = SpannableString(if (span == 0) best else "$best – $worst")
-    range.setSpan(ForegroundColorSpan(mint), 0, best.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-    if (span > 0) {
-        range.setSpan(ForegroundColorSpan(pink), range.length - worst.length, range.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-    }
-    setTextViewText(R.id.widget_average, range)
-
-    val bars = createBitmap(320, 144)
-    val canvas = Canvas(bars)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val start = (bars.width - 40 * times.size) / 2f
-    times.forEachIndexed { index, ms ->
-        val ratio = if (span == 0) 1f else (high - ms).toFloat() / span
-        val x = start + 40 * index + 4
-        paint.color = when (ms) {
-            low -> mint
-            high -> pink
-            else -> accent
+    for (palette in palettes) {
+        val mint = palette.themed.getColor(R.color.widget_faster)
+        val pink = palette.themed.getColor(R.color.widget_slower)
+        val range = SpannableString(if (span == 0) best else "$best – $worst")
+        range.setSpan(ForegroundColorSpan(mint), 0, best.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (span > 0) {
+            range.setSpan(ForegroundColorSpan(pink), range.length - worst.length, range.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        canvas.drawRoundRect(x, (1 - ratio) * 116, x + 32, 144f, 16f, 16f, paint)
+        setTextViewText(palette.change, average)
+        setTextViewText(palette.caption, range)
+        setImageViewBitmap(palette.graph, spreadChart(palette.themed, stats.samples, width, height))
     }
-    setImageViewBitmap(R.id.widget_graph, bars)
 }

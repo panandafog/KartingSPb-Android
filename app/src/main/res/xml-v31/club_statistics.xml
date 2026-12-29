@@ -3,4 +3,5 @@
     android:targetCellWidth="2" android:targetCellHeight="2"
     android:initialLayout="@layout/club_statistics" android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" android:updatePeriodMillis="0"
+    android:previewImage="@drawable/widget_summary_preview"
     android:description="@string/widget_description"/>

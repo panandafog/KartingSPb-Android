@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlin.math.roundToInt
 
 private fun Context.widgetPrefs() = getSharedPreferences("clubWidget", Context.MODE_PRIVATE)
 
@@ -33,8 +35,14 @@ private fun Context.widgetIds(manager: AppWidgetManager) =
 
 private fun Context.publishStats(stats: WidgetStats) {
     val prefs = widgetPrefs()
-    if (WidgetStats.decode(prefs.getString("snapshot", null)) == stats) return
-    prefs.edit { putString("snapshot", stats.encode()) }
+    // Charts and formatted strings are part of the RemoteViews payload, even when times haven't changed.
+    val config = resources.configuration
+    val appearance = "${config.uiMode and Configuration.UI_MODE_NIGHT_MASK}:${config.locales.toLanguageTags()}"
+    if (prefs.getString("appearance", null) == appearance && WidgetStats.decode(prefs.getString("snapshot", null)) == stats) return
+    prefs.edit {
+        putString("snapshot", stats.encode())
+        putString("appearance", appearance)
+    }
     val manager = AppWidgetManager.getInstance(this)
     widgetIds(manager).forEach { renderStats(this, manager, it, stats) }
 }
@@ -127,22 +135,35 @@ class TopClubStatsWidget : ClubStatsWidget()
 
 private fun renderStats(context: Context, manager: AppWidgetManager, id: Int, stats: WidgetStats?) {
     val options = manager.getAppWidgetOptions(id)
+    val provider = manager.getAppWidgetInfo(id)?.provider?.className
+    manager.updateAppWidget(id, clubWidgetLayouts(context, stats, options, provider))
+}
+
+internal fun clubWidgetLayouts(context: Context, stats: WidgetStats?, options: Bundle, provider: String?): RemoteViews {
+    // Launchers report the narrowest width and shortest height in different orientations.
     val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
     val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-    val provider = manager.getAppWidgetInfo(id)?.provider?.className
-    manager.updateAppWidget(id, clubStatsViews(context, stats, width, provider, height))
+    val maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH).coerceAtLeast(width)
+    val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).coerceAtLeast(height)
+    val portrait = clubStatsViews(context, stats, width, provider, maxHeight)
+    if (maxWidth == width && maxHeight == height) return portrait
+    return RemoteViews(clubStatsViews(context, stats, maxWidth, provider, height), portrait)
 }
 
 internal fun widgetIsWide(width: Int, provider: String?) =
-    if (width > 0) width >= 225 else provider == WideClubStatsWidget::class.java.name
+    when {
+        width <= 0 -> provider == WideClubStatsWidget::class.java.name
+        provider == WideClubStatsWidget::class.java.name || detailedProviders.any { it.name == provider } -> width >= 212
+        else -> width >= 225
+    }
 
 internal fun clubStatsViews(context: Context, stats: WidgetStats?, width: Int, provider: String? = null,
                             height: Int = 0): RemoteViews {
     val detail = detailedProviders.any { it.name == provider }
-    val overview = provider == OverviewClubStatsWidget::class.java.name && height !in 1..229
+    val overview = provider == OverviewClubStatsWidget::class.java.name && height !in 1..209
     val compact = provider == LatestClubStatsWidget::class.java.name
     val wide = widgetIsWide(width, provider) || (detail && !compact && width == 0)
-    val showTrend = detail && (compact || wide) && height !in 1..109 && stats?.samples?.isNotEmpty() == true
+    val showTrend = detail && (compact || wide) && height !in 1..99 && stats?.samples?.isNotEmpty() == true
     val narrow = width in 1..144
     val views = RemoteViews(context.packageName, when {
         !showTrend -> R.layout.club_statistics
@@ -151,20 +172,29 @@ internal fun clubStatsViews(context: Context, stats: WidgetStats?, width: Int, p
         overview -> R.layout.club_overview
         else -> R.layout.club_pace
     })
+    // Some dense grids report less space than the provider minimum after launcher insets.
+    val dense = height in 1..109 || (overview && height in 210..229)
+    // Always reset the insets when the launcher reuses a view after resizing.
+    val density = context.resources.displayMetrics.density
+    val x = ((if (dense) 10 else 14) * density).roundToInt()
+    val y = ((if (dense) 4 else 9) * density).roundToInt()
+    views.setViewPadding(R.id.widget_root, x, y, x, y)
     val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     views.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
     val title = stats?.club?.let { club ->
         val name = context.getString(club.title)
         if (narrow || club == Club.PRIMO) name else context.getString(R.string.club, name)
     }
-    views.setTextViewCompoundDrawablesRelative(R.id.widget_club, if (narrow) 0 else R.drawable.ic_race, 0, 0, 0)
+    views.setTextViewCompoundDrawablesRelative(R.id.widget_club, if (narrow) 0 else R.drawable.widget_flag, 0, 0, 0)
     views.setTextViewText(R.id.widget_club, title ?: context.getString(R.string.app_name))
     if (showTrend) {
+        val panelHeight = if (dense) height + 10 else height
+        val panelWidth = if (dense && width > 0) width + 8 else width
         when (provider) {
             LatestClubStatsWidget::class.java.name -> views.displayLatest(context, stats)
-            TopClubStatsWidget::class.java.name -> views.displayTop(context, stats, height)
-            ConsistencyClubStatsWidget::class.java.name -> views.displayTrend(context, stats, overview = false, consistency = true)
-            else -> views.displayTrend(context, stats, overview)
+            TopClubStatsWidget::class.java.name -> views.displayTop(context, stats, panelHeight)
+            else -> views.displayTrend(context, stats, panelWidth, panelHeight, overview,
+                consistency = provider == ConsistencyClubStatsWidget::class.java.name)
         }
         return views
     }
@@ -178,20 +208,41 @@ internal fun clubStatsViews(context: Context, stats: WidgetStats?, width: Int, p
             else -> R.string.widget_profile
         }
         views.setTextViewText(R.id.widget_empty, context.getString(message))
+        // A launcher may reapply the new payload to the previous account's view.
+        visible(R.id.widget_summary, false)
+        views.removeAllViews(R.id.widget_summary)
+        views.removeAllViews(R.id.widget_metrics)
+        views.setTextViewText(R.id.widget_best, null)
     } else {
         val label = if (stats.club == Club.PRIMO) R.string.widget_latest else R.string.best
         views.setTextViewText(R.id.widget_best_label, context.getString(label))
         views.setTextViewText(R.id.widget_best, stats.best ?: "—")
-        val races = stats.races?.let { context.getString(R.string.widget_races, it) }
-        val extra = stats.wins?.let { context.getString(R.string.widget_wins, it) }
-            ?: stats.laps?.let { context.getString(R.string.widget_laps, it) }
-        visible(R.id.widget_metrics, wide && (races != null || extra != null))
-        visible(R.id.widget_races, races != null)
-        visible(R.id.widget_extra, extra != null)
-        visible(R.id.widget_summary, !wide && (races != null || extra != null))
-        views.setTextViewText(R.id.widget_races, races)
-        views.setTextViewText(R.id.widget_extra, extra)
-        views.setTextViewText(R.id.widget_summary, races ?: extra)
+        views.displayMetrics(context, stats, wide)
     }
     return views
+}
+
+internal fun RemoteViews.displayMetrics(context: Context, stats: WidgetStats, wide: Boolean, overview: Boolean = false) {
+    val metrics = listOfNotNull(
+        stats.races?.let { R.string.widget_races to it },
+        stats.wins?.let { R.string.wins to it },
+        stats.laps?.let { R.string.widget_laps to it },
+        stats.podiums?.takeIf { overview }?.let { R.string.podiums to it },
+        stats.lastRank?.takeIf { overview }?.let { R.string.widget_position to it }
+    )
+    val target = if (wide) R.id.widget_metrics else R.id.widget_summary
+    if (!overview) {
+        val showColumn = wide && metrics.isNotEmpty()
+        setViewVisibility(R.id.widget_metrics, if (showColumn) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.widget_rule, if (showColumn) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.widget_summary, if (!wide && metrics.isNotEmpty()) View.VISIBLE else View.GONE)
+        removeAllViews(R.id.widget_summary)
+    }
+    removeAllViews(R.id.widget_metrics)
+    for ((label, value) in if (wide) metrics else metrics.take(1)) {
+        val row = RemoteViews(context.packageName, R.layout.widget_metric)
+        row.setTextViewText(R.id.widget_label, context.getString(label))
+        row.setTextViewText(R.id.widget_value, value)
+        addView(target, row)
+    }
 }

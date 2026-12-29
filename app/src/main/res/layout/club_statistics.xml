@@ -1,39 +1,26 @@
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/widget_background" android:paddingHorizontal="14dp" android:paddingVertical="10dp">
-    <TextView android:id="@+id/widget_club" android:layout_width="match_parent" android:layout_height="24dp"
-        android:drawableStart="@drawable/ic_race" android:drawablePadding="4dp" android:drawableTint="@color/karting_accent"
-        android:textColor="#FFFFFF" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"
-        android:gravity="center_vertical" android:autoSizeTextType="uniform"
-        android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="15sp"/>
-    <TextView android:id="@+id/widget_empty" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:layout_below="@id/widget_club" android:textSize="14sp" android:textColor="#D0D1D6"
-        android:gravity="center_vertical" android:text="@string/widget_open"/>
-    <TextView android:id="@+id/widget_summary" android:layout_width="match_parent" android:layout_height="20dp"
-        android:layout_alignParentBottom="true" android:textColor="#D0D1D6" android:maxLines="1"
-        android:visibility="gone" android:autoSizeTextType="uniform"
-        android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="14sp"/>
-    <RelativeLayout android:id="@+id/widget_data" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:id="@+id/widget_root" style="@style/WidgetPanel">
+    <TextView android:id="@+id/widget_club" style="@style/WidgetLabel.Title"
+        android:drawableStart="@drawable/widget_flag"/>
+    <TextView android:id="@+id/widget_empty" style="@style/WidgetLabel"
+        android:layout_height="match_parent" android:layout_below="@id/widget_club" android:autoSizeMaxTextSize="14sp"
+        android:maxLines="3" android:text="@string/widget_open"/>
+    <LinearLayout android:id="@+id/widget_summary" android:layout_width="match_parent" android:layout_height="20dp"
+        android:layout_alignParentBottom="true" android:orientation="vertical" android:visibility="gone"/>
+    <LinearLayout android:id="@+id/widget_data" android:layout_width="match_parent"
         android:layout_below="@id/widget_club" android:layout_above="@id/widget_summary"
-        android:layout_alignWithParentIfMissing="true" android:visibility="gone">
-        <LinearLayout android:id="@+id/widget_metrics" android:layout_width="104dp" android:layout_height="wrap_content"
-            android:layout_centerVertical="true" android:layout_alignParentEnd="true"
-            android:layout_marginStart="10dp" android:orientation="vertical">
-            <TextView android:id="@+id/widget_races" android:layout_width="match_parent" android:layout_height="28dp"
-                android:textColor="#FFFFFF" android:maxLines="1" android:gravity="center_vertical"
-                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="17sp"/>
-            <TextView android:id="@+id/widget_extra" android:layout_width="match_parent" android:layout_height="28dp"
-                android:textColor="#D0D1D6" android:maxLines="1" android:gravity="center_vertical"
-                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="17sp"/>
+        android:layout_alignWithParentIfMissing="true" android:layout_height="match_parent" android:layout_marginTop="4dp"
+        android:baselineAligned="false" android:visibility="gone">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical" android:layout_weight="6" android:orientation="vertical">
+            <TextView android:id="@+id/widget_best_label" style="@style/WidgetLabel"/>
+            <TextView android:id="@+id/widget_best" style="@style/WidgetLabel.Time"
+                android:layout_height="51dp" android:autoSizeMaxTextSize="42sp"/>
         </LinearLayout>
-        <TextView android:id="@+id/widget_best_label" android:layout_width="match_parent" android:layout_height="19dp"
-            android:layout_toStartOf="@id/widget_metrics" android:layout_alignWithParentIfMissing="true"
-            android:textColor="#BCBDC6" android:maxLines="1" android:gravity="bottom"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="13sp"/>
-        <TextView android:id="@+id/widget_best" android:layout_width="match_parent" android:layout_height="match_parent"
-            android:layout_below="@id/widget_best_label" android:layout_toStartOf="@id/widget_metrics"
-            android:layout_alignWithParentIfMissing="true" android:maxLines="1" android:gravity="center_vertical"
-            android:textColor="@color/karting_accent" android:textStyle="bold" android:fontFeatureSettings="tnum"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="13sp" android:autoSizeMaxTextSize="43sp"/>
-    </RelativeLayout>
+        <ImageView android:id="@+id/widget_rule" android:layout_width="1dp" android:layout_height="match_parent"
+            android:layout_marginHorizontal="10dp" android:layout_marginVertical="4dp"
+            android:background="@color/widget_rule" android:importantForAccessibility="no"/>
+        <LinearLayout android:id="@+id/widget_metrics" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical" android:layout_weight="5" android:orientation="vertical"/>
+    </LinearLayout>
 </RelativeLayout>

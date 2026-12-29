@@ -32,6 +32,14 @@ class WidgetStatsTest {
         assertFalse(stats.encode().contains("Private"))
     }
 
+    @Test fun invalidBoxTimesAreNotPersonalBests() {
+        for (time in listOf("0.000", "—")) {
+            val profile = BoxProfile(JSONObject("""{"name":"Sample","personId":"1","best":"$time",
+                "memberships":[],"fields":{"firstName":"","name":"","alias":""}}"""))
+            assertNull(WidgetStats.box(Club.PREMIUM, profile).best)
+        }
+    }
+
     @Test fun primoUsesLatestRaceAndLogoutDropsTheNumbers() {
         val stats = WidgetStats.primo(JSONObject("""{"lastBestLap":21234,"lapCount":"9","races":"1","nickname":"private"}"""))
         assertEquals("21.234", stats.best)
