@@ -47,7 +47,39 @@ internal fun List<DisplayField>.assign(slot: Int, field: DisplayField) = toMutab
 }.toList()
 
 internal class RaceSettings(private val prefs: SharedPreferences, private val sourceChanged: (Boolean) -> Unit) {
-    var preferBox by mutableStateOf(prefs.getBoolean("preferBox", true))
+    var kartMethod by mutableStateOf(KartMethod.entries.find { it.key == prefs.getString("kartMethod", null) }
+        ?: KartMethod.BALANCED)
+        private set
+    var provenKartsOnly by mutableStateOf(prefs.getBoolean("provenKartsOnly", false))
+        private set
+
+    var kartTrends by mutableStateOf(prefs.getBoolean("experimentalKartTrends", false))
+        private set
+
+    fun showKartTrends(enabled: Boolean) {
+        kartTrends = enabled
+        prefs.edit { putBoolean("experimentalKartTrends", enabled) }
+    }
+
+    var kartInsights by mutableStateOf(prefs.getBoolean("experimentalKartInsights", false))
+        private set
+
+    fun showKartInsights(enabled: Boolean) {
+        kartInsights = enabled
+        prefs.edit { putBoolean("experimentalKartInsights", enabled) }
+    }
+
+    fun chooseKartMethod(value: KartMethod) {
+        kartMethod = value
+        prefs.edit { putString("kartMethod", value.key) }
+    }
+
+    fun filterKarts(enabled: Boolean) {
+        provenKartsOnly = enabled
+        prefs.edit { putBoolean("provenKartsOnly", enabled) }
+    }
+
+    var preferBox by mutableStateOf(!BuildConfig.DEBUG || prefs.getBoolean("preferBox", true))
         private set
     var banner by mutableStateOf(prefs.getBoolean("banner", true))
         private set
@@ -62,7 +94,7 @@ internal class RaceSettings(private val prefs: SharedPreferences, private val so
         .toList().toMutableStateMap()
 
     fun chooseSource(box: Boolean) {
-        if (preferBox == box) return
+        if (!BuildConfig.DEBUG || preferBox == box) return
         preferBox = box
         prefs.edit { putBoolean("preferBox", box) }
         sourceChanged(box)

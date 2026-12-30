@@ -1,0 +1,5 @@
+<resources>
+    <string name="profile_period">Period</string>
+    <string name="profile_period_races">Races in this period</string>
+    <string name="profile_period_empty">No lap times recorded for this period.</string>
+</resources>

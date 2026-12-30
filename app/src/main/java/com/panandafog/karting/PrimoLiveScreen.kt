@@ -58,10 +58,14 @@ internal fun PrimoLiveScreen(target: PrimoLiveTarget, feed: ClubFeed, account: P
                     row.best?.let { Metric(R.string.best, lapTime(it)) }
                     row.average?.let { Metric(R.string.average, lapTime(it)) }
                 }
-                if (connected) Button({
-                    close()
-                    monitor.display = DisplayTarget(Club.PRIMO, requireNotNull(board), row)
-                }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.driver_display)) }
+                if (connected) {
+                    val latest = requireNotNull(board)
+                    if (latest.fresh(timingClock())) {
+                        Button({
+                            if (monitor.openDisplay(DisplayTarget(Club.PRIMO, latest, row))) close()
+                        }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.driver_display)) }
+                    } else Caption(stringResource(R.string.stale))
+                }
                 if (member != null) {
                     val owner = account.directory?.owner
                     OutlinedButton({
@@ -82,7 +86,11 @@ internal fun PrimoLiveScreen(target: PrimoLiveTarget, feed: ClubFeed, account: P
             }
             if (data != null) {
                 val driver = data.driver
-                if (driver.laps.size > 1) item { LapChart(listOf(driver)) }
+                if (driver.laps.size > 1) item {
+                    LapChart(listOf(driver)) { _, modifier ->
+                        PrimoAvatar(account.directory, member, row.name, modifier)
+                    }
+                }
                 if (data.pits.isNotEmpty()) {
                     item { Text(stringResource(R.string.primo_live_pits), style = MaterialTheme.typography.titleMedium) }
                     items(data.pits, key = { "pit-" + it.id }) { pit ->

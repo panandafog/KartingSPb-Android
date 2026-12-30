@@ -1,0 +1,7 @@
+<resources>
+    <string name="primo_cabinet">Веб-кабинет Primo</string>
+    <string name="primo_cabinet_help">Диагностика страниц и запросов без значений полей.</string>
+    <string name="primo_cabinet_home">Главная</string>
+    <string name="primo_cabinet_signin">Сессия Primo истекла. Повторите попытку или войдите через профиль Primo.</string>
+    <string name="primo_cabinet_failed">Не удалось открыть кабинет Primo. Проверьте подключение и Android System WebView.</string>
+</resources>

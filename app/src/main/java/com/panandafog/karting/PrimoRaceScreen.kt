@@ -104,7 +104,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
             }
             // Keep the full web classification when the mobile roster cannot be linked reliably.
             if (rows.any { row -> row.link == null || mobile.none { it.member == row.link } }) {
-                item { Text("Apex Timing", style = MaterialTheme.typography.titleMedium) }
+                item { Text(stringResource(R.string.primo_full_standings), style = MaterialTheme.typography.titleMedium) }
                 items(rows) { row ->
                     val label = if (row.mine) row.name + " · " + stringResource(R.string.you) else row.name
                     Entry(label, row.best, {
@@ -156,7 +156,9 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
         DetailPage(pilot.name, { selected = null }) {
             val result = withKart(pilot)
             when {
-                result != null -> LapTable(result)
+                result != null -> LapTable(result) { modifier ->
+                    PrimoAvatar(account.directory, pilot.member, pilot.name, modifier)
+                }
                 pilot.id in errors -> PrimoRetry(::reload)
                 pilot.id in results -> Text(stringResource(R.string.primo_unavailable), Modifier.padding(16.dp))
                 else -> LoadingRows()

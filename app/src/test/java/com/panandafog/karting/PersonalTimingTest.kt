@@ -18,6 +18,18 @@ class PersonalTimingTest {
         check(lap.copy(lapStart = 33000).lapFraction(33000) == 0f)
     }
 
+    @Test fun lapClockUsesSubsecondStepsAndEndsAtTheCrossingEstimate() {
+        val start = 1_798_500_000_000L
+        val lap = row.copy(lapStart = start, duration = 30000)
+        check(lap.lapEnd == start + 30000)
+        check(lap.copy(duration = 0).lapEnd == null && lap.copy(lapStart = null).lapEnd == null)
+        check(lap.copy(lapStart = Long.MAX_VALUE).lapEnd == null)
+        val frames = (0..60).map { checkNotNull(lap.lapFraction(start + 10500 + it * 1000 / 60)) }
+        check(frames.zipWithNext().all { (a, b) -> b > a && b - a < .0006f })
+        check(lap.lapFraction(checkNotNull(lap.lapEnd)) == 1f)
+        check(lap.copy(lapStart = start + 29000).lapFraction(start + 29000) == 0f)
+    }
+
     @Test fun directDriverMetricsAndIdentification() = TimingStream("premium", direct = true).use { stream ->
         val person = "90071992547409937"
         val frame = """{"S":1,"T":1,"E":2,"L":7,"D":[

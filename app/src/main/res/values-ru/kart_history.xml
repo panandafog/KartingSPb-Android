@@ -1,0 +1,6 @@
+<resources>
+    <string name="kart_all_time">Всё время</string>
+    <string name="kart_saved_title">Сохранённые финиши · За всё время</string>
+    <string name="kart_saved_empty">Пока нет сохранённых кругов этого карта.</string>
+    <string name="kart_saved_note">Учитываются только записанные на этом устройстве круги с подтверждённым номером карта. Среднее считается по лучшему кругу каждого заезда.</string>
+</resources>

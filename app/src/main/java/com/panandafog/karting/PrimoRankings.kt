@@ -43,7 +43,7 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
         RankingDivider()
         key(days, average) {
             Results(scores, rememberLazyListState(), { retry++ }) { rows ->
-                if (average) item { Caption("Kart-Center · " + stringResource(R.string.average_hint)) }
+                if (average) item { Caption(stringResource(R.string.average_hint)) }
                 val sorted = rows.sortedWith(compareBy<PrimoKart> { if (average) it.average else it.best }.thenBy { it.number })
                 itemsIndexed(sorted) { rank, row ->
                     Entry(stringResource(R.string.kart, row.number.toString()), lapTime(if (average) row.average else row.best),
@@ -52,26 +52,8 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
                 }
             }
         }
-        (scores as? Load.Ready)?.items?.firstOrNull { it.number == selected }?.let { kart ->
-            DetailPage(stringResource(R.string.kart, kart.number.toString()), { selected = null }) {
-                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        Caption("Kart-Center · " + period(days))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Metric(R.string.best, lapTime(kart.best))
-                            Metric(R.string.average, lapTime(kart.average))
-                            Metric(R.string.races, kart.count.toString())
-                        }
-                        Caption(stringResource(R.string.average_hint))
-                    }
-                    items(kart.runs, key = { it.race.id }) { run ->
-                        val race = run.race
-                        Entry(run.pilot ?: race.name, lapTime(run.time), {}, {
-                            Caption(listOfNotNull(race.date, race.time, race.configuration).joinToString(" · "))
-                        }) { open((history as? Load.Ready)?.items?.firstOrNull { it.id == race.id } ?: race) }
-                    }
-                }
-            }
+        selected?.let { number ->
+            PrimoKartWindow(number, { selected = null }, days, scores) { retry++ }
         }
     } else {
         if (config == null) {
@@ -121,7 +103,8 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
                 groups.forEach { group ->
                     item {
                         Text(group.title ?: stringResource(R.string.primo_archive_records), style = MaterialTheme.typography.titleMedium)
-                        Caption(listOfNotNull(if (group.archive) "Kart-Center" else "Apex Timing", group.subtitle).joinToString(" · "))
+                        val source = if (group.archive) R.string.public_archive else R.string.club_records
+                        Caption(listOfNotNull(stringResource(source), group.subtitle).joinToString(" · "))
                     }
                     items(group.rows) { row ->
                         Entry(row.name, lapTime(row.time), {
@@ -139,5 +122,40 @@ internal fun primoMatches(races: List<Race>, query: String): List<Race> {
     if (query.isBlank()) return emptyList()
     return races.filter { race ->
         race.primo?.optJSONArray("rows")?.objects()?.any { it.value("name")?.contains(query, ignoreCase = true) == true } == true
+    }
+}
+
+@Composable
+internal fun PrimoKartResults(number: Int, records: Load<PrimoKart>, retry: () -> Unit, open: (Race) -> Unit) {
+    val kart = (records as? Load.Ready)?.items?.firstOrNull { it.number == number }
+    if (kart == null) {
+        Column(Modifier.padding(16.dp)) {
+            when (records) {
+                Load.Loading -> LoadingRows(4)
+                Load.Error -> TextButton(retry) { Text(stringResource(R.string.kart_unavailable)) }
+                is Load.Ready -> {
+                    if (records.stale) CachedNotice(retry)
+                    Caption(stringResource(R.string.kart_empty))
+                }
+            }
+        }
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (records.stale) item { CachedNotice(retry) }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Metric(R.string.best, lapTime(kart.best))
+                Metric(R.string.average, lapTime(kart.average))
+                Metric(R.string.archive, kart.count.toString())
+            }
+            Caption(stringResource(R.string.average_hint))
+        }
+        items(kart.runs, key = { it.race.id }) { run ->
+            val race = run.race
+            Entry(run.pilot ?: race.name, lapTime(run.time), {}, {
+                Caption(listOfNotNull(race.date, race.time, race.configuration).joinToString(" · "))
+            }) { open(race) }
+        }
     }
 }

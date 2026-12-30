@@ -1,0 +1,8 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools" tools:targetApi="31"
+    android:minWidth="250dp" android:minHeight="110dp"
+    android:initialLayout="@layout/club_statistics" android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4" android:targetCellHeight="2"
+    android:widgetCategory="home_screen" android:updatePeriodMillis="0"
+    android:previewImage="@drawable/widget_consistency_preview"
+    android:description="@string/widget_consistency_description"/>

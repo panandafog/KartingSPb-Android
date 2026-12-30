@@ -1,0 +1,7 @@
+<resources>
+    <string name="primo_cabinet">Primo web cabinet</string>
+    <string name="primo_cabinet_help">Inspect page and request names without field values.</string>
+    <string name="primo_cabinet_home">Home</string>
+    <string name="primo_cabinet_signin">Your Primo session has expired. Try again or sign in through the Primo profile.</string>
+    <string name="primo_cabinet_failed">Could not open the Primo cabinet. Check your connection and Android System WebView.</string>
+</resources>

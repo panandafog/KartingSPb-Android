@@ -127,6 +127,13 @@ internal fun personalResult(drivers: List<Driver>, person: String?, archive: Lon
     }
 }
 
+// A classification can identify the kart even when the lap replay is missing.
+internal fun Driver.hasKartDetails(source: Provider): Boolean = when (source) {
+    Provider.KART_CENTER -> primoKartNumber(kart) != null || primoKartNumber(bestKart) != null
+    Provider.SAMPLE -> false
+    else -> kart?.let(::kartKey) != null || bestKart?.let(::kartKey) != null
+}
+
 internal fun LazyListScope.driverRows(
     drivers: List<Driver>, personal: Driver? = null, profile: ((Long) -> Unit)? = null,
     primo: PrimoLinks? = null, source: Provider = Provider.ARCHIVE, book: PilotBook? = null, open: (Driver) -> Unit
@@ -136,7 +143,8 @@ internal fun LazyListScope.driverRows(
     fun openProfile(driver: Driver): (() -> Unit)? =
         if (profile != null && driver.publicId != null) ({ profile(driver.publicId) }) else primo?.open(driver)
     fun action(driver: Driver): (() -> Unit)? =
-        if (driver.laps.isEmpty() && !driver.details.hasData && driver.gap == null && driver.nickname == null &&
+        if (!driver.hasKartDetails(source) &&
+            driver.laps.isEmpty() && !driver.details.hasData && driver.gap == null && driver.nickname == null &&
             (driver.profilePerson(book?.ownerPerson) == null || driver.publicId != null)) openProfile(driver) else ({ open(driver) })
     val avatar: @Composable (Driver, Modifier) -> Unit = { driver, modifier ->
         if (primo != null) primo.Avatar(driver, modifier)

@@ -50,10 +50,19 @@ private fun ArchiveProfile(openPilot: (Long) -> Unit, find: () -> Unit) {
                 if (result.stale) CachedNotice { attempt++ }
                 val pilot = result.items.single()
                 ProfileHeader(name = pilot.name, photo = null, payload = null)
-                ProgressCard(book.club, remember(pilot) { pilot.heats.map(::ProgressRun) }, pilot.races)
-                ArchiveStats(pilot, pilot.heats)
+                val period = rememberProfilePeriod(book.club, id)
+                val progress = rememberProfileProgress(book.club, pilot.heats, period, ::ProgressRun)
+                ProgressCard(progress, pilot.races)
+                if (progress.all) ArchiveStats(pilot, pilot.heats)
+                var showPeriod by remember(id) { mutableStateOf(false) }
+                if (showPeriod) PilotWindow(PilotRow(id, null, pilot.name), progress.period, progress.data?.start) {
+                    showPeriod = false
+                }
                 var selected by remember(id) { mutableStateOf<PilotHeat?>(null) }
-                MyRacesSection(pilot.heats, PilotHeat::best, { openPilot(id) }) { row, colors ->
+                val races = progress.items.takeUnless { it.isEmpty() && progress.loading }
+                MyRacesSection(races, PilotHeat::best, {
+                    if (progress.all) openPilot(id) else showPeriod = true
+                }, filtered = !progress.all) { row, colors ->
                     ArchiveRaceRow(row, colors) { selected = row }
                 }
                 selected?.let { heat ->

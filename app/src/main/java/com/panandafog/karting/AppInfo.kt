@@ -48,24 +48,18 @@ internal fun AppInfo(busy: Boolean) {
         }
     }
     if (demo) SampleRace { demo = false }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        title = { Text(stringResource(R.string.erase_confirm)) },
-        text = { Text(stringResource(if (busy) R.string.erase_busy else R.string.erase_details)) },
-        confirmButton = {
-            TextButton(onClick = {
-                confirm = false
-                // Let Android stop the process and clear all app stores together.
-                val started = try {
-                    context.getSystemService(ActivityManager::class.java)?.clearApplicationUserData() == true
-                } catch (_: SecurityException) { false }
-                if (!started) Toast.makeText(context, R.string.erase_error, Toast.LENGTH_LONG).show()
-            }, enabled = !busy, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                Text(stringResource(R.string.erase_data))
-            }
-        },
-        dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.erase_cancel)) } }
-    )
+    if (confirm) ConfirmationSheet(
+        title = R.string.erase_confirm,
+        message = stringResource(if (busy) R.string.erase_busy else R.string.erase_details),
+        action = R.string.erase_data, dismiss = { confirm = false }, enabled = !busy, destructive = true
+    ) {
+        confirm = false
+        // Let Android stop the process and clear all app stores together.
+        val started = try {
+            context.getSystemService(ActivityManager::class.java)?.clearApplicationUserData() == true
+        } catch (_: SecurityException) { false }
+        if (!started) Toast.makeText(context, R.string.erase_error, Toast.LENGTH_LONG).show()
+    }
 }
 
 @Composable

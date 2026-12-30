@@ -83,7 +83,7 @@ internal fun PilotRecords(row: PilotRow, records: PilotRecordsState, races: List
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Activity Box", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.pilot_club_stats), style = MaterialTheme.typography.titleMedium)
             diagnostics()?.Source(Provider.ACTIVITY_BOX)
             if (aliases.isNotEmpty()) Caption(aliases.joinToString(" · "))
             best?.let { PilotFact(stringResource(R.string.pilot_published), lapTime(it)) }
@@ -130,22 +130,39 @@ internal fun savedPilotRaces(book: PilotBook, person: String?, retry: Int): Pilo
     }
 }
 
+internal sealed interface PilotRaceRoute {
+    data class Personal(val club: BoxClub, val race: PersonalRace, val archive: PilotHeat?) : PilotRaceRoute
+    data class Archive(val heat: PilotHeat) : PilotRaceRoute
+    data class Saved(val id: Long) : PilotRaceRoute
+}
+
+// The merged row describes the selected pilot. Only the original personal race
+// carries the signed-in driver's position and best time.
+internal fun PilotResult.route(target: BoxClub?): PilotRaceRoute? = when {
+    box != null && target != null -> PilotRaceRoute.Personal(target, box, archive)
+    archive != null -> PilotRaceRoute.Archive(archive)
+    finish != null -> PilotRaceRoute.Saved(finish)
+    else -> null
+}
+
 @Composable
 internal fun OpenPilotRace(book: PilotBook, race: PilotResult, close: () -> Unit) {
-    val target = book.target
-    when {
-        race.archive != null -> PilotRace(book.club, race.archive, close)
-        race.box != null && target != null -> Dialog(close, properties = fullScreenDialogProperties) {
-            PersonalPanel(book.account, target, close, race.box)
+    when (val route = race.route(book.target)) {
+        is PilotRaceRoute.Personal -> Dialog(close, properties = fullScreenDialogProperties) {
+            var showArchive by remember(book, race.key) { mutableStateOf(false) }
+            PersonalPanel(book.account, route.club, close, initialRace = route.race,
+                openArchive = if (route.archive != null) ({ showArchive = true }) else null)
+            if (showArchive && route.archive != null) PilotRace(book.club, route.archive) { showArchive = false }
         }
-        race.finish != null -> {
-            val heat by produceState<LiveFinish?>(null, race.finish) {
-                value = book.historyStore.details(race.finish)
+        is PilotRaceRoute.Archive -> PilotRace(book.club, route.heat, close)
+        is PilotRaceRoute.Saved -> {
+            val heat by produceState<LiveFinish?>(null, route.id) {
+                value = book.historyStore.details(route.id)
                 if (value == null) close()
             }
             heat?.let { FinishDetails(it, close) }
         }
-        else -> LaunchedEffect(Unit) { close() }
+        null -> LaunchedEffect(Unit) { close() }
     }
 }
 

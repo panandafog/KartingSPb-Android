@@ -43,7 +43,7 @@ internal enum class MainTab(val label: Int, val icon: Int) {
 }
 
 @Composable
-private fun clubName(club: Club) = if (club == Club.PRIMO) stringResource(club.title)
+internal fun clubName(club: Club) = if (club == Club.PRIMO) stringResource(club.title)
     else stringResource(R.string.club, stringResource(club.title))
 
 @Composable
@@ -102,21 +102,47 @@ internal fun MenuSheet(title: Int, close: () -> Unit, content: @Composable Colum
 }
 
 @Composable
+internal fun ConfirmationSheet(title: Int, message: String, action: Int, dismiss: () -> Unit,
+                               enabled: Boolean = true, destructive: Boolean = false, confirm: () -> Unit) {
+    MenuSheet(title, dismiss) {
+        Text(message, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodyLarge)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val colors = MaterialTheme.colorScheme
+            Button(onClick = confirm, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+                colors = if (destructive) ButtonDefaults.buttonColors(
+                    containerColor = colors.error, contentColor = colors.onError
+                ) else ButtonDefaults.buttonColors()) {
+                Text(stringResource(action))
+            }
+            TextButton(onClick = dismiss, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SheetOption(label: String, selected: Boolean, enabled: Boolean = true, select: () -> Unit) {
+    Surface(color = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.extraSmall) {
+        Row(Modifier.fillMaxWidth().selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = select)
+            .padding(horizontal = 16.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            RadioButton(selected, onClick = null, enabled = enabled)
+        }
+    }
+}
+
+@Composable
 internal fun ClubPicker(club: Club, canSwitch: Boolean, dismiss: () -> Unit, select: (Club) -> Unit) {
     MenuSheet(R.string.club_picker, dismiss) {
         Column(Modifier.selectableGroup().clip(MaterialTheme.shapes.large),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Club.entries.forEach { option ->
                 val active = option == club
-                Surface(color = if (active) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.extraSmall) {
-                    Row(Modifier.fillMaxWidth().selectable(active, enabled = canSwitch, role = Role.RadioButton) {
-                        dismiss()
-                        if (!active) select(option)
-                    }.padding(horizontal = 16.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(clubName(option), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        RadioButton(active, onClick = null, enabled = canSwitch)
-                    }
+                SheetOption(clubName(option), active, canSwitch) {
+                    dismiss()
+                    if (!active) select(option)
                 }
             }
         }

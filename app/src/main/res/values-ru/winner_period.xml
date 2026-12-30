@@ -1,0 +1,3 @@
+<resources>
+    <string name="winner_period_missing">Заезды без имени или ID победителя · %1$d</string>
+</resources>

@@ -1,0 +1,34 @@
+<resources>
+    <string name="engineer_bind_headset">Use only these Bluetooth headphones</string>
+    <string name="engineer_headset_away">Your saved headphones are disconnected. Turn this off to use another pair.</string>
+    <string name="engineer_headset_connect">Connect Bluetooth headphones to select them.</string>
+    <string name="engineer_style">Speech style</string>
+    <string name="engineer_decimal">Whole and fractional seconds</string>
+    <string name="engineer_concise">Concise</string>
+    <string name="engineer_time_first">Time first</string>
+    <string name="engineer_team">Team</string>
+    <string name="engineer_detailed">Detailed</string>
+    <string name="engineer_ru_male">Male · GigaEdge</string>
+    <string name="engineer_ru_female">Female · GigaEdge</string>
+    <string name="engineer_en_heart">Heart · Female</string>
+    <string name="engineer_en_michael">Michael · Male</string>
+    <string name="engineer_offline">Built-in voice. Works offline.</string>
+    <string name="engineer_voice_unavailable">Voice unavailable</string>
+    <string name="engineer_precision">Lap time and gap precision</string>
+    <string name="engineer_seconds">Seconds</string>
+    <string name="engineer_tenths">Tenths</string>
+    <string name="engineer_hundredths">Hundredths</string>
+    <string name="engineer_thousandths">Thousandths</string>
+    <string name="engineer_rounding">Rounding</string>
+    <string name="engineer_nearest">Nearest</string>
+    <string name="engineer_down">Round down</string>
+    <string name="engineer_up">Round up</string>
+    <string name="engineer_stop_sample">Stop sample</string>
+    <string name="engineer_position_change">Position change</string>
+    <string name="engineer_best_delta">Gap to your best lap</string>
+    <string name="engineer_gap_ahead">Gap to the driver ahead</string>
+    <string name="engineer_gap_behind">Gap to the driver behind</string>
+    <string name="engineer_extra">Extra announcements</string>
+    <string name="engineer_yellow_lap">Yellow flag on a completed lap</string>
+    <string name="engineer_yellow_hint">At Drive the engineer checks both timing boards and reports flags on completed laps. Follow trackside signals.</string>
+</resources>

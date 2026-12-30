@@ -32,7 +32,9 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
     var saved by mutableStateOf(file.exists())
         private set
 
-    private suspend fun <T> access(block: PrimoSession.() -> T): T = lock.withLock {
+    private suspend fun <T> access(scope: PrimoDirectory? = directory, block: suspend PrimoSession.() -> T): T = lock.withLock {
+        // A request queued before sign-out must not run with the next member's cookies.
+        if (scope !== directory) throw CancellationException()
         try {
             withContext(Dispatchers.IO) { session.block() }
         } catch (e: PrimoDenied) {
@@ -54,13 +56,13 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun update(action: PrimoSession.() -> Unit) {
+    private fun update(action: suspend PrimoSession.() -> Unit) {
         if (busy) return
         busy = true
         error = null
         viewModelScope.launch {
             try {
-                access(action)
+                access(block = action)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -76,12 +78,13 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
     fun login(email: String, password: String, remember: Boolean) = update { signIn(email.trim(), password, remember) }
     fun logout() = update { signOut() }
     suspend fun profile(member: String?): JSONObject {
-        val scope = directory
-        val result = access { this.profile(member) }
-        if (scope != null && directory === scope) scope.profilePages[PrimoProfileKey(member)] = result
-        return result
+        val scope = directory ?: throw PrimoExpired()
+        return scope.profilePages.refresh(PrimoProfileKey(member)) {
+            access(scope) { this.profile(member) }
+        }
     }
     suspend fun card() = access { this.card() }
+    suspend fun cabinetCookies(scope: PrimoDirectory) = access(scope) { this.cabinetCookies() }
     suspend fun page(filters: JSONObject, start: Int) = access { this.page(filters, start) }
     suspend fun history(profile: JSONObject, start: Int): PrimoHistory {
         val scope = directory
@@ -91,10 +94,8 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
     }
     suspend fun standings(id: String) = access { this.standings(id) }
     suspend fun progress(): List<PrimoTrend> {
-        val scope = directory
-        val result = access { this.progress() }
-        if (scope != null && directory === scope) scope.progressSeries[Unit] = result
-        return result
+        val scope = directory ?: throw PrimoExpired()
+        return scope.progressSeries.refresh(Unit) { access(scope) { this.progress() } }
     }
     suspend fun roster(id: String) = access { this.roster(id) }
     suspend fun laps(id: String, pilot: PrimoParticipant) = access { this.laps(id, pilot) }

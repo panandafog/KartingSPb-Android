@@ -11,9 +11,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.*
 import java.time.*
 import java.time.format.DateTimeFormatter
 
@@ -24,20 +24,26 @@ internal suspend fun <T> read(block: suspend () -> List<T>): Load<T> = try {
 } catch (_: Exception) { Load.Error }
 
 @Composable
-fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialRace: PersonalRace? = null) {
+fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialRace: PersonalRace? = null,
+                  initialPeriod: String = "all", initialStart: Long? = null, openArchive: (() -> Unit)? = null) {
     val track = Club.entries.first { it.key == club.key }
-    var pilotId by remember { mutableStateOf<Long?>(null) }
-    val openPilot: (Long) -> Unit = { pilotId = it }
+    val session = account.sessionScope(track)
+    var pilot by remember(track, session) { mutableStateOf<PilotRow?>(null) }
+    val openPilot: (Long) -> Unit = { pilot = PilotRow(it, null, "") }
     var protocol by remember { mutableStateOf<Load<Driver>>(Load.Loading) }
     var race by remember(initialRace) { mutableStateOf(initialRace) }
     var driver by remember { mutableStateOf<Driver?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
-    var winner by remember { mutableStateOf<String?>(null) }
+    val period = rememberProfilePeriod(track, session, initialPeriod = initialPeriod, initialStart = initialStart)
+    var winner by rememberSaveable(track, session, period.period, period.start) { mutableStateOf<String?>(null) }
     val historyScroll = rememberLazyListState()
     val rosterScroll = rememberLazyListState()
     val history = if (initialRace == null) cachedList(account.historyPages, club, refresh) { account.history(club) }
         else Load.Ready(listOf(initialRace))
+    val allRaces = if (initialRace == null) (history as? Load.Ready)?.items.orEmpty() else emptyList()
+    // Keep the period and filtered list alive while a protocol is on top of the history.
+    val progress = rememberProfileProgress(track, allRaces, period, ::ProgressRun)
     val book = LocalPilots.current
     LaunchedEffect(book, race) {
         if (race != null && book.signedIn) book.load()
@@ -75,33 +81,45 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
             }
             HeaderDivider()
             val person = driver
+            val selected = race
             when {
                 person != null -> LapTable(person, openPilot)
-                race != null -> Results(protocol, rosterScroll, { retry++ }) { items ->
-                    val personal = items.singleOrNull { it.personal }
-                    race?.let { selected -> item { RaceCardsLink(account, club, selected) } }
-                    driverRows(items, personal, openPilot, book = book, source = Provider.ACTIVITY_BOX) { driver = it }
-                }
-                else -> Results(history, historyScroll, { refresh++ }) { list ->
-                    val winners = listOfWinners(list)
-                    val selected = winner?.takeIf { id -> winners.any { it.person == id } }
-                    if (winners.isNotEmpty()) item {
-                        PersonalWinners(winners, selected) { winner = it }
+                selected != null -> {
+                    Results(protocol, rosterScroll, { protocol = Load.Loading; retry++ },
+                        header = selected.resultHeader(protocol, openArchive)) { items ->
+                        item { RaceCardsLink(account, club, selected) }
+                        driverRows(items, profile = openPilot, book = book, source = Provider.ACTIVITY_BOX) { driver = it }
                     }
-                    val races = if (selected == null) list else list.filter { it.winnerPersonId == selected }
-                    val colors = PaceColors(races.mapNotNull { displayedLap(it.best) })
-                    items(races, key = { it.id }) { row ->
-                        PersonalRaceRow(row, colors) {
-                            rosterScroll.requestScrollToItem(0)
-                            protocol = Load.Loading
-                            race = row
+                }
+                else -> {
+                    val view = remember(progress.items, winner) { WinnerSelection(progress.items, winner) }
+                    val colors = remember(view) { PaceColors(view.races.mapNotNull { displayedLap(it.best) }) }
+                    Results(history, historyScroll, { refresh++ }) {
+                        if (progress.hasDates) item { ProgressPeriodPicker(progress) }
+                        if (view.winners.isNotEmpty()) item {
+                            PersonalWinners(view, select = { winner = it }, open = { pilot = it })
+                        }
+                        if (view.races.isEmpty() && !progress.loading && !progress.failed) {
+                            item { Caption(stringResource(R.string.empty)) }
+                        }
+                        items(view.races, key = { it.id }) { row ->
+                            PersonalRaceRow(row, colors) {
+                                rosterScroll.requestScrollToItem(0)
+                                protocol = Load.Loading
+                                race = row
+                            }
                         }
                     }
                 }
             }
         }
     }
-    pilotId?.let { id -> PilotWindow(id) { pilotId = null } }
+    pilot?.let { row ->
+        if (row.person != null) {
+            // The victory count belongs to this period, not the driver's overall profile.
+            PilotWindow(row.copy(wins = null), progress.period, progress.data?.start) { pilot = null }
+        } else PilotWindow(row) { pilot = null }
+    }
 }
 
 @Composable
@@ -171,7 +189,7 @@ internal fun period(days: Int) = stringResource(when (days) {
 })
 
 @Composable
-internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, openPilot: (Long) -> Unit) {
+internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit) {
     val monitor = LocalMonitor.current
     val feed = monitor.feeds.getValue(club)
     val data = feed.board
@@ -187,15 +205,16 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
     }
     if (radioSettings) RadioSettings { radioSettings = false }
     debug?.Live(club, data, display = false)
-    var selected by remember(book) { mutableStateOf<Triple<Board, LiveRow, String?>?>(null) }
-    selected?.let { (snapshot, row, person) ->
+    var selected by remember(book) { mutableStateOf<LiveDriverResult?>(null) }
+    var actions by remember(book) { mutableStateOf<LiveDriverResult?>(null) }
+    actions?.let {
+        LiveDriverActions(it, feed, portraits, now, book.rows, book::setFavorite) { actions = null }
+    }
+    selected?.let { result ->
         if (club == Club.PRIMO) {
-            val target = remember(snapshot, row) { PrimoLiveTarget(snapshot, row) }
+            val target = remember(result) { PrimoLiveTarget(result.target.initial, result.target.driver) }
             PrimoLiveScreen(target, feed, primo, { selected = null }, account)
-        } else LiveDriverInfo(club, snapshot, row, person, { selected = null }) { id ->
-            selected = null
-            openPilot(id)
-        }
+        } else LiveDriverResults(result, feed, portraits, now) { selected = null }
     }
     if (data == null) {
         LoadingRows(6, inset = true)
@@ -246,87 +265,57 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit, ope
                 else -> portraits[LivePortrait(row)]
             }
             val name = if (personal) row.name + " · " + stringResource(R.string.you) else row.name
+            fun selection() = LiveDriverResult(DisplayTarget(club, data, row), person)
             LiveDriverCard(row, name, scales, Modifier.lapFill(row, lapClock, now), avatar = {
                 if (personal && club == Club.PRIMO) PrimoAvatar(primo.directory, primo.pilot?.member, row.name)
                 else PublicAvatar(row.publicId, row.name, person)
-            }) {
-                selected = Triple(data, row, person)
-            }
+            }, actions = { actions = selection() }) { selected = selection() }
         }
     }
 }
 
-@Composable
-private fun LiveDriverInfo(club: Club, primary: Board, row: LiveRow, person: String?, close: () -> Unit, open: (Long) -> Unit) {
-    val book = LocalPilots.current
-    val linked = person?.let { id -> book.rows.singleOrNull { it.person == id && it.id != null } }
-    var showMember by remember(row) { mutableStateOf(false) }
-    var loading by remember(row) { mutableStateOf(true) }
-    val monitor = LocalMonitor.current
-    var inferredId by remember(book, row) { mutableStateOf<Long?>(null) }
-    val id = row.publicId ?: linked?.id ?: inferredId
-    LaunchedEffect(book, row) {
-        try {
-            if (id == null && row.best != null && row.kart != null) {
-                val snapshot = withTimeoutOrNull(4500) { PublicTiming.boards(club).first() }
-                val match = PilotLinks.liveId(club, row, primary, snapshot)
-                if (match != null && row.person != null) book.rememberLive(match, row)
-                else inferredId = match
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            inferredId = null
-        } finally { loading = false }
-    }
-    AlertDialog(onDismissRequest = close, title = { Text(row.name) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val kart = row.kart?.let { stringResource(R.string.kart, it) }
-            Text(listOfNotNull(row.position?.let { "P$it" }, kart, stringResource(R.string.laps, row.laps)).joinToString(" · "))
-            row.best?.let { Text(stringResource(R.string.best) + " · " + lapTime(it)) }
-            row.last?.let { Text(stringResource(R.string.last_lap) + " · " + lapTime(it)) }
-            Button({ close(); monitor.display = DisplayTarget(club, primary, row) }, Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.driver_display))
-            }
-            when {
-                loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                id != null -> diagnostics()?.Source(Provider.ARCHIVE)
-                person != null -> diagnostics()?.Source(Provider.ACTIVITY_BOX)
-                else -> Caption(stringResource(R.string.no_profile))
-            }
-        }
-    }, confirmButton = {
-        TextButton({
-            if (id != null) open(id) else showMember = true
-        }, enabled = id != null || person != null) { Text(stringResource(R.string.pilot_profile)) }
-    }, dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } })
-    if (showMember) PilotWindow(PilotRow(null, person, row.name)) { showMember = false }
-}
+private val PersonalRace.knownWinner get() = winnerPersonId?.takeIf { it.isNotBlank() && !winner.isNullOrBlank() }
 
 internal fun listOfWinners(races: List<PersonalRace>): List<PilotRow> =
-    races.filter { it.winner != null && it.winnerPersonId != null }.groupBy { it.winnerPersonId }
-        .map { (id, wins) -> PilotRow(null, id, requireNotNull(wins.first().winner), wins = wins.size) }
-        .sortedByDescending { it.wins }
+    races.filter { it.knownWinner != null }.groupBy { it.winnerPersonId }
+        .map { (id, wins) ->
+            val latest = wins.maxBy { it.start ?: LocalDateTime.MIN }
+            PilotRow(null, id, requireNotNull(latest.winner), wins = wins.size)
+        }.sortedWith(compareByDescending<PilotRow> { it.wins }.thenBy { it.person })
+
+internal class WinnerSelection(periodRaces: List<PersonalRace>, winner: String?) {
+    val winners = listOfWinners(periodRaces)
+    val selected = winners.firstOrNull { it.person == winner }
+    val missing = periodRaces.size - winners.sumOf { it.wins ?: 0 }
+    val races = if (selected == null) periodRaces else periodRaces.filter { it.knownWinner == selected.person }
+}
 
 @Composable
-private fun PersonalWinners(winners: List<PilotRow>, selected: String?, select: (String?) -> Unit) {
+private fun PersonalWinners(view: WinnerSelection, select: (String?) -> Unit, open: (PilotRow) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
-        val active = winners.firstOrNull { it.person == selected }
+        val active = view.selected
         TextButton({ expanded = !expanded }, Modifier.fillMaxWidth()) {
             DisclosureLabel(stringResource(R.string.club_winners), expanded)
         }
         if (active != null) {
-            FilterChip(true, { select(null) }, label = { Text(active.name + "  ×") })
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                FilterChip(true, { select(null) }, modifier = Modifier.weight(1f, fill = false),
+                    label = { Text(active.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    trailingIcon = { Text("×") })
+                TextButton({ open(active) }) { Text(stringResource(R.string.pilot_profile)) }
+            }
         }
         if (expanded) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(winners, key = { it.key }) { row ->
-                    FilterChip(selected == row.person, onClick = {
-                        select(if (selected == row.person) null else row.person)
+                items(view.winners, key = { it.key }) { row ->
+                    FilterChip(active == row, onClick = {
+                        select(if (active == row) null else row.person)
                     }, leadingIcon = { PilotAvatar(row) }, label = { Text(row.name + " · " + row.wins) })
                 }
             }
+            if (view.missing > 0) Caption(stringResource(R.string.winner_period_missing, view.missing))
         }
         HorizontalDivider()
     }

@@ -20,23 +20,36 @@ internal fun LiveRow.lapFraction(now: Long): Float? {
     return ((now - start).toFloat() / length).coerceIn(0f, 1f)
 }
 
+internal val LiveRow.lapEnd: Long?
+    get() {
+        val start = lapStart ?: return null
+        val length = duration?.takeIf { it > 0 } ?: return null
+        return (start + length).takeIf { it > start }
+    }
+
 // All visible cards read one clock during drawing, without recomposing the list on every frame.
 @Composable
 internal fun rememberLapClock(rows: List<LiveRow>): LongState? {
-    val end = remember(rows) {
-        rows.maxOfOrNull { row ->
-            val start = row.lapStart
-            val length = row.duration
-            if (start != null && length != null && length > 0) start + length else 0L
-        }
-    }?.takeIf { it > 0 } ?: return null
+    val end = remember(rows) { rows.maxOfOrNull { it.lapEnd ?: 0L } }?.takeIf { it > 0 } ?: return null
+    return rememberLapClock(end)
+}
+
+@Composable
+internal fun rememberLapClock(end: Long): LongState {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val clock = remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(lifecycle, end) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             clock.longValue = System.currentTimeMillis()
+            if (clock.longValue >= end) return@repeatOnLifecycle
+            // Use presentation times rather than the (occasionally delayed) callback time.
+            val epoch = withFrameMillis { frame ->
+                val now = System.currentTimeMillis()
+                clock.longValue = now
+                now - frame
+            }
             while (clock.longValue < end) {
-                withFrameMillis { clock.longValue = System.currentTimeMillis() }
+                withFrameMillis { frame -> clock.longValue = minOf(end, epoch + frame) }
             }
         }
     }
@@ -56,6 +69,7 @@ internal fun Modifier.lapFill(row: LiveRow, clock: LongState?, now: Long): Modif
             accent.copy(alpha = .66f * t * t * (1.5f - .5f * t))
         }
         val paint = Paint().apply {
+            isAntiAlias = true
             nativePaint.isDither = true
             Brush.verticalGradient(stops, top, size.height).applyTo(size, this, 1f)
         }

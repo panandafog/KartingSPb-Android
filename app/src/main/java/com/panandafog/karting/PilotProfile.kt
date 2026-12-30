@@ -20,3 +20,7 @@ data class PilotProfile(val name: String, val races: Int?, val laps: Int?, val h
         }
     }
 }
+
+// An archive number is a navigation hint, never a name to save as a favorite.
+internal fun PilotRow.withArchiveName(profile: PilotProfile?): PilotRow =
+    if (id != null && (name.isBlank() || name == "#$id")) copy(name = profile?.name.orEmpty()) else this

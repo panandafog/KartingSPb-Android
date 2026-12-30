@@ -96,7 +96,7 @@ internal object PilotLinks {
         }
     }
 
-    private fun Board.snapshot(public: Boolean) = JSONObject().put("id", raceID.orEmpty()).put("rows", JSONArray(rows.map {
+    internal fun Board.snapshot(public: Boolean) = JSONObject().put("id", raceID.orEmpty()).put("rows", JSONArray(rows.map {
         val key = if (public) it.publicId?.toString().orEmpty() else it.id
         JSONObject().put("id", key).put("name", it.name).put("kart", it.kart).put("best", it.best)
             .put("last", it.last).put("laps", it.laps).put("person", it.person)

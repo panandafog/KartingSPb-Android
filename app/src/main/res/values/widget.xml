@@ -1,0 +1,27 @@
+<resources>
+    <string name="widget_title">My statistics</string>
+    <string name="widget_wide">My statistics · Wide</string>
+    <string name="widget_description">Results at the last club selected in the app.</string>
+    <string name="widget_latest">Last race best</string>
+    <string name="widget_open">Open Karting SPb</string>
+    <string name="widget_profile">Set up your profile in the app</string>
+    <string name="widget_races">Races</string>
+    <string name="widget_laps">Laps</string>
+    <string name="widget_pace">My pace</string>
+    <string name="widget_overview">Driver overview</string>
+    <string name="widget_pace_description">Latest time, change and average for up to eight results.</string>
+    <string name="widget_overview_description">Club statistics, pace and three recent results.</string>
+    <string name="widget_position">Position</string>
+    <string name="widget_series">Race bests · %1$d</string>
+    <string name="widget_last_lap">Last lap</string>
+    <string name="widget_average">Average  %1$s</string>
+    <string name="widget_change">%1$s vs previous</string>
+    <string name="widget_more">Two results needed for a trend</string>
+    <string name="widget_result">Latest result</string>
+    <string name="widget_result_description">Latest time with the lap number, finishing position or kart when available.</string>
+    <string name="widget_consistency">Consistency</string>
+    <string name="widget_consistency_description">Time spread across up to eight results. Taller bars mean faster times.</string>
+    <string name="widget_top">Personal top 3</string>
+    <string name="widget_top_description">Your three fastest times among the last eight results.</string>
+    <string name="widget_spread">Spread, s</string>
+</resources>

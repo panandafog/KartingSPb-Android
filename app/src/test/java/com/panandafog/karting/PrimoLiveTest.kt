@@ -2,6 +2,8 @@ package com.panandafog.karting
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.last
 import okhttp3.FormBody
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -58,12 +60,29 @@ class PrimoLiveTest {
         check(runCatching { PrimoLiveTarget(board, row.copy(id = "r12#")).route(30) }.isFailure)
     }
 
+    @Test fun emptyPollMeansNoNewDataAndDoesNotEndAnExistingRace() = runBlocking {
+        val running = board.copy(state = BoxPhase.RUNNING, received = 1000)
+        for (response in listOf("", "1@42@")) {
+            val idle = withTimeout(2000) { Primo.polling { response }.first() }
+            check(idle.heartbeat && idle.state == BoxPhase.WAITING && !idle.disconnected)
+            check(idle.rows.isEmpty() && !idle.trackable(idle.received))
+            val retained = flowOf(running, idle).guardReplays().last()
+            check(retained == running && !retained.fresh(100_000))
+        }
+        val reset = withTimeout(2000) { Primo.polling { "1@42@REFRESH_BROWSER" }.first() }
+        check(!reset.heartbeat && reset.state == BoxPhase.WAITING)
+        check(flowOf(running, reset).guardReplays().last() == reset)
+        val error = runCatching { Primo.polling { "<html>error</html>" }.first() }.exceptionOrNull()
+        check(error is IOException)
+    }
+
     @Test fun liveBoardSmoke() {
         assumeTrue(java.lang.Boolean.getBoolean("liveSmoke"))
         runBlocking {
             val current = withTimeout(40_000) { LiveHub.liveBoards(Club.PRIMO).first() }
             check(!current.disconnected)
-            println("Apex state="+current.state+" rows="+current.rows.size)
+            println("Apex state="+current.state+" rows="+current.rows.size+" heartbeat="+current.heartbeat)
+            if (current.heartbeat) check(current.state == BoxPhase.WAITING && current.rows.isEmpty())
             val driver = current.rows.firstOrNull() ?: return@runBlocking
             val result = PrimoLiveTarget(current, driver).load(30)
             println("Apex laps="+result.driver.laps.size+" pits="+result.pits.size+" profile="+(result.member != null))

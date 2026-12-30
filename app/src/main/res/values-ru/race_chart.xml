@@ -1,0 +1,7 @@
+<resources>
+    <string name="chart_empty_lap">На этом круге нет отсечек.</string>
+    <string name="chart_position_hint">Позиции указаны на момент завершения каждого круга.</string>
+    <string name="chart_lap_time">Время круга %1$s</string>
+    <string name="chart_sector_time">Сектор %1$d, %2$s</string>
+    <string name="chart_gap_to_best">Отставание от лучшего из выбранных пилотов %1$s</string>
+</resources>

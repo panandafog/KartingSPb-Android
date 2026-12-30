@@ -1,0 +1,9 @@
+<resources>
+    <color name="widget_surface">#17181C</color>
+    <color name="widget_primary">#FFFFFF</color>
+    <color name="widget_secondary">#B9BAC3</color>
+    <color name="widget_accent_ink">@color/karting_accent</color>
+    <color name="widget_faster">#66E5C1</color>
+    <color name="widget_slower">#FF7889</color>
+    <color name="widget_rule">#33FFFFFF</color>
+</resources>

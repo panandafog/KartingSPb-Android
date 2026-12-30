@@ -20,7 +20,8 @@ class AccountFeaturesTest {
         val directory = java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(), "archive").toFile()
         try {
             val driver = Driver("1", "Fixture", "7", "31.000", 1, null, null,
-                listOf(Lap(1, "31.000", "1", null, true, 31000)), person = "123")
+                listOf(Lap(1, "31.000", "1", null, true, 31000,
+                    live = LiveLapInfo("7", null, null, null, null))), person = "123")
             val first = LiveFinish("test", "Original", 120L, 120L, 190L, listOf(driver))
             val file = directory.resolve("live-${Club.REVO.key}.json")
             file.writeText(org.json.JSONArray().put(first.json()).toString())
@@ -29,7 +30,7 @@ class AccountFeaturesTest {
                 store.load()
                 check(store.races.value.single() == first && !file.exists())
                 val other = driver.copy(person = "1234", name = "Other")
-                val laps = (1..500).map { driver.laps.single().copy(number = it) }
+                val laps = (1..500).map { driver.laps.single().copy(number = it, live = null) }
                 for (i in 1..55) {
                     val start = i * 7200L
                     val drivers = (1..4).map { other.copy(name = "Other $it", laps = laps) }
@@ -46,6 +47,7 @@ class AccountFeaturesTest {
                 check(page.size + rest.size == 56 && rest.last().title == "Original")
                 val found = checkNotNull(restored.browse("123", "fixture")).single()
                 check(restored.details(found.id) == first && found.best == 31000)
+                check(restored.kartHistory("7")?.single()?.id == found.id)
                 check(restored.nearby(120L) == listOf(first))
                 restored.save(first.copy(drivers = listOf(driver.copy(laps = emptyList()))))
                 check(restored.count(null) == 56 && restored.details(found.id) == first)
@@ -129,9 +131,9 @@ class AccountFeaturesTest {
     @Test fun engineerUsesSelectedLanguageWithoutChangingInterface() {
         val before = app.resources.configuration.locales[0]
         val cue = RadioCue(false, false, null, null)
-        val row = LiveRow("12", position = 1, last = 32040)
+        val row = LiveRow("12", position = 1, last = 32840)
         fun message(language: String) = cue.message(app, row, RadioOptions(speech = VoiceOptions(language)))
-        check(message("ru").contains("точка") && message("en").contains("point"))
+        check(message("ru").contains("Тридцать две и восемь") && message("en").contains("32 point 8"))
         check(app.resources.configuration.locales[0] == before)
     }
 }

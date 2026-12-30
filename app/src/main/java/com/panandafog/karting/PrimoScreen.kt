@@ -3,16 +3,22 @@ package com.panandafog.karting
 import android.graphics.Bitmap
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 
 @Composable
@@ -27,6 +33,7 @@ internal fun PrimoScreen(account: PrimoAccount) {
             when {
                 config != null -> {
                     PrimoProfile(account, null, config.value("nickname"))
+                    diagnostics()?.PrimoCabinet(account)
                     OutlinedButton(account::logout, enabled = !account.busy) { Text(stringResource(R.string.logout)) }
                 }
                 account.saved -> {
@@ -71,17 +78,54 @@ internal fun PrimoPilotPage(account: PrimoAccount, id: String, name: String, clo
     }
 }
 
+// A preview is never a substitute for the QR issued when opening the card.
+internal class PrimoCardState {
+    var payload by mutableStateOf<String?>(null)
+        private set
+    var portrait by mutableStateOf<String?>(null)
+        private set
+    var request by mutableIntStateOf(0)
+        private set
+    var loading by mutableStateOf(true)
+        private set
+    var expanded by mutableStateOf(false)
+        private set
+    val failed get() = !loading && payload == null
+
+    fun open() {
+        refresh()
+        expanded = true
+    }
+
+    fun close() { expanded = false }
+
+    fun refresh() {
+        payload = null
+        loading = true
+        request++
+    }
+
+    suspend fun load(fetch: suspend () -> JSONObject) {
+        if (!loading) return
+        val current = request
+        val result = optionalPrimo { fetch() }
+        currentCoroutineContext().ensureActive()
+        if (current != request) return
+        if (result != null) portrait = result.value("portrait")
+        payload = result?.value("qrPayload")
+        loading = false
+    }
+}
+
 @Composable
 private fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: String?) {
     var refresh by remember { mutableIntStateOf(0) }
     val scope = account.directory
     var profile by remember(scope, linked) { mutableStateOf(scope?.profilePages?.get(PrimoProfileKey(linked))) }
     var refreshing by remember(scope, linked) { mutableStateOf(true) }
-    var card by remember(scope, linked) { mutableStateOf<JSONObject?>(null) }
+    val card = remember(scope, linked) { PrimoCardState() }
     var avatar by remember(scope, linked) { mutableStateOf<Bitmap?>(null) }
     var failed by remember(scope, linked) { mutableStateOf(false) }
-    var cardFailed by remember(scope, linked) { mutableStateOf(false) }
-    var cardAttempt by remember(scope, linked) { mutableIntStateOf(0) }
     LaunchedEffect(scope, linked, refresh) {
         failed = false
         refreshing = true
@@ -90,12 +134,10 @@ private fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Strin
         } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
         finally { refreshing = false }
     }
-    if (linked == null) LaunchedEffect(scope, cardAttempt) {
-        cardFailed = false
-        card = optionalPrimo { account.card() }
-        cardFailed = card == null
+    if (linked == null) LaunchedEffect(card, card.request) {
+        card.load { account.card() }
     }
-    val url = profile?.value("portrait") ?: card?.value("portrait")
+    val url = profile?.value("portrait") ?: card.portrait
     LaunchedEffect(scope, url) {
         avatar = url?.let { address ->
             scope?.portraits?.get(address) ?: optionalPrimo { account.portrait(address) }?.also { image ->
@@ -105,13 +147,19 @@ private fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Strin
     }
     diagnostics()?.Source(Provider.APEX)
     if (linked == null) diagnostics()?.Account(Club.PRIMO, account.ranking != null, profile != null,
-        card?.value("qrPayload") != null)
+        card.payload != null)
+    val name = profile?.value("nickname") ?: fallback.orEmpty()
     ProfileHeader(
-        name = profile?.value("nickname") ?: fallback.orEmpty(), photo = avatar,
-        payload = card?.value("qrPayload"), titleId = R.string.primo_card,
-        waiting = linked == null && card == null && !cardFailed
+        name = name, photo = avatar, payload = card.payload, titleId = R.string.primo_card,
+        waiting = linked == null && card.loading, onOpenCode = card::open
     )
-    if (cardFailed) TextButton({ cardAttempt++ }) { Text(stringResource(R.string.primo_retry_card)) }
+    if (card.expanded) {
+        val image = card.payload?.let { rememberQR(it) }
+        LicenseCard(stringResource(R.string.primo_card), name, null, avatar, image, null,
+            retry = if (card.failed || image?.isFailure == true) card::refresh else null, close = card::close)
+    } else if (card.failed) {
+        TextButton(card::refresh) { Text(stringResource(R.string.primo_retry_card)) }
+    }
     var allRaces by remember(scope, linked) { mutableStateOf(false) }
     if (allRaces) PrimoMyRaces(account) { allRaces = false }
     if (failed) {
@@ -159,7 +207,11 @@ private fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Strin
         PrimoStat(R.string.primo_position, data.value("lastRank"))
         PrimoStat(R.string.best, best)
         if (laps.isNotEmpty()) {
-            LapChart(listOf(Driver("", data.value("nickname") ?: fallback.orEmpty(), null, best, laps.size, null, null, laps)))
+            LapChart(listOf(Driver("", name, null, best, laps.size, null, null, laps))) { _, modifier ->
+                val image = avatar
+                if (image != null) Image(image.asImageBitmap(), null, modifier.clip(CircleShape), contentScale = ContentScale.Crop)
+                else PrimoAvatar(null, null, name, modifier)
+            }
             var expanded by remember { mutableStateOf(false) }
             TextButton({ expanded = !expanded }) {
                 DisclosureLabel(stringResource(R.string.laps, laps.size), expanded)

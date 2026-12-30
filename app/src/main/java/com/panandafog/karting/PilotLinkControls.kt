@@ -20,16 +20,15 @@ internal fun PilotLinkControls(row: PilotRow) {
     var removing by remember(book, row.key) { mutableStateOf(false) }
     if (row.id != null && row.person != null) {
         TextButton({ removing = true }) { Text(stringResource(R.string.pilot_unlink)) }
-        if (removing) AlertDialog(onDismissRequest = { removing = false },
-            title = { Text(stringResource(R.string.pilot_unlink)) },
-            text = { Text(stringResource(R.string.pilot_unlink_note, row.person, row.id.toString())) },
-            confirmButton = {
-                TextButton({ scope.launch { book.unlink(row); removing = false } }) {
-                    Text(stringResource(R.string.pilot_unlink))
-                }
-            },
-            dismissButton = { TextButton({ removing = false }) { Text(stringResource(android.R.string.cancel)) } })
-    } else if (row.id != null || row.person != null) {
+        if (removing) ConfirmationSheet(
+            title = R.string.pilot_unlink,
+            message = stringResource(R.string.pilot_unlink_note, row.person, row.id.toString()),
+            action = R.string.pilot_unlink, dismiss = { removing = false }
+        ) {
+            removing = false
+            scope.launch { book.unlink(row) }
+        }
+    } else if (row.person != null || (row.id != null && row.withArchiveName(null).name.isNotBlank())) {
         val label = if (row.id == null) R.string.pilot_link_public else R.string.pilot_link_box
         TextButton({ picker = true }) { Text(stringResource(label)) }
         if (picker) DetailPage(stringResource(label), { picker = false }) {
@@ -44,7 +43,8 @@ private fun LinkPicker(row: PilotRow, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val wantArchive = row.id == null
     var query by remember { mutableStateOf("") }
-    var matches by remember { mutableStateOf<List<PilotRow>?>(null) }
+    var matches by remember(book, query) { mutableStateOf<List<PilotRow>?>(null) }
+    var preview by remember(book) { mutableStateOf<Long?>(null) }
     var pending by remember { mutableStateOf<PilotRow?>(null) }
     var conflict by remember { mutableStateOf(false) }
     LaunchedEffect(book) { book.load() }
@@ -60,14 +60,17 @@ private fun LinkPicker(row: PilotRow, close: () -> Unit) {
             label = { Text(stringResource(R.string.find_pilot)) }, modifier = Modifier.fillMaxWidth())
         if (conflict) Caption(stringResource(R.string.link_conflict))
         LazyColumn {
+            if (wantArchive && matches != null) pilotSearchActions(book, query, matches.orEmpty(), { preview = it.id })
             items(matches.orEmpty(), key = { it.key }) { candidate ->
                 Entry(candidate.name, null, { PilotAvatar(candidate) }, {
-                    Caption(candidate.id?.let { "#$it" } ?: "Activity Box · ${candidate.person}")
+                    Caption(candidate.id?.let { "#$it" } ?: stringResource(R.string.pilot_club_number, candidate.person.orEmpty()))
                 }) { pending = candidate }
             }
             if (book.loading) item { LoadingRows(2) }
             else {
-                if (matches?.isEmpty() == true) item { Caption(stringResource(R.string.empty)) }
+                if (matches?.isEmpty() == true && (!wantArchive || archivePilotId(query) == null)) {
+                    item { Caption(stringResource(R.string.empty)) }
+                }
                 if (wantArchive && book.next != null) item {
                     TextButton({ scope.launch { book.load(older = true) } }) { Text(stringResource(R.string.older_pilots)) }
                 }
@@ -77,20 +80,19 @@ private fun LinkPicker(row: PilotRow, close: () -> Unit) {
             }
         }
     }
+    preview?.let { id -> PilotWindow(id) { preview = null } }
     pending?.let { candidate ->
         val archive = if (wantArchive) candidate else row
         val member = if (wantArchive) row else candidate
-        AlertDialog(onDismissRequest = { pending = null },
-            title = { Text(stringResource(R.string.pilot_link)) },
-            text = { Text(stringResource(R.string.link_confirm, archive.name, archive.id.toString(),
-                member.name, member.person.orEmpty())) },
-            confirmButton = {
-                TextButton({
-                    pending = null
-                    scope.launch { if (book.link(archive, member)) close() else conflict = true }
-                }) { Text(stringResource(R.string.pilot_link)) }
-            },
-            dismissButton = { TextButton({ pending = null }) { Text(stringResource(android.R.string.cancel)) } })
+        ConfirmationSheet(
+            title = R.string.pilot_link,
+            message = stringResource(R.string.link_confirm, archive.name, archive.id.toString(),
+                member.name, member.person.orEmpty()),
+            action = R.string.pilot_link, dismiss = { pending = null }
+        ) {
+            pending = null
+            scope.launch { if (book.link(archive, member)) close() else conflict = true }
+        }
     }
 }
 

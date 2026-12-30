@@ -2,6 +2,7 @@ package com.panandafog.karting
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,10 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -28,7 +31,12 @@ import kotlin.math.roundToInt
 
 private typealias ChartAvatar = @Composable (Int, Modifier) -> Unit
 
-private fun Driver.chartLabel() = name + (kart?.let { " · #$it" } ?: "")
+private fun Driver.chartLabel(lap: Lap? = null): String {
+    // A missing number on a recorded crossing can mean a kart change.
+    val number = if (lap?.live != null) lap.live.kart else kart
+    return listOfNotNull(name.takeIf { it.isNotBlank() }, number?.let(::kartKey)?.let { "#$it" })
+        .joinToString(" · ")
+}
 
 private const val TIME = -2
 private const val POSITION = -1
@@ -37,7 +45,7 @@ private const val POSITION = -1
 internal fun LapChart(drivers: List<Driver>, slots: List<Int> = drivers.indices.toList(), avatar: ChartAvatar? = null) {
     val metrics = remember(drivers) {
         buildList {
-            if (drivers.any { d -> d.laps.any { it.counted && it.number > 0 && it.milliseconds > 0 } }) add(TIME)
+            if (drivers.any { d -> d.laps.any { it.chartTime != null } }) add(TIME)
             if (chartLines(drivers, true).isNotEmpty()) add(POSITION)
             addAll(sectorIndices(drivers))
         }
@@ -79,7 +87,7 @@ internal fun LapChart(drivers: List<Driver>, slots: List<Int> = drivers.indices.
                     FilterChip(includeMarked, { includeMarked = !includeMarked }, { Text(stringResource(R.string.chart_all_laps)) })
                 }
                 if (filtered.isNotEmpty()) {
-                    ChartPlot(drivers, filtered, positions, title(mode), cursor, { cursor = it }, ::color)
+                    ChartPlot(drivers, filtered, mode, title(mode), cursor, { cursor = it }, ::color, avatar)
                 } else Caption(stringResource(R.string.chart_no_values))
             } else if (published.isEmpty()) Caption(stringResource(R.string.chart_no_values))
             if (drivers.size > 1) {
@@ -102,15 +110,20 @@ internal fun LapChart(drivers: List<Driver>, slots: List<Int> = drivers.indices.
                 }
             }
             if (!positions && filtered.size > 1) {
-                Comparison(stringResource(R.string.chart_fastest), drivers, remember(filtered) { bestReadings(filtered) }, ::color)
+                Text(stringResource(R.string.chart_fastest), style = MaterialTheme.typography.titleSmall)
+                ChartRows(drivers, remember(filtered) { bestReadings(filtered) }, ::color, avatar)
             }
-            if (published.isNotEmpty()) {
+            val sectors = published.mapNotNull { (number, rows) ->
+                val shown = rows.filter { selected.isEmpty() || slots[it.index] in selected }
+                if (shown.isEmpty()) null else number to shown
+            }
+            if (sectors.isNotEmpty()) {
                 HorizontalDivider()
                 Text(stringResource(R.string.chart_results_sectors), style = MaterialTheme.typography.titleMedium)
                 Caption(stringResource(R.string.chart_no_lap))
-                published.forEach { (number, rows) ->
-                    val shown = rows.filter { selected.isEmpty() || slots[it.index] in selected }
-                    if (shown.isNotEmpty()) Comparison(stringResource(R.string.report_sector, number), drivers, shown, ::color)
+                sectors.forEach { (number, rows) ->
+                    Text(stringResource(R.string.report_sector, number), style = MaterialTheme.typography.titleSmall)
+                    ChartRows(drivers, rows, ::color, avatar)
                 }
             }
         }
@@ -118,25 +131,74 @@ internal fun LapChart(drivers: List<Driver>, slots: List<Int> = drivers.indices.
 }
 
 @Composable
-private fun Comparison(title: String, drivers: List<Driver>, readings: List<ChartReading>, color: (Int) -> Color) {
-    Text(title, style = MaterialTheme.typography.titleSmall)
-    for (row in readings) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(drivers[row.index].chartLabel(), color = color(row.index))
-                row.lap?.let { Caption(stringResource(R.string.lap) + " " + it) }
+private fun ChartRows(
+    drivers: List<Driver>, readings: List<ChartReading>, color: (Int) -> Color,
+    avatar: ChartAvatar?, mode: Int? = null
+) {
+    val position = mode == POSITION
+    val scale = remember(readings) { PaceColors(readings.map { it.value }) }
+    val light = MaterialTheme.colorScheme.surface.luminance() > .5f
+    val digits = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
+    for (row in readings) key(row.index) {
+        val lap = row.result
+        val driver = drivers[row.index]
+        val line = color(row.index)
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (avatar != null) {
+                avatar(row.index, Modifier.size(36.dp).border(2.dp, line, CircleShape).padding(4.dp))
+            } else Box(Modifier.size(10.dp).background(line, CircleShape))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(driver.chartLabel(lap), style = MaterialTheme.typography.titleSmall)
+                if (lap != null) {
+                    if (mode == null) Caption(stringResource(R.string.lap) + " " + lap.number)
+                    else ChartLapNotes(lap, mode)
+                }
             }
-            if (row.value > readings.first().value) Caption("+" + lapTime(row.value - readings.first().value))
-            Text(lapTime(row.value))
+            Column(horizontalAlignment = Alignment.End) {
+                val tint = if (position) Color.Unspecified else scale[row.value]
+                Text(if (position) "P${row.value}" else lapTime(row.value), style = digits,
+                    color = if (light && tint != Color.Unspecified) lerp(tint, Color.Black, .5f) else tint)
+                if (!position && row.value > readings.first().value) {
+                    val delta = lapTime(row.value - readings.first().value)
+                    val label = stringResource(R.string.chart_gap_to_best, delta)
+                    Text("+$delta", Modifier.clearAndSetSemantics { contentDescription = label },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChartLapNotes(lap: Lap, mode: Int) {
+    val details = listOfNotNull(
+        lap.chartPosition?.takeIf { mode != POSITION }?.let { "P$it" },
+        lap.chartTime?.takeIf { mode != TIME }?.let { stringResource(R.string.chart_lap_time, lapTime(it)) },
+        lapNotes(lap, includeKart = false, includeGaps = mode == POSITION || lap.chartPosition == null)
+            .takeIf { it.isNotBlank() }
+    )
+    if (details.isNotEmpty()) Caption(details.joinToString(" · "))
+    if (mode != POSITION && lap.sectors.any { (it ?: 0) > 0 }) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            lap.sectors.forEachIndexed { index, ms ->
+                if (ms != null && ms > 0) {
+                    val label = stringResource(R.string.chart_sector_time, index + 1, lapTime(ms))
+                    Text("S${index + 1} ${lapTime(ms)}", Modifier.clearAndSetSemantics { contentDescription = label },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (mode == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun ChartPlot(
-    drivers: List<Driver>, filtered: List<ChartLine>, byPosition: Boolean, metric: String,
-    cursor: Int?, select: (Int) -> Unit, lineColor: (Int) -> Color
+    drivers: List<Driver>, filtered: List<ChartLine>, mode: Int, metric: String,
+    cursor: Int?, select: (Int) -> Unit, lineColor: (Int) -> Color, avatar: ChartAvatar?
 ) {
+    val byPosition = mode == POSITION
     val first = filtered.minOf { it.values.keys.first() }
     val last = filtered.maxOf { it.values.keys.last() }
     val min = remember(filtered, byPosition) { if (byPosition) 1 else filtered.minOf { it.values.values.min() } }
@@ -148,8 +210,12 @@ private fun ChartPlot(
     fun format(value: Int) = if (byPosition) "P$value" else lapTime(value)
     val axisWidth = maxOf(axis.measure(format(max), style).size.width, axis.measure(format(min), style).size.width)
     val laps = remember(filtered) { filtered.flatMap { it.values.keys }.distinct().sorted() }
-    val chosen = cursor?.let { nearestLap(laps, it) } ?: last
+    // Keep an explicit selection when a sector or driver has a gap at that lap.
+    // The arrows still step between actual readings on either side of the gap.
+    val chosen = cursor?.coerceIn(first, last) ?: last
     val current = laps.binarySearch(chosen)
+    val previous = laps.getOrNull(if (current >= 0) current - 1 else -current - 2)
+    val next = laps.getOrNull(if (current >= 0) current + 1 else -current - 1)
     val ticks = remember(min, max) { (0..4).map { min + ((max - min) * (it / 4.0)).roundToInt() }.distinct() }
     val marks = remember(first, last) { (0..5).map { first + ((last - first) * (it / 5.0)).roundToInt() }.distinct() }
     val yLabels = ticks.associateWith { axis.measure(format(it), style) }
@@ -158,7 +224,7 @@ private fun ChartPlot(
     val grid = MaterialTheme.colorScheme.outlineVariant
     val marker = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(Modifier.fillMaxWidth().height(204.dp).semantics { contentDescription = metric }
-        .chartCursor(laps, axisWidth, first, last, select)) {
+        .chartCursor(axisWidth, first, last, select)) {
         val left = axisWidth + 10.dp.toPx()
         val right = size.width - 12.dp.toPx()
         val top = 14.dp.toPx()
@@ -188,48 +254,33 @@ private fun ChartPlot(
     }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        IconButton({ laps.getOrNull(current - 1)?.let(select) }, enabled = current > 0) {
+        IconButton({ previous?.let(select) }, enabled = previous != null) {
             Chevron(direction = ChevronDirection.BACK, description = stringResource(R.string.previous_lap))
         }
         Text(if (chosen == 0) start else stringResource(R.string.lap) + " " + chosen, style = MaterialTheme.typography.titleMedium)
-        IconButton({ laps.getOrNull(current + 1)?.let(select) }, enabled = current < laps.lastIndex) {
+        IconButton({ next?.let(select) }, enabled = next != null) {
             Chevron(direction = ChevronDirection.FORWARD, description = stringResource(R.string.chart_next))
         }
     }
-    val fastest = filtered.mapNotNull { it.values[chosen] }.min()
-    for (line in filtered.sortedBy { it.values[chosen] ?: Int.MAX_VALUE }) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(drivers[line.index].chartLabel(), Modifier.weight(1f), color = lineColor(line.index))
-            val value = line.values[chosen]
-            if (!byPosition && value != null && value > fastest) Caption("+" + lapTime(value - fastest))
-            Text(value?.let(::format) ?: "–")
-        }
-        line.readings[chosen]?.let { lap -> lapNotes(lap).takeIf { it.isNotBlank() }?.let { Caption(it) } }
-    }
+    val readings = remember(filtered, chosen) { lapReadings(filtered, chosen) }
+    if (readings.isEmpty()) Caption(stringResource(R.string.chart_empty_lap))
+    else ChartRows(drivers, readings, lineColor, avatar, mode)
+    if (byPosition) Caption(stringResource(R.string.chart_position_hint))
     if (laps.size > 1) Caption(stringResource(R.string.chart_hint))
 }
-internal fun nearestLap(laps: List<Int>, target: Int): Int {
-    val index = laps.binarySearch(target)
-    if (index >= 0) return laps[index]
-    val next = -index - 1
-    return when {
-        next == 0 -> laps.first()
-        next == laps.size -> laps.last()
-        target - laps[next - 1] <= laps[next] - target -> laps[next - 1]
-        else -> laps[next]
-    }
-}
+internal fun chartLapAt(first: Int, last: Int, fraction: Float): Int =
+    first + ((last - first) * fraction.coerceIn(0f, 1f)).roundToInt()
 
-private fun Modifier.chartCursor(laps: List<Int>, axis: Int, first: Int, last: Int,
+private fun Modifier.chartCursor(axis: Int, first: Int, last: Int,
                                  select: (Int) -> Unit): Modifier {
     fun androidx.compose.ui.input.pointer.PointerInputScope.lapAt(x: Float): Int {
         val left = axis + 10.dp.toPx()
         val fraction = (x - left) / (size.width - left - 12.dp.toPx()).coerceAtLeast(1f)
-        return nearestLap(laps, first + ((last - first) * fraction.coerceIn(0f, 1f)).roundToInt())
+        return chartLapAt(first, last, fraction)
     }
-    return pointerInput(laps, axis, first, last) {
+    return pointerInput(axis, first, last) {
         detectTapGestures { select(lapAt(it.x)) }
-    }.pointerInput(laps, axis, first, last) {
+    }.pointerInput(axis, first, last) {
         detectHorizontalDragGestures { event, _ -> select(lapAt(event.position.x)) }
     }
 }

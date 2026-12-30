@@ -1,0 +1,5 @@
+<resources>
+    <string name="display_open_kart">Открыть карт № %1$s</string>
+    <string name="display_waiting_kart">Ожидание карта № %1$s</string>
+    <string name="live_driver_actions">Действия с пилотом</string>
+</resources>

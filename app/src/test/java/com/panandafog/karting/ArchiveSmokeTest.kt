@@ -17,6 +17,11 @@ class ArchiveSmokeTest {
                 val pilots = page.getJSONArray("rows").objects().map(PilotRow::decode)
                 println("$club pilots=${pilots.size} next=${page.has("next")}")
                 check(pilots.isNotEmpty() && pilots.all { it.id != null })
+                // Open by number alone, as if the selected racer were absent from the local directory.
+                val id = checkNotNull(archivePilotId(pilots.first().id.toString()))
+                val profile = PublicTiming.profile(club, id)
+                check(PilotRow(id, null, "").withArchiveName(profile).name.isNotBlank())
+                println("$club directProfile=true races=${profile.heats.size}")
             }
         }
     }

@@ -1,0 +1,27 @@
+<resources>
+    <string name="widget_title">Моя статистика</string>
+    <string name="widget_wide">Моя статистика · Широкий</string>
+    <string name="widget_description">Результаты в последнем выбранном клубе.</string>
+    <string name="widget_latest">Лучший за заезд</string>
+    <string name="widget_open">Откройте Картинг СПб</string>
+    <string name="widget_profile">Выберите профиль в приложении</string>
+    <string name="widget_races">Заезды</string>
+    <string name="widget_laps">Круги</string>
+    <string name="widget_pace">Мой темп</string>
+    <string name="widget_overview">Сводка пилота</string>
+    <string name="widget_pace_description">Последнее время, разница и среднее за последние восемь результатов.</string>
+    <string name="widget_overview_description">Статистика клуба, темп и три последних результата.</string>
+    <string name="widget_position">Место</string>
+    <string name="widget_series">Лучшие круги · %1$d</string>
+    <string name="widget_last_lap">Последний круг</string>
+    <string name="widget_average">Среднее  %1$s</string>
+    <string name="widget_change">%1$s к пред.</string>
+    <string name="widget_more">Для графика нужно два результата</string>
+    <string name="widget_result">Последний результат</string>
+    <string name="widget_result_description">Последнее время и номер круга, место или карт, если они известны.</string>
+    <string name="widget_consistency">Стабильность</string>
+    <string name="widget_consistency_description">Разброс времени за последние восемь результатов. Чем выше столбец, тем быстрее круг.</string>
+    <string name="widget_top">Мой топ-3</string>
+    <string name="widget_top_description">Три лучших времени из восьми последних результатов.</string>
+    <string name="widget_spread">Разброс, с</string>
+</resources>

@@ -1,13 +1,16 @@
 package com.panandafog.karting
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-class Rejected(val status: Int? = null) : IOException()
+class Rejected(val status: Int? = null, val invalidCode: Boolean = status == null) : IOException()
+internal class RateLimited : IOException()
 
 internal class EmailChallenge(val session: BoxSession, val email: String)
 
@@ -35,7 +38,13 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
     private fun confirm(club: BoxClub, code: String, previous: BoxSession? = null,
                         challenge: EmailChallenge? = null): BoxSession {
         val session = challenge?.session ?: start(club)
-        val response = request(club.step("login", session.data, code = code))
+        val response = try {
+            request(club.step("login", session.data, code = code))
+        } catch (error: Rejected) {
+            // A forbidden profile or an unavailable catalogue is not a rejected sign-in.
+            if (error.status == 401) throw Rejected(401, invalidCode = true)
+            throw error
+        }
         return BoxSession(club, club.step("confirm", session.data, response, code = code,
             previous = previous?.data, email = challenge?.email), code)
     }
@@ -46,15 +55,30 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
     }
 
     // A read may renew once. A failed login, forbidden route or transport error never replays credentials.
-    fun <T> withRenewal(current: BoxSession, fetch: (BoxSession) -> T): Pair<BoxSession, T> {
-        return try {
-            current to fetch(current)
+    suspend fun <T> withRenewal(
+        current: BoxSession,
+        retryRead: Boolean = false,
+        checkSession: () -> Unit = {},
+        onRenewed: suspend (BoxSession) -> Unit = {},
+        fetch: (BoxSession) -> T
+    ): Pair<BoxSession, T> {
+        val provider = ProviderRequests(current.club.key)
+        suspend fun read(): T {
+            checkSession()
+            return withContext(Dispatchers.IO) { fetch(current) }
+        }
+        val renewed = try {
+            return current to if (retryRead) provider.readWithRetry { read() } else read()
         } catch (e: Rejected) {
             val code = current.code
-            if (code == null || !ProviderRequests(current.club.key).failure(e.status, authenticated = true).renew) throw e
-            val renewed = confirm(current.club, code, current)
-            renewed to fetch(renewed)
+            if (code == null || !provider.failure(e.status, authenticated = true).renew) throw e
+            checkSession()
+            withContext(Dispatchers.IO) { confirm(current.club, code, current) }
         }
+        // A successful sign-in is independent of the second GET. Keep it even
+        // if that request times out, is cancelled or cannot be parsed.
+        onRenewed(renewed)
+        return renewed to withContext(Dispatchers.IO) { fetch(renewed) }
     }
 
     internal fun guestCatalogue(club: BoxClub): BoxSession {
@@ -93,6 +117,15 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         return PersonalResults.history(session.club.key, raw)
     }
 
+    // Search needs names, including non-starters. Request laps only when a protocol is opened.
+    fun searchRoster(session: BoxSession, race: String): List<ProtocolPilot> {
+        val current = session.withRoute("racestatistics.session")
+        val track = Club.entries.first { it.key == current.club.key }
+        return protocolRoster(track, race) { action ->
+            if (current.has(action)) current.read(action, race) else null
+        }
+    }
+
     fun results(session: BoxSession, race: PersonalRace): List<Driver> {
         val current = session.withRoute("racestatistics.session")
         fun fetch(route: String): String? {
@@ -128,7 +161,8 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         }.ifEmpty { throw IOException("Rankings unavailable") }
     }
 
-    fun raceRecords(session: BoxSession, start: Long, end: Long, race: String?): List<String> {
+    fun raceRecords(session: BoxSession, start: Long, end: Long, race: String?, preceding: Boolean = false,
+                    checkActive: () -> Unit = {}): List<String> {
         val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
         val settings = current.read("ranking.settingsV2")
         val resource = if (race != null && JSONObject(settings).getJSONArray("resources").length() > 1) {
@@ -136,23 +170,28 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
             if (details.value("id") != race) throw IOException("Unexpected race")
             details.value("resourceId") ?: throw IOException("Missing race resource")
         } else null
-        val calls = current.club.step("raceQueries", current.data, settings,
+        val step = if (preceding) "precedingQueries" else "raceQueries"
+        val calls = current.club.step(step, current.data, settings,
             started = start, periodEnd = end, action = resource).getJSONArray("calls")
-        return rankingResponses(calls)
+        if (preceding && calls.length() > 12) return emptyList()
+        return rankingResponses(calls, checkActive)
     }
 
-    fun visitRecords(session: BoxSession, start: Long): List<String> {
+    fun visitRecords(session: BoxSession, start: Long, checkActive: () -> Unit = {}): List<String> {
         val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
         val settings = current.read("ranking.settingsV2")
         val calls = current.club.step("visitQueries", current.data, settings, started = start).getJSONArray("calls")
         // Optional history checks must not monopolize the account while photos are loading.
         if (calls.length() > 6) return emptyList()
-        return rankingResponses(calls)
+        return rankingResponses(calls, checkActive)
     }
 
-    private fun rankingResponses(calls: JSONArray): List<String> {
+    private fun rankingResponses(calls: JSONArray, checkActive: () -> Unit): List<String> {
         return calls.objects().mapNotNull { call ->
-            try { request(call) } catch (e: Rejected) { throw e } catch (_: IOException) { null }
+            checkActive()
+            try { request(call) } catch (e: Rejected) { throw e }
+            catch (e: RateLimited) { throw e }
+            catch (_: IOException) { null }
         }.distinct().ifEmpty { throw IOException("Rankings unavailable") }
     }
 
@@ -276,9 +315,10 @@ private fun sendBytes(call: JSONObject, image: Boolean = false, pdf: Boolean = f
             connection.outputStream.use { it.write(payload) }
         }
         val status = connection.responseCode
+        if (status == 429) throw RateLimited()
         if (status == 401 || status == 403 || (payload != null && status == 400)) throw Rejected(status)
         if (image && (status == 404 || status == 410)) return byteArrayOf()
-        if (status !in 200..299) throw IOException()
+        if (status !in 200..299) throw ProviderReadFailure(status, connection.getHeaderField("Retry-After") != null)
         return connection.inputStream.use { input ->
             input.readBounded(connection.contentLengthLong, if (image) MAX_PHOTO_BYTES else MAX_PAGE_BYTES)
         }

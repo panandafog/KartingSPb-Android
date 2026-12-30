@@ -1,0 +1,8 @@
+<resources>
+    <string name="my_result">Мой результат</string>
+    <string name="my_result_archive">Открыть заезд в публичном архиве</string>
+    <string name="my_result_position">Место</string>
+    <string name="my_result_median">Медиана круга</string>
+    <string name="my_result_three">Среднее трёх лучших кругов</string>
+    <string name="my_result_near_best">В пределах 0,5 с от лучшего</string>
+</resources>

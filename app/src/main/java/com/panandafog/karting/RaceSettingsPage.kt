@@ -35,19 +35,28 @@ internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, update
             Toggle(R.string.race_banner, settings.banner, settings::showBanner)
             Caption(stringResource(R.string.race_banner_help))
         }
-        SettingsGroup(R.string.race_source) {
-            for (direct in listOf(true, false)) {
-                Row(Modifier.fillMaxWidth().selectable(settings.preferBox == direct, role = Role.RadioButton) {
-                    settings.chooseSource(direct)
-                }.heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(settings.preferBox == direct, null, Modifier.padding(end = 12.dp))
-                    Text(stringResource(if (direct) R.string.race_direct else R.string.race_public))
+        SettingsGroup(R.string.experimental_features) {
+            Toggle(R.string.kart_trends, settings.kartTrends, settings::showKartTrends)
+            Caption(stringResource(R.string.kart_trends_help))
+            Toggle(R.string.kart_insights, settings.kartInsights, settings::showKartInsights)
+            Caption(stringResource(R.string.kart_insights_help))
+        }
+        if (BuildConfig.DEBUG) {
+            SettingsGroup(R.string.race_source) {
+                for (direct in listOf(true, false)) {
+                    Row(Modifier.fillMaxWidth().selectable(settings.preferBox == direct, role = Role.RadioButton) {
+                        settings.chooseSource(direct)
+                    }.heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(settings.preferBox == direct, null, Modifier.padding(end = 12.dp))
+                        Text(stringResource(if (direct) R.string.race_direct else R.string.race_public))
+                    }
                 }
+                Caption(stringResource(R.string.race_source_help))
             }
-            Caption(stringResource(R.string.race_source_help))
-            if (settings.preferBox) {
-                HorizontalDivider()
+        }
+        if (settings.preferBox) {
+            SettingsGroup {
                 Toggle(R.string.pilot_refresh, settings.refreshPilots, settings::setPilotRefresh)
                 Caption(stringResource(R.string.pilot_refresh_help))
             }

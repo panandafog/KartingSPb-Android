@@ -1,6 +1,8 @@
 package com.panandafog.karting;
 
-final class NativeArchive {
+public final class NativeArchive {
+    // The Robolectric classloaders share this single JNI host for radio and club configuration.
+    private NativeArchive() {}
     static { System.loadLibrary("KartingAndroid"); }
 
     // Values correspond to Input in the Swift bridge.
@@ -50,7 +52,7 @@ final class NativeArchive {
         return decode(input, 0, track, 0, 13);
     }
 
-    static byte[] provider(byte[] input, String track) {
+    public static byte[] provider(byte[] input, String track) {
         return decode(input, 0, track, 0, 14);
     }
 
@@ -78,7 +80,7 @@ final class NativeArchive {
         return decode(input, 0, track, 0, 19);
     }
 
-    static byte[] radio(byte[] input, String track) {
+    public static byte[] radio(byte[] input, String track) {
         return decode(input, 0, track, 0, 20);
     }
 
@@ -92,6 +94,10 @@ final class NativeArchive {
 
     static byte[] primoCabinet(byte[] input) {
         return decode(input, 0, "primo", 0, 23);
+    }
+
+    static byte[] driveCaution(byte[] input, long stream) {
+        return decode(input, stream, "drive", 0, 25);
     }
 
     static native void closeStream(long stream);

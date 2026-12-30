@@ -23,6 +23,34 @@
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/>
         </provider>
+        <receiver android:name=".ClubStatsWidget" android:exported="false" android:label="@string/widget_title">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_statistics"/>
+        </receiver>
+        <receiver android:name=".WideClubStatsWidget" android:exported="false" android:label="@string/widget_wide">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_statistics_wide"/>
+        </receiver>
+        <receiver android:name=".PaceClubStatsWidget" android:exported="false" android:label="@string/widget_pace">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_pace"/>
+        </receiver>
+        <receiver android:name=".OverviewClubStatsWidget" android:exported="false" android:label="@string/widget_overview">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_overview"/>
+        </receiver>
+        <receiver android:name=".LatestClubStatsWidget" android:exported="false" android:label="@string/widget_result">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_latest"/>
+        </receiver>
+        <receiver android:name=".ConsistencyClubStatsWidget" android:exported="false" android:label="@string/widget_consistency">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_consistency"/>
+        </receiver>
+        <receiver android:name=".TopClubStatsWidget" android:exported="false" android:label="@string/widget_top">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_top"/>
+        </receiver>
         <service android:name=".RaceService" android:foregroundServiceType="dataSync"
             android:exported="false" android:stopWithTask="true"/>
         <activity android:name=".MainActivity" android:exported="true"

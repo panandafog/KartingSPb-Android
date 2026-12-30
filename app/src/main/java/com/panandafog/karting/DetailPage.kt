@@ -10,16 +10,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 
 // Let the opaque surface cover the whole window. Only its content needs system bar insets.
-internal val fullScreenDialogProperties = DialogProperties(
+internal val fullScreenDialogProperties = fullScreenProperties(SecureFlagPolicy.Inherit)
+internal val secureFullScreenDialogProperties = fullScreenProperties(SecureFlagPolicy.SecureOn)
+
+private fun fullScreenProperties(policy: SecureFlagPolicy) = DialogProperties(
+    securePolicy = policy,
     usePlatformDefaultWidth = false,
     decorFitsSystemWindows = false
 )
 
 @Composable
-internal fun DetailPage(title: String, close: () -> Unit, content: @Composable () -> Unit) {
-    Dialog(onDismissRequest = close, properties = fullScreenDialogProperties) {
+internal fun DetailPage(title: String, close: () -> Unit, properties: DialogProperties = fullScreenDialogProperties,
+                        content: @Composable () -> Unit) {
+    Dialog(onDismissRequest = close, properties = properties) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {

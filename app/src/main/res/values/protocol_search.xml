@@ -1,0 +1,11 @@
+<resources>
+    <string name="search_profile_id">Open archive profile #%1$s</string>
+    <string name="protocol_search">Search race results</string>
+    <string name="protocol_title">Club race results</string>
+    <string name="protocol_mine">My race results</string>
+    <string name="protocol_participants">Pilots in my races</string>
+    <string name="protocol_login">Sign in on the Profile tab to search your race results.</string>
+    <string name="protocol_partial">Missing participant lists — %1$d</string>
+    <string name="protocol_open_failed">Couldn’t open this result.</string>
+    <string name="protocol_more">Show more finishes</string>
+</resources>

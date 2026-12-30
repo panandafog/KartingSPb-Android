@@ -33,6 +33,9 @@ internal suspend fun detectPrimo(
             .distinctUntilChanged()
             .collectLatest { candidate ->
                 feed.mine = null
+                if (BuildConfig.DEBUG && RaceAssistant.active?.let { it.owner === pilot && it.waiting } == true) {
+                    engineerDecision("primo") { "Primo wait candidate=${candidate != null}" }
+                }
                 if (candidate == null) return@collectLatest
                 while (true) {
                     val board = feed.board ?: return@collectLatest
@@ -44,9 +47,16 @@ internal suspend fun detectPrimo(
                     val latest = feed.board ?: return@collectLatest
                     if (!latest.eligible() || target.current(latest) == null) return@collectLatest
                     if (published != null) {
-                        val match = PilotLinks.primo(latest, pilot, target, published) ?: return@collectLatest
+                        val match = PilotLinks.primo(latest, pilot, target, published)
+                        if (BuildConfig.DEBUG && RaceAssistant.active?.let { it.owner === pilot && it.waiting } == true) {
+                            engineerDecision("primo-lookup") { "Primo verification matched=${match != null}" }
+                        }
+                        if (match == null) return@collectLatest
                         feed.mine = DisplayTarget(Club.PRIMO, latest, match, pilot)
                         return@collectLatest
+                    }
+                    if (BuildConfig.DEBUG && RaceAssistant.active?.let { it.owner === pilot && it.waiting } == true) {
+                        engineerDecision("primo-lookup") { "Primo verification unavailable retry=45s" }
                     }
                     delay(45_000)
                 }

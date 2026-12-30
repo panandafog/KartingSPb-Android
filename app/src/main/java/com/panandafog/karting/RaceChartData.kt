@@ -2,11 +2,12 @@ package com.panandafog.karting
 
 internal data class ChartLine(val index: Int, val values: Map<Int, Int>, val readings: Map<Int, Lap>)
 
-private val Lap.chartPosition get() = position?.removePrefix("P")?.toIntOrNull()?.takeIf { it > 0 }
+internal val Lap.chartPosition get() = position?.trim()?.removePrefix("P")?.toIntOrNull()?.takeIf { it > 0 }
+internal val Lap.chartTime get() = milliseconds.takeIf { counted && !details.sectorOnly && number > 0 && it > 0 }
 
 internal fun canChart(driver: Driver) = driver.laps.any { lap ->
     (lap.counted || lap.details.sectorOnly) &&
-        (lap.number > 0 && (lap.chartPosition != null || lap.milliseconds > 0 || lap.sectors.any { (it ?: 0) > 0 }) ||
+        (lap.number > 0 && (lap.chartPosition != null || lap.chartTime != null || lap.sectors.any { (it ?: 0) > 0 }) ||
             lap.details.start && lap.chartPosition != null)
 }
 
@@ -22,7 +23,7 @@ internal fun chartLines(drivers: List<Driver>, positions: Boolean, sector: Int? 
             val value = when {
                 positions -> lap.chartPosition
                 sector != null -> lap.sectors.getOrNull(sector)
-                else -> lap.milliseconds.takeUnless { partial }
+                else -> lap.chartTime
             } ?: continue
             if (value <= 0) continue
             if (!positions && !lap.pace && (!includeMarked && !partial || readings[number]?.pace == true)) continue
@@ -39,7 +40,16 @@ internal fun sectorIndices(drivers: List<Driver>): List<Int> = buildSet {
     }
 }.sorted()
 
-internal data class ChartReading(val index: Int, val value: Int, val lap: Int? = null)
+internal data class ChartReading(val index: Int, val value: Int, val result: Lap? = null) {
+    val lap get() = result?.number
+}
+
+// Keep the exact point chosen by chartLines: two crossings with the same number
+// can refer to a timed lap and a marked lap with different positions and splits.
+internal fun lapReadings(lines: List<ChartLine>, number: Int) = lines.mapNotNull { line ->
+    val value = line.values[number] ?: return@mapNotNull null
+    ChartReading(line.index, value, line.readings.getValue(number))
+}.sortedBy { it.value }
 
 // Standings can publish sector times without identifying which lap they came from.
 internal fun publishedSectors(drivers: List<Driver>) = (1..5).mapNotNull { number ->
@@ -52,5 +62,5 @@ internal fun publishedSectors(drivers: List<Driver>) = (1..5).mapNotNull { numbe
 
 internal fun bestReadings(lines: List<ChartLine>) = lines.map { line ->
     val best = line.values.minBy { it.value }
-    ChartReading(line.index, best.value, best.key)
+    ChartReading(line.index, best.value, line.readings.getValue(best.key))
 }.sortedBy { it.value }

@@ -1,0 +1,28 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" style="@style/WidgetPanel" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="24dp" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_club" style="@style/WidgetLabel.Title" android:layout_width="0dp" android:layout_weight="3"/>
+        <TextView android:id="@+id/widget_series" style="@style/WidgetLabel" android:layout_width="0dp" android:layout_weight="2"
+            android:gravity="end|center_vertical"/>
+    </LinearLayout>
+    <LinearLayout android:baselineAligned="false" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_gravity="center_vertical" android:layout_weight="1"
+            android:orientation="vertical" android:layout_marginEnd="10dp">
+            <TextView android:id="@+id/widget_best_label" style="@style/WidgetLabel"/>
+            <TextView android:id="@+id/widget_best" style="@style/WidgetLabel.Time"/>
+            <FrameLayout android:id="@+id/widget_change" android:layout_width="match_parent" android:layout_height="18dp">
+                <TextView android:id="@+id/widget_delta" style="@style/WidgetLabel.Day"/>
+                <TextView android:id="@+id/widget_delta_night" style="@style/WidgetLabel.Night"/>
+            </FrameLayout>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/widget_hint" style="@style/WidgetLabel" android:layout_height="0dp"
+                android:layout_weight="1" android:text="@string/widget_more" android:gravity="center" android:maxLines="3"/>
+            <include layout="@layout/widget_graph"/>
+            <FrameLayout android:id="@+id/widget_caption" android:layout_width="match_parent" android:layout_height="18dp">
+                <TextView android:id="@+id/widget_average" style="@style/WidgetLabel.Day" android:gravity="end|center_vertical"/>
+                <TextView android:id="@+id/widget_average_night" style="@style/WidgetLabel.Night" android:gravity="end|center_vertical"/>
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

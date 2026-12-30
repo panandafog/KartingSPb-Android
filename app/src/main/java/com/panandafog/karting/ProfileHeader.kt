@@ -29,8 +29,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.google.zxing.BarcodeFormat
@@ -42,7 +40,7 @@ import kotlinx.coroutines.withContext
 internal fun ProfileHeader(
     name: String, photo: Bitmap?, payload: String?, nickname: String? = null,
     code: String? = null, titleId: Int = R.string.license,
-    waiting: Boolean = false
+    waiting: Boolean = false, onOpenCode: (() -> Unit)? = null
 ) {
     // Loading the full-size image replaces the thumbnail while the viewer may already be open.
     var preview by remember(photo != null) { mutableStateOf(false) }
@@ -59,7 +57,7 @@ internal fun ProfileHeader(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Portrait(photo, name, portrait.size(side * 2))
                     Column(Modifier.width(side).clip(RoundedCornerShape(14.dp))
-                        .clickable(enabled = payload != null) { expanded = true },
+                        .clickable(enabled = payload != null, onClick = onOpenCode ?: { expanded = true }),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.size(side * .9f).background(Color.White, RoundedCornerShape(14.dp)).padding(4.dp)) {
                             QRImage(image, null)
@@ -120,12 +118,11 @@ private fun PhotoPreview(photo: Bitmap, close: () -> Unit) {
 }
 
 @Composable
-private fun LicenseCard(
+internal fun LicenseCard(
     title: String, name: String, nickname: String?, photo: Bitmap?, image: Result<Bitmap>?,
-    code: String?, close: () -> Unit
+    code: String?, retry: (() -> Unit)? = null, close: () -> Unit
 ) {
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false,
-        decorFitsSystemWindows = false, securePolicy = SecureFlagPolicy.SecureOn)) {
+    Dialog(onDismissRequest = close, properties = secureFullScreenDialogProperties) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
@@ -146,7 +143,14 @@ private fun LicenseCard(
                                     fontSize = 15.sp, textAlign = TextAlign.Center)
                             }
                             Spacer(Modifier.height(24.dp))
-                            Box(Modifier.fillMaxWidth().aspectRatio(1f)) { QRImage(image, title) }
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                                if (retry != null) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(stringResource(R.string.qr_render_failed), color = Color.Black)
+                                        TextButton(onClick = retry) { Text(stringResource(R.string.primo_retry_card)) }
+                                    }
+                                } else QRImage(image, title)
+                            }
                             if (code != null) {
                                 BasicText(code, Modifier.padding(top = 16.dp), maxLines = 1,
                                     style = TextStyle(color = Color.Black, fontFamily = FontFamily.Monospace),
@@ -184,36 +188,31 @@ internal fun SignInQRMenu(club: Club, payload: String) {
             )
         }
     }
-    if (showingCode) {
-        val title = stringResource(R.string.sign_in_qr)
-        AlertDialog(
-            onDismissRequest = { showingCode = false },
-            properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-            title = { Text(title) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(stringResource(R.string.club, stringResource(club.title)),
-                        style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.transfer_warning), textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
-                    Box(Modifier.fillMaxWidth().aspectRatio(1f)
-                        .background(Color.White, RoundedCornerShape(18.dp)).padding(12.dp)) {
-                        QRImage(rememberQR(payload), title)
-                    }
-                    Text(stringResource(R.string.transfer_help), textAlign = TextAlign.Center)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showingCode = false }) { Text(stringResource(R.string.done)) }
+    if (showingCode) SignInQRPage(club, payload) { showingCode = false }
+}
+
+@Composable
+internal fun SignInQRPage(club: Club, payload: String, close: () -> Unit) {
+    val title = stringResource(R.string.sign_in_qr)
+    DetailPage(title, close, properties = secureFullScreenDialogProperties) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
+            Text(clubName(club), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.transfer_warning), Modifier.widthIn(max = 400.dp),
+                textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f)
+                .background(Color.White, RoundedCornerShape(22.dp)).padding(16.dp)) {
+                QRImage(rememberQR(payload), title)
             }
-        )
+            Text(stringResource(R.string.transfer_help), Modifier.widthIn(max = 400.dp),
+                textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 @Composable
-private fun rememberQR(payload: String): Result<Bitmap>? = key(payload) {
+internal fun rememberQR(payload: String): Result<Bitmap>? = key(payload) {
     produceState<Result<Bitmap>?>(null) {
         value = withContext(Dispatchers.Default) { runCatching { licenseBitmap(payload) } }
     }.value

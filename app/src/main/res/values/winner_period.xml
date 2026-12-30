@@ -1,0 +1,3 @@
+<resources>
+    <string name="winner_period_missing">Races without a winner’s name or ID · %1$d</string>
+</resources>

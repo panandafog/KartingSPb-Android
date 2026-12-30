@@ -27,7 +27,9 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
             // A notification can change clubs while the previous account is still loading.
             snapshotFlow { account.busy }.first { !it }
             account.select(club)
-        } else if (account.profile != null && account.editor == null) account.connect(club)
+        } else if (account.canRestore(club) && account.editor == null) {
+            account.connect(club)
+        }
     }
     val title = stringResource(R.string.club, stringResource(club.title))
     val prompt = stringResource(R.string.prompt, title)
@@ -48,7 +50,7 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (account.club == club) {
                 diagnostics()?.Source(Provider.ACTIVITY_BOX)
-                diagnostics()?.Account(selected, club in account.saved, profile != null, account.license != null)
+                diagnostics()?.Account(selected, account.canRestore(club), profile != null, account.license != null)
             }
             if (account.club != club || (account.busy && profile == null)) {
                 if (club in account.saved) {
@@ -63,15 +65,18 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                 var retry by remember { mutableIntStateOf(0) }
                 if (account.error != null) CachedNotice { account.connect(club) }
                 val history = cachedList(account.historyPages, club, retry) { account.history(club) }
+                val period = rememberProfilePeriod(selected, profile.personId)
+                val races = (history as? Load.Ready)?.items
+                val progress = rememberProfileProgress(selected, races.orEmpty(), period, ::ProgressRun)
                 when (val state = history) {
                     Load.Loading -> LoadingRows(chart = true)
                     Load.Error -> TextButton({ retry++ }) { Text(stringResource(R.string.retry_progress)) }
                     is Load.Ready -> {
                         if (state.stale) CachedNotice { retry++ }
-                        ProgressCard(selected, remember(state.items) { state.items.map(::ProgressRun) }, profile.races)
+                        ProgressCard(progress, profile.races)
                     }
                 }
-                BoxStats(profile)
+                if (progress.all) BoxStats(profile)
                 val book = LocalPilots.current
                 val member = book.rows.firstOrNull { it.person == profile.personId }
                     ?: PilotRow(null, profile.personId, profile.name, profile.alias, me = true)
@@ -83,9 +88,12 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                 }
                 PilotLinkControls(member)
                 SavedFinishesLink(profile.personId)
-                val races = (history as? Load.Ready)?.items
-                BoxRaceHistory(account, club, races)
+                BoxRaceHistory(account, club, progress.takeIf { races != null })
                 AccountLinks(account, club, profile)
+                TextButton(onClick = { account.forget(club); account.select(club) }) { Text(stringResource(R.string.logout)) }
+            } else if (account.canRestore(club)) {
+                Text(stringResource(account.error ?: R.string.box_error), color = MaterialTheme.colorScheme.error)
+                Button(onClick = { account.connect(club) }) { Text(stringResource(R.string.retry)) }
                 TextButton(onClick = { account.forget(club); account.select(club) }) { Text(stringResource(R.string.logout)) }
             } else {
                 Text(stringResource(R.string.box_sign_in), style = MaterialTheme.typography.titleLarge)
@@ -126,16 +134,15 @@ internal fun BoxScreen(account: BoxAccount, selected: Club, publicProfile: @Comp
                 SignInInfo()
                 if (club !in account.saved && !account.awaitingCode) publicProfile()
                 if (club in account.saved) {
-                    TextButton(onClick = { account.connect(club) }) { Text(stringResource(R.string.retry)) }
                     TextButton(onClick = { account.forget(club); account.select(club) }) { Text(stringResource(R.string.logout)) }
                 }
             }
         }
     }
     if (pending != null && account.club == club) {
-        AlertDialog(onDismissRequest = account::cancelScan, title = { Text(stringResource(club.title)) },
-            text = { Text(stringResource(R.string.confirm)) },
-            confirmButton = { TextButton(onClick = { account.connect(club, pending) }) { Text(stringResource(R.string.login)) } },
-            dismissButton = { TextButton(onClick = account::cancelScan) { Text(stringResource(android.R.string.cancel)) } })
+        ConfirmationSheet(club.title, stringResource(R.string.confirm), R.string.login,
+            dismiss = account::cancelScan, enabled = !account.busy) {
+            account.connect(club, pending)
+        }
     }
 }

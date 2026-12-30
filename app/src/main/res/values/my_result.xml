@@ -1,0 +1,8 @@
+<resources>
+    <string name="my_result">My result</string>
+    <string name="my_result_archive">Open race in public archive</string>
+    <string name="my_result_position">Position</string>
+    <string name="my_result_median">Median lap time</string>
+    <string name="my_result_three">Average of the best three laps</string>
+    <string name="my_result_near_best">Within 0.5 s of the best lap</string>
+</resources>

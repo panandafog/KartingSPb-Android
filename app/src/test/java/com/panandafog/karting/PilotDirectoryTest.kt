@@ -3,6 +3,7 @@ package com.panandafog.karting
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class PilotDirectoryTest {
     private val club = Club.PREMIUM
@@ -43,21 +44,32 @@ class PilotDirectoryTest {
         check(PilotLinks.raceEnd(3600, listOf(driver.copy(laps = List(70) { lap }))) == 5400L)
     }
 
-    @Test fun otherRaceRequiresTheSameProfileAndAnUnambiguousTimingResult() {
+    private fun rank(row: BoxRank): String {
+        val record = JSONObject().put("position", row.rank).put("participant", row.name)
+            .put("personId", row.person).put("kart", row.kart).put("score", lapTime(row.ms))
+            .put("date", row.date?.let { java.time.Instant.ofEpochSecond(it).toString() })
+        return JSONArray().put(record).toString()
+    }
+
+    @Test fun otherRaceRequiresTheSameProfileAndAnUnambiguousTimingResult() = runBlocking {
         val driver = Driver("1", "Driver", "7", "30.210", null, null, null, emptyList(), 21, nickname = "Rocket")
         val record = BoxRank(1, "Rocket", member, "7", 30210, 3600)
         val heat = PilotHeat(3, "Race", "", "7", "30.210", 4200)
         val profile = PilotProfile("Driver", 1, 1, listOf(heat))
-        check(historyCandidates(driver, profile, listOf(record)).single().first == heat)
-        check(historyCandidates(driver, profile, listOf(record, record.copy(person = "234"))).isEmpty())
-        check(historyCandidates(driver, profile, listOf(record.copy(date = 10))).isEmpty())
-        check(historyCandidates(driver, profile, listOf(record.copy(kart = "8"))).isEmpty())
-        check(confirmedPilot(driver, record, listOf(driver))?.person == member)
-        check(confirmedPilot(driver, record, listOf(driver.copy(publicId = 22))) == null)
-        check(confirmedPilot(driver, record, listOf(driver, driver.copy(publicId = 22))) == null)
+        suspend fun match(roster: List<Driver>, vararg ranks: BoxRank): List<PilotRow> {
+            val lookup = PortraitLookup(club, null, false)
+            lookup.select(listOf(driver), ranks.map(::rank))
+            return lookup.resolve(mapOf(driver to profile), { roster }, { emptyList() })
+        }
+        check(match(listOf(driver), record).single().person == member)
+        check(match(listOf(driver), record, record.copy(person = "234")).isEmpty())
+        check(match(listOf(driver), record.copy(date = 10)).isEmpty())
+        check(match(listOf(driver), record.copy(kart = "8")).isEmpty())
+        check(match(listOf(driver.copy(publicId = 22)), record).isEmpty())
+        check(match(listOf(driver, driver.copy(publicId = 22)), record).isEmpty())
     }
 
-    @Test fun calendarPrefersSharedVisitsAndSkipsTheCurrentHeat() {
+    @Test fun calendarPrefersSharedVisitsAndSkipsTheCurrentHeat() = runBlocking {
         val first = Driver("1", "Rocket", "7", "30.210", null, null, null, emptyList(), 21)
         val second = first.copy(position = "2", publicId = 22)
         val shared = PilotHeat(3, "Shared", "", null, "", 4200)
@@ -66,27 +78,67 @@ class PilotDirectoryTest {
         val profiles = mapOf(
             first to PilotProfile("Rocket", null, null, listOf(current, shared, newer)),
             second to PilotProfile("Rocket", null, null, listOf(shared, shared)))
-        val visits = portraitVisits(profiles, 8230)
-        check(visits.map { it.heat } == listOf(3L, 4L))
-        check(visits.first().drivers == listOf(first, second))
-        check(portraitVisits(profiles, null).size == 3)
+        val lookup = PortraitLookup(club, 8230, false)
+        val reads = mutableListOf<Long>()
+        lookup.select(profiles.keys.toList(), emptyList())
+        lookup.resolve(profiles, { reads += it; null }, { error("Missing protocol") })
+        check(reads == listOf(3L, 4L))
     }
 
-    @Test fun calendarVerifiesPreviousNicknameAgainstTheExactPublicProtocol() {
+    @Test fun calendarVerifiesPreviousNicknameAgainstTheExactPublicProtocol() = runBlocking {
         val driver = Driver("1", "Rocket", "7", "30.210", null, null, null, emptyList(), 21)
-        val visit = PortraitVisit(3, 7200, listOf(driver))
+        val heat = PilotHeat(3, "Race", "", null, "", 7200)
+        val profile = PilotProfile("Rocket", null, null, listOf(heat))
         val earlier = driver.copy(name = "Old name", kart = "9", bestKart = "4", best = "30.123")
         val record = BoxRank(1, "old NAME", member, "4", 30123, 3600)
-        fun match(vararg records: BoxRank) = visitLinks(visit, listOf(earlier), records.toList())
+        suspend fun match(vararg records: BoxRank, roster: List<Driver> = listOf(earlier)): List<PilotRow> {
+            val lookup = PortraitLookup(club, null, false)
+            lookup.select(listOf(driver), emptyList())
+            return lookup.resolve(mapOf(driver to profile), { roster }, { records.map(::rank) })
+        }
         check(match(record, record).single().person == member)
         check(match(record, record.copy(person = "234")).isEmpty())
         check(match(record, record.copy(person = null)).isEmpty())
         check(match(record.copy(date = 3599)).isEmpty())
         check(match(record.copy(kart = "9")).isEmpty())
         check(match(record.copy(ms = 30124)).isEmpty())
-        check(visitLinks(visit, listOf(earlier.copy(publicId = 22)), listOf(record)).isEmpty())
-        check(visitLinks(visit, listOf(earlier.copy(person = "234")), listOf(record)).isEmpty())
-        check(visitLinks(visit, listOf(earlier, earlier.copy(publicId = 22)), listOf(record)).isEmpty())
+        check(match(record, roster = listOf(earlier.copy(publicId = 22))).isEmpty())
+        check(match(record, roster = listOf(earlier.copy(person = "234"))).isEmpty())
+        check(match(record, roster = listOf(earlier, earlier.copy(publicId = 22))).isEmpty())
+    }
+
+    @Test fun oneSharedProtocolResolvesBothPublicAndPersonalGrids() = runBlocking {
+        val first = Driver("1", "Nova", "5", "32.100", null, null, null, emptyList(), publicId = 1)
+        val second = first.copy(name = "Comet", kart = "6", publicId = 2)
+        val roster = listOf(first, second)
+        val profiles = roster.associateWith {
+            PilotProfile(it.name, 1, 1, listOf(PilotHeat(19, "Previous", "", it.kart, "32.100", 5400)))
+        }
+        val published = roster.map { rank(BoxRank(1, it.name, it.publicId.toString(), it.kart, 32100, 5400)) }
+        for (public in listOf(true, false)) {
+            val lookup = PortraitLookup(club, 7200, public)
+            val targets = lookup.select(roster, published).second
+            check(lookup.days(profiles, targets).isEmpty())
+            var reads = 0
+            var rankingReads = 0
+            val links = lookup.resolve(profiles, { reads++; roster }, { rankingReads++; emptyList() })
+            check(links.map { it.id to it.person } == listOf(1L to "1", 2L to "2"))
+            check(reads == 1 && rankingReads == 0)
+        }
+    }
+
+    @Test fun relatedRacesPrioritizeWinsAndSkipCurrentAndDuplicateRaces() {
+        val driver = Driver("1", "Driver", "7", null, null, null, null, emptyList(), 8, nickname = "Racer")
+        val raw = """[
+            {"id":"current","date":"2026-12-01T10:00:00+03:00","winner":"Racer","winnerPersonId":"1"},
+            {"id":"near","date":"2026-12-01T10:30:00+03:00"},
+            {"id":"near","date":"2026-12-01T10:30:00+03:00"},
+            {"id":"win","date":"2026-11-01T10:30:00+03:00","winner":"RACER","winnerPersonId":"1"},
+            {"id":"old","date":"2026-11-01T10:40:00+03:00","winner":"Racer"}
+        ]"""
+        val start = java.time.Instant.parse("2026-12-01T07:00:00Z").epochSecond
+        val lookup = PortraitLookup(club, start, false, "current")
+        check(lookup.related(listOf(driver), raw) == listOf("win", "near"))
     }
 
     @Test fun livePhotoIsTiedToOneDriverAndBestLap() {

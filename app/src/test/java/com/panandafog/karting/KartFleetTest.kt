@@ -30,6 +30,43 @@ class KartFleetTest {
         check(runCatching { BoxRank.decode(club, "{}") }.isFailure)
     }
 
+    @Test fun optInInsightsRoundTripThroughNativeBridgeWithoutChangingRankings() {
+        fun heat(vararg laps: LiveFinish) = laps.first().copy(drivers = laps.flatMap { it.drivers })
+        val first = now - 7_200
+        val second = now - 6_000
+        val swaps = listOf(
+            heat(saved(first, "7", 30100, "1"), saved(first, "8", 31000, "2")),
+            heat(saved(second, "7", 30500, "2"), saved(second, "8", 30300, "1"))
+        )
+        val races = (0..2).map { h ->
+            val start = now - 3_600 + h * 1_200
+            val laps = (0..2).map { i ->
+                val kart = (i + h) % 3 + 7
+                saved(start, kart.toString(), 30_000 + kart * 100 + i + h, (i + 1).toString())
+            }
+            heat(*laps.toTypedArray())
+        }
+        val previous = listOf(saved(now - 9 * 86400, "7", 16000, "5"), saved(now - 3 * 86400, "7", 30000, "3"),
+            saved(now - 2 * 86400, "7", 32000, "4"), saved(now - 86400, "7", 15000, null))
+        val results = previous + swaps + races
+        val normal = KartAnalysis.scores(club, 7, emptyList(), results, now)
+        val enabled = KartAnalysis.scores(club, 7, emptyList(), results, now, insights = true)
+        check(normal.all { it.insights.isEmpty() })
+        check(normal == enabled.map { it.copy(insights = emptyList()) })
+        val seven = enabled.single { it.id == "7" }.insights.single()
+        val eight = enabled.single { it.id == "8" }.insights.single()
+        check(seven.saved && seven.configuration == null && seven.drivers == 4)
+        check(seven.fastestMS == 30000 && seven.secondDriverMS == 30100 && seven.threeDriverMS == 30500)
+        check(seven.dailyBests.map { it.timeMS } == listOf(30000, 32000, 30100))
+        check(seven.medianDailyBestMS == 30100.0)
+        check(seven.swaps.single() == KartSwap(first, second, "8", -200.0, -500.0, -350.0, true))
+        check(eight.swaps.single() == KartSwap(first, second, "7", 500.0, 200.0, 350.0, true))
+        val series = seven.rotations.single()
+        check(series.entries.map { it.kart } == listOf("7", "8", "9"))
+        check(series.entries.first().ranks == 1..1 && series.entries.last().deltaMS == 100.0)
+        check(eight.rotations.single() == series)
+    }
+
     @Test fun recordsDoNotCountAsRacesAndDuplicateHeatsCountOnce() {
         val start = now - 3600
         val live = listOf(saved(start + 35, "07", 30500), saved(start + 1200, "7", 32000))
@@ -68,9 +105,76 @@ class KartFleetTest {
         val live = listOf(saved(now - 1800, "11", 30000), saved(now - 1200, "12", 29000),
             saved(now - 600, "13", 24000, null))
         val rows = KartAnalysis.scores(club, 7, emptyList(), live, now)
-        check(rows.map { it.percent } == listOf(1.7, -1.7, null))
+        check(rows.map { it.percent } == listOf(1.0, -1.0, null))
+        check(rows.map { it.drivers } == listOf(1, 1, null))
+        val pair = rows[0].matches.single()
+        check(pair.opponent == "12" && pair.losses == 1 && pair.gapMS == 1000)
+        check(pair.earlier == OrderSplit(1, 1000) && pair.later == null && !pair.reversal)
+        check(rows[1].matches.single().later == OrderSplit(1, -1000))
+        check(rows[2].matches.isEmpty())
+        val classic = KartAnalysis.scores(club, 7, emptyList(), live, now, KartMethod.CLASSIC)
+        check(classic.map { it.percent } == listOf(1.7, -1.7, null))
         check(rows[0].comparisons == 1 && rows[0].group == rows[1].group)
         check(runCatching { KartAnalysis.scores(club, 3, emptyList(), live, now) }.isFailure)
+    }
+
+    @Test fun recentMethodReflectsAReversalWithoutCountingOneDriverTwice() {
+        val earlier = now - 6 * 86400
+        val live = listOf(saved(earlier - 1800, "11", 30000), saved(earlier - 1200, "12", 29000),
+            saved(now - 1800, "11", 29000), saved(now - 1200, "12", 30000))
+        val balanced = KartAnalysis.scores(club, 7, emptyList(), live, now)
+        val recent = KartAnalysis.scores(club, 7, emptyList(), live, now, KartMethod.RECENT)
+        check(balanced.all { it.percent == 0.0 })
+        check(checkNotNull(recent.first().percent) < 0 && checkNotNull(recent.last().percent) > 0)
+        check(recent.all { it.drivers == 1 && it.comparisons == 2 })
+    }
+
+    @Test fun directComparisonSeparatesOrdersWithoutCountingTheSameDriverTwice() {
+        val day = now - 86400
+        val live = listOf(saved(day - 1800, "11", 30000), saved(day - 1200, "12", 29000),
+            saved(now - 1800, "12", 31000), saved(now - 1200, "11", 30000))
+        val match = KartAnalysis.scores(club, 7, emptyList(), live, now).first().matches.single()
+        check(match.drivers == 1 && match.ties == 1 && match.gapMS == 0)
+        check(match.reversal && match.earlier?.gapMS == 1000 && match.later?.gapMS == -1000)
+    }
+
+    @Test fun filteringRequiresDifferentDriversRatherThanMoreVisits() {
+        fun ranking(repeat: Boolean): List<KartEntry> {
+            val live = (1..3).flatMap { day ->
+                val t = now - day * 86400
+                val id = if (repeat) person else day.toString()
+                listOf(saved(t - 1800, "11", 30000, id), saved(t - 1200, "12", 29000, id))
+            }
+            val metrics = KartAnalysis.scores(club, 7, emptyList(), live, now)
+            check(metrics.all { it.comparisons == 3 })
+            return KartAnalysis.combine(emptyList(), emptyList(), metrics, emptySet())
+        }
+        val single = ranking(true)
+        check(KartAnalysis.rankedByPace(single, 1).map { it.number } == listOf("12", "11"))
+        check(KartAnalysis.rankedByPace(single, 3).isEmpty())
+        check(KartAnalysis.rankedByPace(ranking(false), 3).map { it.number } == listOf("12", "11"))
+    }
+
+    @Test fun trendsRequireOptInAndDoNotAlterRanks() {
+        val today = (now + 10800) / 86400 * 86400 - 10800
+        val live = listOf(6, 5, 3, 2).flatMap { day ->
+            (1..9).map { slot ->
+                val t = today - day * 86400 + slot * 1200
+                val rows = (1..4).mapNotNull { kart ->
+                    val pilot = slot - kart
+                    if (pilot !in 0..5) return@mapNotNull null
+                    saved(t, kart.toString(), if (kart == 1 && day <= 3) 29700 else 30000,
+                        (pilot + 1).toString()).drivers.single()
+                }
+                LiveFinish("test-$t", "Race", t, t, t + 300, rows)
+            }
+        }
+        val normal = KartAnalysis.scores(club, 7, emptyList(), live, now)
+        val enabled = KartAnalysis.scores(club, 7, emptyList(), live, now, trends = true)
+        check(normal.all { it.trend == null } && normal == enabled.map { it.copy(trend = null) })
+        val result = checkNotNull(enabled.first { it.id == "1" }.trend)
+        check(result.daysPerWindow == 3 && result.peers.map { it.heats } == listOf(20, 16, 12))
+        check(result.change == PaceShift(-1.0, 6, 6, 3, 3))
     }
 
     @Test fun uncertainOverlapCannotInflateTheSample() {

@@ -1,9 +1,17 @@
 package com.panandafog.karting
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Test
 import java.io.IOException
 import java.net.URI
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class BoxAccountTest {
     private val config = JSONObject().apply {
@@ -213,16 +221,20 @@ class BoxAccountTest {
 
     @Test fun calendarPortraitLookupUsesThreeShortSlotsAndDoesNotGuessTheResource() {
         val session = api.login(club, qr)
+        val slots = api.raceRecords(session, 7200, 7200, null, preceding = true)
+        check(slots.size == 12 && slots.count { "sorting=1" in it } == 6)
+        check(slots.first().contains("startDate=1970-01-01T01:45:00"))
+        check(slots.last().contains("startDate=1970-01-01T00:30:00"))
         val visits = api.visitRecords(session, 7200)
-        check(visits.size == 3)
+        check(visits.size == 6 && visits.count { "sorting=1" in it } == 3)
         check(visits[0].contains("startDate=1970-01-01T01:00:00") && visits[0].contains("endDate=1970-01-01T01:30:00"))
-        check(visits[1].contains("startDate=1970-01-01T01:30:00") && visits[1].contains("endDate=1970-01-01T02:00:00"))
-        check(visits[2].contains("startDate=1970-01-01T02:00:00") && visits[2].contains("endDate=1970-01-01T02:30:00"))
+        check(visits[2].contains("startDate=1970-01-01T01:30:00") && visits[2].contains("endDate=1970-01-01T02:00:00"))
+        check(visits[4].contains("startDate=1970-01-01T02:00:00") && visits[4].contains("endDate=1970-01-01T02:30:00"))
         val resources = """{"resources":[{"id":"other"},{"id":"track"}]}"""
         check(runCatching { club.step("visitQueries", session.data, resources, started = 7200) }.isFailure)
     }
 
-    @Test fun emailChallengeAndRenewalStayInClub() {
+    @Test fun emailChallengeAndRenewalStayInClub() = runBlocking {
         val sent = api.requestCode(club, " DRIVER@example.org ")
         val other = api.clubs.first { it.key == "revo" }
         check(runCatching { api.confirmEmail(other, sent, "sample11") }.isFailure && logins == 1)
@@ -341,10 +353,163 @@ class BoxAccountTest {
         check(runCatching { BoxSession.restore(api.clubs.first { it.key == "revo" }, saved) }.isFailure)
     }
 
-    @Test fun renewOnceOnlyAfterUnauthorized() {
+    private class Store : BoxSessionStore {
+        private val data = mutableMapOf<BoxClub, String>()
+        var failWrites = false
+        var renewals = 0
+        override fun exists(club: BoxClub) = club in data
+        override fun remove(club: BoxClub) { data.remove(club) }
+        override fun load(club: BoxClub) = JSONObject(data.getValue(club))
+        override fun save(club: BoxClub, data: JSONObject) {
+            if (failWrites) throw IOException("storage unavailable")
+            this.data[club] = data.toString()
+        }
+        override fun renew(club: BoxClub, data: JSONObject) {
+            renewals++
+            if (exists(club)) save(club, data)
+        }
+    }
+
+    @Test fun confirmedSignInSurvivesUnavailableProfileAndRestart() = runBlocking {
+        val store = Store()
+        val sessions = BoxSessions(api, store) {}
+        sessions.signIn(club, true) { api.login(club, qr) }
+        check(runCatching {
+            sessions.authorized<Unit, Unit>(club, { throw IOException("offline") }) {}
+        }.exceptionOrNull() is IOException)
+        val reopened = BoxSessions(api, store) {}
+        check(reopened.canRestore(club))
+        check(reopened.authorized(club, api::profile) { it.races } == 7)
+        check(logins == 1 && reopened[club]?.license != null)
+    }
+
+    @Test fun profileRetryIsLimitedToOneGetAndNeverResubmitsCredentials() = runBlocking {
+        val sessions = BoxSessions(api, Store()) {}
+        sessions.signIn(club, true) { api.login(club, qr) }
+        var requests = 0
+        val result = sessions.authorized(club, {
+            if (++requests == 1) throw java.net.SocketTimeoutException()
+            api.profile(it)
+        }, retryRead = true) { it.races }
+        check(result == 7 && requests == 2 && logins == 1)
+        val unavailable = runCatching {
+            sessions.authorized<Unit, Unit>(club, { requests++; throw ProviderReadFailure(503) }, retryRead = true) {}
+        }
+        check(unavailable.exceptionOrNull() is ProviderReadFailure)
+        check(requests == 4 && logins == 1 && sessions.canRestore(club))
+    }
+
+    @Test fun failedRenewalWriteIsRetriedWithoutAnotherLogin() = runBlocking {
+        val store = Store()
+        val sessions = BoxSessions(api, store) {}
+        sessions.signIn(club, true) { api.login(club, qr) }
+        val original = checkNotNull(sessions[club])
+        store.failWrites = true
+        val result = sessions.authorized(club, {
+            if (it === original) throw Rejected(401)
+            api.profile(it)
+        }) { it.races }
+        check(result == 7 && sessions[club] !== original && store.renewals == 1)
+        store.failWrites = false
+        val renewed = sessions.authorized(club, { it }) { it }
+        check(store.renewals == 2 && logins == 2)
+        check(store.load(club).getString("tokenGeneration") == renewed.data.getString("tokenGeneration"))
+        sessions.forget(club)
+        check(!store.exists(club) && sessions[club] == null)
+    }
+
+    @Test fun temporarySessionNeverWritesAndRejectionStopsQueuedReadsUntilSignIn() = runBlocking {
+        val store = Store()
+        val sessions = BoxSessions(api, store) {}
+        sessions.signIn(club, false) { api.login(club, qr) }
+        val original = sessions[club]
+        sessions.authorized(club, {
+            if (it === original) throw Rejected(401)
+            api.profile(it)
+        }) { it }
+        check(!store.exists(club) && store.renewals == 0 && logins == 2)
+        accepted = false
+        val rejected = runCatching { sessions.authorized<Unit, Unit>(club, { throw Rejected(401) }) {} }
+        check(rejected.exceptionOrNull() is Rejected && !sessions.canRestore(club))
+        check(runCatching { sessions.authorized(club, api::profile) {} }.exceptionOrNull() is CancellationException)
+        check(logins == 3 && sessions[club] == null)
+        accepted = true
+        sessions.signIn(club, false) { api.login(club, qr) }
+        check(sessions.canRestore(club) && sessions.authorized(club, api::profile) { it.races } == 7)
+    }
+
+    @Test fun logoutInvalidatesActiveAndQueuedClubReads() = verifyLogoutDuringRead(expired = false)
+
+    @Test fun logoutPreventsRenewalForALateUnauthorizedResponse() = verifyLogoutDuringRead(expired = true)
+
+    private fun verifyLogoutDuringRead(expired: Boolean) = runBlocking {
+        val store = Store()
+        val sessions = BoxSessions(api, store) {}
+        sessions.signIn(club, true) { api.login(club, qr) }
+        val started = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        var consumed = 0
+        val slow = async {
+            runCatching {
+                sessions.authorized(club, {
+                    started.complete(Unit)
+                    check(release.await(5, TimeUnit.SECONDS))
+                    if (expired) throw Rejected(401)
+                    api.profile(it)
+                }) { consumed++ }
+            }
+        }
+        withTimeout(5000) { started.await() }
+        val queued = async(start = CoroutineStart.UNDISPATCHED) {
+            runCatching { sessions.authorized(club, api::profile) { consumed++ } }
+        }
+        sessions.forget(club)
+        release.countDown()
+        check(slow.await().exceptionOrNull() is CancellationException)
+        check(queued.await().exceptionOrNull() is CancellationException)
+        check(!store.exists(club) && consumed == 0 && sessions[club] == null && logins == 1)
+    }
+
+    @Test fun keepConfirmedRenewalEvenIfTheProfileReadFails() = runBlocking {
+        val initial = api.login(club, qr)
+        var stored = initial
+        val offline = IOException("offline")
+        val error = runCatching {
+            api.withRenewal<Unit>(initial, onRenewed = { stored = it }) {
+                if (it === initial) throw Rejected(401)
+                check(stored === it)
+                throw offline
+            }
+        }.exceptionOrNull()
+        // Coroutine stack-trace recovery may wrap an IOException with its original cause.
+        check((error === offline || error?.cause === offline) && stored !== initial)
+        val restored = BoxSession.restore(club, JSONObject(stored.data.toString()))
+        check(api.withRenewal(restored, fetch = api::profile).second.races == 7)
+        check(logins == 2 && restored.code == initial.code)
+        val forbidden = runCatching { api.withRenewal<Unit>(restored) { throw Rejected(403) } }.exceptionOrNull()
+        check(forbidden is Rejected && !forbidden.invalidCode)
+        accepted = false
+        val denied = runCatching { api.withRenewal<Unit>(restored) { throw Rejected(401) } }.exceptionOrNull()
+        check(denied is Rejected && denied.invalidCode)
+    }
+
+    @Test fun aSupersededAccountCannotRetryUnderTheNewIdentity() = runBlocking {
+        val initial = api.login(club, qr)
+        var reads = 0
+        val error = runCatching {
+            api.withRenewal<Unit>(initial, onRenewed = { throw CancellationException() }) {
+                reads++
+                throw Rejected(401)
+            }
+        }.exceptionOrNull()
+        check(error is CancellationException && reads == 1)
+    }
+
+    @Test fun renewOnceOnlyAfterUnauthorized() = runBlocking {
         val session = api.login(club, qr)
         for (failure in listOf(Rejected(403), IOException())) {
-            check(runCatching { api.withRenewal<Unit>(session) { throw failure } }.exceptionOrNull() === failure)
+            val error = runCatching { api.withRenewal<Unit>(session) { throw failure } }.exceptionOrNull()
+            check(error === failure || error?.cause === failure)
         }
         check(logins == 1)
         val (fresh, result) = api.withRenewal(session) {

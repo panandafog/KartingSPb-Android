@@ -2,8 +2,11 @@ package com.panandafog.karting
 
 import android.os.SystemClock
 import androidx.compose.runtime.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 
 // UI-thread snapshots. Capacity limits retained keys and weight limits large pages.
 internal class Snapshots<K : Any, V : Any>(
@@ -17,33 +20,59 @@ internal class Snapshots<K : Any, V : Any>(
 
     private data class Item<V>(val at: Long, val value: V, val cost: Int)
     private val items = LinkedHashMap<K, Item<V>>(capacity, .75f, true)
+    private val pending = mutableMapOf<K, CompletableDeferred<V?>>()
     private var size = 0L
 
     operator fun get(key: K): V? {
         val item = items[key] ?: return null
         if (now() - item.at in 0 until lifetime) return item.value
-        remove(key)
+        evict(key)
         return null
     }
 
     operator fun set(key: K, value: V) {
-        remove(key)
+        evict(key)
         val cost = weight(value).coerceAtLeast(1)
-        if (cost > budget) return
-        items[key] = Item(now(), value, cost)
-        size += cost
-        while (items.size > capacity || size > budget) remove(items.keys.first())
+        if (cost <= budget) {
+            items[key] = Item(now(), value, cost)
+            size += cost
+            while (items.size > capacity || size > budget) evict(items.keys.first())
+        }
+        pending.remove(key)?.complete(value)
     }
 
     fun remove(key: K) {
+        evict(key)
+        pending.remove(key)?.cancel()
+    }
+
+    private fun evict(key: K) {
         size -= items.remove(key)?.cost ?: 0
     }
 
     suspend fun refresh(key: K, load: suspend () -> V): V {
-        val value = load()
         currentCoroutineContext().ensureActive()
-        this[key] = value
-        return value
+        // Concurrent screens can share the request. If the initiating screen
+        // goes away, a remaining reader takes over using its own coroutine.
+        while (true) {
+            val running = pending[key] ?: break
+            running.await()?.let { return it }
+        }
+        val request = CompletableDeferred<V?>()
+        pending[key] = request
+        try {
+            val value = load()
+            currentCoroutineContext().ensureActive()
+            if (pending[key] === request) this[key] = value
+            // An edit may have supplied a newer value, or logout cancelled it.
+            return checkNotNull(request.await())
+        } catch (error: Throwable) {
+            if (pending.remove(key, request)) {
+                if (error is CancellationException && !currentCoroutineContext().isActive) request.complete(null)
+                else request.completeExceptionally(error)
+            }
+            throw error
+        }
     }
 }
 
