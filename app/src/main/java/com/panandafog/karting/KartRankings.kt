@@ -27,12 +27,12 @@ internal fun kartPercent(value: Double) =
 
 @Composable
 internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Record>, useBox: Boolean,
-                          published: Load<BoxRank>?, reload: () -> Unit) {
+                          published: Load<BoxRank>?, initialAdjusted: Boolean = false, reload: () -> Unit) {
     val book = LocalPilots.current
     val settings = LocalKartSettings.current
     val method = settings.kartMethod
     val minimumDrivers = if (settings.provenKartsOnly) 3 else 1
-    var sort by rememberSaveable { mutableStateOf(Sort.BEST) }
+    var sort by rememberSaveable { mutableStateOf(if (initialAdjusted) Sort.ADJUSTED else Sort.BEST) }
     var selected by remember(book, days, useBox) { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     val cache = PublicSnapshots.kartSamples

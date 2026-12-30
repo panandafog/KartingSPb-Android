@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" style="@style/WidgetPanel" android:orientation="vertical">
+    <include layout="@layout/widget_header"/>
+    <TextView android:id="@+id/widget_live" style="@style/WidgetLabel.Action"
+        android:drawableStart="@drawable/live_signal" android:text="@string/widget_live_timing"/>
+    <TextView android:id="@+id/widget_display" style="@style/WidgetLabel.Action"
+        android:drawableStart="@drawable/speedometer" android:text="@string/driver_display"/>
+    <TextView android:id="@+id/widget_engineer" style="@style/WidgetLabel.Action"
+        android:drawableStart="@drawable/headphones" android:text="@string/radio_title"/>
+</LinearLayout>

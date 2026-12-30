@@ -1,5 +1,5 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+    android:id="@+id/widget_row" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
     android:layout_marginHorizontal="3dp" android:orientation="vertical" android:gravity="bottom">
     <TextView android:id="@+id/widget_stamp" style="@style/WidgetLabel" android:gravity="center"
         android:layout_height="15dp" android:autoSizeMaxTextSize="12sp"/>

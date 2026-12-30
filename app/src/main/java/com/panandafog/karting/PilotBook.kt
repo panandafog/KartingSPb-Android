@@ -48,6 +48,7 @@ internal fun Race.archiveStart() = runCatching {
 
 // One per club, recreated on an account change. Private history and account details stay in memory.
 internal class PilotBook(context: Context, val club: Club, val account: BoxAccount) {
+    private val appContext = context.applicationContext
     val radioScope = Any()
     private val prefs = context.getSharedPreferences("pilots-" + club.key, Context.MODE_PRIVATE)
     private val evidence = PilotEvidence(context.cacheDir, club)
@@ -538,6 +539,7 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
         if (signedIn || row.id == null) return@withLock
         selected = if (selected?.id == row.id) null else PilotRow(row.id, null, row.name)
         prefs.edit { putString("me", selected?.json()?.toString()) }
+        WidgetStore.invalidate(appContext, club)
         rebuild()
     }
 

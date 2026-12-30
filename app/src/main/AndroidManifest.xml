@@ -51,6 +51,28 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_top"/>
         </receiver>
+        <activity android:name=".WidgetConfigureActivity" android:taskAffinity=""
+            android:exported="true" android:excludeFromRecents="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
+        </activity>
+        <service android:name=".WidgetRefreshService" android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="true"/>
+        <receiver android:name=".FormClubStatsWidget" android:exported="false" android:label="@string/widget_form">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_form"/>
+        </receiver>
+        <receiver android:name=".RankClubStatsWidget" android:exported="false" android:label="@string/widget_rank">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_rank"/>
+        </receiver>
+        <receiver android:name=".KartsClubStatsWidget" android:exported="false" android:label="@string/widget_karts">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_karts"/>
+        </receiver>
+        <receiver android:name=".ActionsClubStatsWidget" android:exported="false" android:label="@string/widget_actions">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/club_actions"/>
+        </receiver>
         <service android:name=".RaceService" android:foregroundServiceType="dataSync"
             android:exported="false" android:stopWithTask="true"/>
         <activity android:name=".MainActivity" android:exported="true"

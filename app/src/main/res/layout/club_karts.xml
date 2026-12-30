@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" style="@style/WidgetPanel" android:orientation="vertical">
+    <include layout="@layout/widget_header"/>
+    <TextView android:id="@+id/widget_best_label" style="@style/WidgetLabel"/>
+    <LinearLayout android:id="@+id/widget_podium" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:baselineAligned="false"/>
+</LinearLayout>

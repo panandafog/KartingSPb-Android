@@ -123,12 +123,13 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
 }
 
 @Composable
-fun RankingPanel(club: Club, refresh: Int, preferBox: Boolean, openPilot: (Long) -> Unit) {
+fun RankingPanel(club: Club, refresh: Int, preferBox: Boolean, openPilot: (Long) -> Unit,
+                 initialKarts: Boolean = false, initialDays: Int = 14) {
     val book = LocalPilots.current
     var page by rememberSaveable { mutableStateOf<PilotList?>(null) }
     val rankingState = rememberSaveableStateHolder()
-    var karts by rememberSaveable { mutableStateOf(false) }
-    var days by rememberSaveable { mutableIntStateOf(14) }
+    var karts by rememberSaveable { mutableStateOf(initialKarts) }
+    var days by rememberSaveable { mutableIntStateOf(initialDays) }
     var retry by remember { mutableIntStateOf(0) }
     val current = page
     if (current != null) {
@@ -154,7 +155,7 @@ fun RankingPanel(club: Club, refresh: Int, preferBox: Boolean, openPilot: (Long)
         RankingPeriod(days) { days = it }
     }
     rankingState.SaveableStateProvider(if (karts) "karts" else "pilots") {
-        if (karts) KartRankings(club, days, refresh, records, useBox, published) { retry++ }
+        if (karts) KartRankings(club, days, refresh, records, useBox, published, initialKarts) { retry++ }
         else if (boxPilots) {
             diagnostics()?.Source(Provider.ACTIVITY_BOX)
             BoxPilotRankings(days, published, { retry++ }, openPilot)

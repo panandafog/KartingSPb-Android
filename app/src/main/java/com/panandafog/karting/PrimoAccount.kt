@@ -41,7 +41,12 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
             error = R.string.primo_denied
             throw e
         } finally {
-            if (ranking?.value("memberID") != session.ranking?.value("memberID")) {
+            val previousMember = ranking?.value("memberID")
+            val currentMember = session.ranking?.value("memberID")
+            if (previousMember != currentMember && previousMember != null || saved && !file.exists()) {
+                WidgetStore.invalidate(getApplication(), Club.PRIMO)
+            }
+            if (previousMember != currentMember) {
                 directory = session.ranking?.value("memberID")?.let { PrimoDirectory(this@PrimoAccount, it) }
             }
             val member = session.ranking?.value("memberID")
@@ -75,7 +80,15 @@ internal class PrimoAccount(app: Application) : AndroidViewModel(app) {
         if (ranking == null && saved) update { this.restore() }
     }
 
-    fun login(email: String, password: String, remember: Boolean) = update { signIn(email.trim(), password, remember) }
+    // Widget jobs share this session and its lock with the visible profile.
+    internal suspend fun restoreForWidget() {
+        if (directory == null && saved) access { if (ranking == null) restore() }
+    }
+
+    fun login(email: String, password: String, remember: Boolean) = update {
+        signIn(email.trim(), password, remember)
+        withContext(Dispatchers.Main.immediate) { WidgetStore.invalidate(getApplication(), Club.PRIMO) }
+    }
     fun logout() = update { signOut() }
     suspend fun profile(member: String?): JSONObject {
         val scope = directory ?: throw PrimoExpired()

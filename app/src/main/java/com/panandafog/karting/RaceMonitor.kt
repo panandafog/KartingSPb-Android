@@ -119,10 +119,16 @@ internal fun PilotIndexing(books: Map<Club, PilotBook>, refresh: Boolean) {
 @Composable
 internal fun MonitorClubs(books: Map<Club, PilotBook>, account: BoxAccount, primo: PrimoPilot?, live: Club?) {
     val monitor = LocalMonitor.current
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     for ((club, book) in books) key(club) {
         val feed = monitor.feeds.getValue(club)
         val identified = if (club == Club.PRIMO) primo != null else book.identified
+        if (identified) LaunchedEffect(feed, book, primo) {
+            snapshotFlow {
+                feed.board?.takeIf { it.state == BoxPhase.FINISHED && feed.mine?.resolve(it) != null }
+            }.filterNotNull().collect { WidgetUpdates.finished(context, club, it) }
+        }
         if (identified || live == club || monitor.display?.club == club) {
             LaunchedEffect(feed, lifecycle) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {

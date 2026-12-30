@@ -37,15 +37,21 @@ import androidx.compose.ui.unit.dp
 private val colors @Composable get() = MaterialTheme.colorScheme
 
 class MainActivity : ComponentActivity() {
-    private val account by viewModels<BoxAccount>()
-    private val primo by viewModels<PrimoAccount>()
+    private val accounts by viewModels<ClubAccountHolder>()
+    private val account get() = accounts.sessions.box
+    private val primo get() = accounts.sessions.primo
     private val model by viewModels<RacesModel>()
     private val updates by viewModels<AppUpdates>()
     private var requestedClub by mutableStateOf<Club?>(null)
+    private var requestedWidget by mutableStateOf<WidgetRequest?>(null)
 
     private fun handle(intent: Intent) {
         if (intent.action == RaceService.OPEN) {
+            requestedWidget = null
             requestedClub = Club.entries.firstOrNull { it.key == intent.getStringExtra(RaceService.OPEN) }
+        } else if (intent.action == WidgetRequest.OPEN) {
+            requestedClub = null
+            requestedWidget = WidgetRequest.read(this, intent)
         }
     }
 
@@ -74,11 +80,14 @@ class MainActivity : ComponentActivity() {
                     remember(club, account.sessionScope(club)) { PilotBook(applicationContext, club, account) }
                 }
                 val book = books.getValue(model.club)
-                SyncClubStats(book, primo)
+                SyncClubStats(books, model.club, accounts.sessions)
                 val feeds = books.mapValues { (_, owner) -> remember(owner) { ClubFeed() } }
                 val monitor = remember(feeds) { RaceMonitor(feeds) }
                 var pilotId by rememberSaveable(model.club) { mutableStateOf<Long?>(null) }
+                var widget by remember { mutableStateOf<WidgetRequest?>(null) }
+                var navigation by remember { mutableIntStateOf(0) }
                 fun openLive(club: Club) {
+                    widget = null
                     settings = false
                     monitor.display = null
                     accountOverRace = false
@@ -90,6 +99,19 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(requestedClub) {
                     requestedClub?.let(::openLive)
                     requestedClub = null
+                }
+                LaunchedEffect(requestedWidget) {
+                    val request = requestedWidget ?: return@LaunchedEffect
+                    requestedWidget = null
+                    openLive(request.instance.club)
+                    tab = when (request.target) {
+                        WidgetTarget.LIVE, WidgetTarget.DISPLAY, WidgetTarget.ENGINEER -> MainTab.LIVE
+                        WidgetTarget.RANK, WidgetTarget.KARTS -> MainTab.RANKINGS
+                        else -> MainTab.PROFILE
+                    }
+                    // A widget can be tapped while a previous drill-down is still open.
+                    navigation++
+                    widget = request
                 }
                 LaunchedEffect(primo) { primo.restore() }
                 val results = model.results
@@ -110,7 +132,7 @@ class MainActivity : ComponentActivity() {
                     RacePermission()
                     var dockHeight by remember { mutableIntStateOf(0) }
                     Box {
-                        key(model.club) {
+                        key(model.club, navigation) {
                             val target = account.signedIn(model.club)
                             fun personalRaces() {
                                 when {
@@ -119,9 +141,16 @@ class MainActivity : ComponentActivity() {
                                     else -> tab = MainTab.PROFILE
                                 }
                             }
-                            ArchiveScreen(model, account, primo, tab, { tab = it }, pilotId != null || history,
-                                { pilotId = it }, ::personalRaces, { settings = true }, { dockHeight = it }) {
+                            val route = widget?.takeIf { it.instance.club == model.club }
+                            val details = route?.target == WidgetTarget.PROGRESS || route?.target == WidgetTarget.RACE
+                            ArchiveScreen(model, account, primo, tab, { tab = it; widget = null }, pilotId != null || history || details,
+                                { pilotId = it }, ::personalRaces, { settings = true }, { dockHeight = it }, route) {
                                 if (race != null) accountOverRace = true else tab = MainTab.PROFILE
+                            }
+                            if (route != null && details) {
+                                WidgetDetails(route, primo, { widget = null }) { widget = null; personalRaces() }
+                            } else if (route != null && tab == MainTab.LIVE) {
+                                WidgetLiveAction(route, primo) { widget = null }
                             }
                             if (accountOverRace && race != null) {
                                 DetailPage(stringResource(R.string.profile), { accountOverRace = false }) { PrimoScreen(primo) }
@@ -175,7 +204,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAccount, tab: MainTab,
                           select: (MainTab) -> Unit, covered: Boolean, openPilot: (Long) -> Unit,
-                          mine: () -> Unit, settings: () -> Unit, onDockHeight: (Int) -> Unit, profile: () -> Unit) {
+                          mine: () -> Unit, settings: () -> Unit, onDockHeight: (Int) -> Unit,
+                          widget: WidgetRequest?, profile: () -> Unit) {
     var archive by rememberSaveable { mutableStateOf(false) }
     val race = model.race
     val driver = model.driver
@@ -286,8 +316,9 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                                 tab == MainTab.LIVE -> if (!covered) LivePanel(model.club, primo, profile)
                                 tab == MainTab.PROFILE -> ClubProfile(model.club, account, primo, openPilot)
                                 tab == MainTab.RANKINGS -> rankingState.SaveableStateProvider("rankings") {
-                                    if (model.club == Club.PRIMO) PrimoRankings(refresh, primo, profile, covered, model.history, openRace)
-                                    else RankingPanel(model.club, refresh, LocalPreferBox.current, openPilot)
+                                    if (model.club == Club.PRIMO) PrimoRankings(refresh, primo, profile, covered, model.history, openRace, widget)
+                                    else RankingPanel(model.club, refresh, LocalPreferBox.current, openPilot,
+                                        widget?.target == WidgetTarget.KARTS, widget?.instance?.query?.period?.days ?: 14)
                                 }
                                 !archive -> ClubHome(model, account, refresh, homeScroll, links, mine, { archive = true }, openRace)
                                 else -> Results(model.history, historyScroll, model::reload) { races ->

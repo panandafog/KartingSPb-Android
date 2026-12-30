@@ -1,6 +1,6 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root" style="@style/WidgetPanel">
-    <TextView android:id="@+id/widget_club" style="@style/WidgetLabel.Title"/>
+    <include layout="@layout/widget_header"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_gravity="center_vertical" android:orientation="vertical"
         android:layout_marginTop="24dp" android:layout_marginBottom="24dp">

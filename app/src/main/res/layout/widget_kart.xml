@@ -1,0 +1,9 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+    android:layout_marginHorizontal="2dp" android:orientation="vertical" android:gravity="center">
+    <TextView android:id="@+id/widget_time" style="@style/WidgetLabel.Time" android:layout_height="36dp"
+        android:gravity="center" android:autoSizeMaxTextSize="30sp"/>
+    <TextView android:id="@+id/widget_place" style="@style/WidgetLabel" android:gravity="center"
+        android:textColor="@color/widget_primary" android:textStyle="bold" android:autoSizeMaxTextSize="16sp"/>
+    <TextView android:id="@+id/widget_stamp" style="@style/WidgetLabel" android:gravity="center" android:autoSizeMaxTextSize="12sp"/>
+</LinearLayout>

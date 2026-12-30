@@ -17,6 +17,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     internal val schedules = Snapshots<BoxClub, List<ClubDay>>(4)
 
     private fun invalidate(target: BoxClub) {
+        Club.entries.firstOrNull { it.key == target.key }?.let { WidgetStore.invalidate(getApplication(), it) }
         profiles.remove(target)
         historyPages.remove(target)
         schedules.remove(target)
@@ -303,6 +304,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     }
 
     internal fun canRestore(target: BoxClub) = sessions.canRestore(target)
+    internal fun remembered(target: BoxClub) = store.exists(target)
     internal fun signedIn(track: Club) = saved.firstOrNull { it.key == track.key && canRestore(it) }
     internal fun cachedMember(target: BoxClub) = profiles[target]
     internal suspend fun member(target: BoxClub) = profiles.refresh(target) {

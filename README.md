@@ -10,9 +10,11 @@ Android 9 or later on ARM64. For iPhone, see [Karting SPb on the App Store](http
 
 ## Features
 
-- Add a compact or wide **My statistics** widget to the home screen. All seven layouts follow the system light or dark theme and the last club selected in the app. Tap the widget to open the app and refresh results. Primo shows the best lap from the latest race.
-- **My pace** shows the latest time, change from the previous result, and a chart with the average of up to eight results. Faster times appear higher. **Driver overview** adds club totals and the three most recent results. Each point represents a race best, or an individual lap from the latest race at Primo. The charts appear once two results are available.
-- **Latest result** shows the newest time with its race date or lap number. **Consistency** shows the gap between the fastest and slowest of up to eight recent results. Taller bars indicate faster times. **Personal top 3** ranks your three fastest times from the same series.
+- Choose from eleven home screen widgets. Each can follow the last club selected in the app or stay pinned to a club. Tap the club name to edit the widget, choose a period, and set a light, dark or system theme.
+- **My statistics** (compact or wide), **My pace** and **Driver overview** adapt to the available space. Charts show up to 4, 8, 12 or 16 recent results, with the fastest time at the top and the average marked by a dotted line. Charts need at least two results. Primo defaults to laps from the latest race. Selecting a time period shows race bests in the latest class instead.
+- **Latest result**, **Consistency** and **Personal top 3** show the latest time, the spread or the fastest results. **Current form** compares the mean best laps of the last four races with the four before them. Tap a chart for progress, a result for the race, or the statistics for your profile.
+- **My ranking** shows your verified place, movement since the last refresh and the gap to the leader when available. **Kart picks** uses driver-adjusted pace within one group, or average lap time at Primo. **Race shortcuts** opens Live, Driver Display or the race engineer for your own driver.
+- Use the refresh arrow for an immediate update. A detected finish also triggers a refresh. Saved results remain available offline, marked as cached if the refresh fails. Signing out clears that club’s personal results.
 - Use the bottom bar to switch between Club, Live, Rankings and Profile. Tap the club name to switch clubs, use the gear to open settings, or pull down to refresh. The selected club persists across launches.
 - Open Club for the address, website, opening hours, My races and the five most recent races. All races opens the full archive. Choose Yandex Maps, 2GIS or Google Maps for directions.
 - Profile shows your progress, statistics, My races and account controls. Use the driver directory to select your public profile at Drive or when signed out of Activity Box.
@@ -109,7 +111,7 @@ export JNI_JDK="/Library/Java/JavaVirtualMachines/openjdk.jdk/Contents/Home"
 ./gradlew :app:lintDebug :app:testDebugUnitTest
 ```
 
-Run `./gradlew :app:testDebugUnitTest --tests '*Widget*'` to test the home screen widgets. Robolectric renders the widgets in light and dark mode on Android 9 and 15. Tests cover Russian and English layouts, small sizes, resizing, club changes and logout. Review the PNGs in `app/build/reports/widget-previews/`. After changing a layout, run `bash scripts/widget-previews.sh` to refresh the launcher previews for both themes and languages from the synthetic test data. Check launcher placement and tap behavior on a phone.
+Run `./gradlew :app:testDebugUnitTest --tests '*Widget*'` to test the home screen widgets. Robolectric renders the widgets in light and dark mode on Android 9 and 15. Tests cover Russian and English, system and fixed themes, resizing, enlarged text, club changes, offline results, links, scheduling and logout. Review the PNGs in `app/build/reports/widget-previews/`. After changing a layout, run `bash scripts/widget-previews.sh` to refresh the launcher previews for both themes and languages from the synthetic test data. `WidgetDeviceTest` verifies that the Android host can inflate and reapply all layouts from parcelled views. Check launcher placement and tap behavior on a phone.
 
 The default unit tests use local fixtures. To exercise public races, rankings, and timing feeds for all six clubs, run the optional network checks. They use guest sessions for the four Activity Box clubs.
 

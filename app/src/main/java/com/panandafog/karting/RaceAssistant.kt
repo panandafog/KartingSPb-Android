@@ -524,6 +524,7 @@ internal object RaceAssistant {
         }
 
         private suspend fun finish() {
+            if (!selected) WidgetUpdates.finished(app, club, tracker.board)
             val started = SystemClock.elapsedRealtime()
             // Only keep the service for speech that is actually pending. A broken TTS engine
             // must not hold the feed open indefinitely if it never reports completion.
