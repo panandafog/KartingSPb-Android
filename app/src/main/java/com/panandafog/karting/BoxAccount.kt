@@ -312,6 +312,9 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     }
     internal suspend fun rankings(target: BoxClub) = read(target) { api.pilotRecords(it).single() }
     internal suspend fun rankings(target: BoxClub, days: Int) = read(target) { api.periodRecords(it, days) }
+    internal suspend fun directorySettings(target: BoxClub) = read(target, api::directorySettings)
+    internal suspend fun directoryRecords(target: BoxClub, settings: String, slice: DirectorySlice, cutoff: Long) =
+        read(target) { api.directoryRecords(it, settings, slice, cutoff) }
     internal suspend fun indexRankings(target: BoxClub, cutoff: Long, plan: Int) =
         read(target) { api.indexRecords(it, cutoff, plan) }
     internal suspend fun raceRankings(target: BoxClub, started: Long) = read(target) { api.pilotRecords(it, started) }

@@ -14,8 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
-import java.time.*
-import java.time.format.DateTimeFormatter
+import java.time.LocalDateTime
 
 internal suspend fun <T> read(block: suspend () -> List<T>): Load<T> = try {
     Load.Ready(block())
@@ -83,7 +82,10 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
             val person = driver
             val selected = race
             when {
-                person != null -> LapTable(person, openPilot)
+                person != null -> {
+                    if (BuildConfig.DEBUG && selected != null) diagnostics()?.DriverCheck(selected, person)
+                    LapTable(person, openPilot)
+                }
                 selected != null -> {
                     Results(protocol, rosterScroll, { protocol = Load.Loading; retry++ },
                         header = selected.resultHeader(protocol, openArchive)) { items ->
@@ -218,6 +220,10 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit) {
         } else LiveDriverResults(result, feed, portraits, now) { selected = null }
     }
     if (data == null) {
+        if (club == Club.PRIMO) {
+            val slow by produceState(false, feed) { delay(2_000); value = true }
+            if (slow) PrimoLiveWebsite()
+        }
         LoadingRows(6, inset = true)
         return
     }
@@ -225,16 +231,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding(),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            val phase = when (data.state) {
-                BoxPhase.RUNNING -> R.string.running
-                BoxPhase.PAUSED -> R.string.paused
-                BoxPhase.STOPPED -> R.string.stopped
-                BoxPhase.FINISHED -> R.string.finished
-                else -> null
-            }
-            val status = listOfNotNull(phase?.let { stringResource(it) },
-                data.actualStart?.let { stringResource(R.string.live_start, it.rankDate()) })
-            if (status.isNotEmpty()) Caption(status.joinToString(" · "))
+            LiveRaceInfo(data, now)
             if (data.disconnected) {
                 Text(stringResource(R.string.reconnect), color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { LiveHub.retry(club) }) { Text(stringResource(R.string.retry)) }
@@ -248,12 +245,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit) {
                     Text(stringResource(R.string.waiting), style = MaterialTheme.typography.titleMedium)
                 }
             }
-            data.title.let { if (it.isNotBlank()) Text(it, style = MaterialTheme.typography.titleLarge) }
-            data.lastPassing?.let { at ->
-                val timestamp = Instant.ofEpochMilli(at).atZone(ZoneId.of("Europe/Moscow"))
-                val time = timestamp.format(DateTimeFormatter.ofPattern("dd.MM HH:mm:ss"))
-                Caption(stringResource(R.string.passing, time))
-            }
+            if (club == Club.PRIMO && data.rows.isEmpty()) PrimoLiveWebsite()
             if (!data.disconnected && data.rows.isNotEmpty() && data.state != BoxPhase.FINISHED && !data.fresh(now)) {
                 Text(stringResource(R.string.stale), color = MaterialTheme.colorScheme.primary)
             }
@@ -271,6 +263,9 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit) {
                 if (personal && club == Club.PRIMO) PrimoAvatar(primo.directory, primo.pilot?.member, row.name)
                 else PublicAvatar(row.publicId, row.name, person)
             }, actions = { actions = selection() }) { selected = selection() }
+        }
+        if (data.rows.isNotEmpty() || data.latestTiming != null || data.raceID != null) {
+            item { LiveFreshness(data, now) }
         }
     }
 }

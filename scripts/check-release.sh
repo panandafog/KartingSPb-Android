@@ -26,7 +26,7 @@ fi
 # R8 must preserve the class referenced by name from the JNI entry points.
 grep -Fx 'com.panandafog.karting.NativeArchive -> com.panandafog.karting.NativeArchive:' \
     app/build/outputs/mapping/release/mapping.txt
-if grep -Eq '^com\.panandafog\.karting\.(DebugApplication|DebugReport|VoicePreviewKt|EngineerJournal|EngineerTestRace|EngineerDiagnosticsKt|PrimoBrowser|PrimoCabinetLog|PrimoDebugCabinetKt)' \
+if grep -Eq '^com\.panandafog\.karting\.(DebugApplication|DebugReport|DriverProbe|TrackIndicatorKt|VoicePreviewKt|EngineerJournal|EngineerTestRace|EngineerDiagnosticsKt|PrimoBrowser|PrimoCabinetLog|PrimoDebugCabinetKt)' \
     app/build/outputs/mapping/release/mapping.txt; then
     echo "Debug implementation in release mapping" >&2
     exit 1

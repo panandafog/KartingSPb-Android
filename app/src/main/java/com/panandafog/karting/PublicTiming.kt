@@ -20,13 +20,16 @@ data class LiveRow(val id: String, val name: String = "–", val kart: String? =
                    val ahead: Int? = null, val behind: Int? = null,
                    val publishedPrevious: Int? = null)
 data class LiveStint(val number: Int, val laps: Int?, val average: Int?, val best: Int?)
+enum class LiveOrder { POSITION, BEST_LAP }
 data class Board(val title: String, val rows: List<LiveRow>, val lastPassing: Long?, val disconnected: Boolean = false,
                  val phase: BoxPhase? = null, val raceID: String? = null, val expiresAt: Long? = null,
                  val started: Long? = null, val fastest: Int? = null, val remaining: Int? = null,
                  val seconds: Int? = null, val state: BoxPhase? = phase, val received: Long = System.currentTimeMillis(),
                  val elapsed: Int? = null, val actualStart: Long? = started,
                  val localHeatKey: String? = null, val streamId: Long? = null, val heartbeat: Boolean = false,
-                 val yellowLapAt: Long? = null, val supportsLapProgress: Boolean = false) {
+                 val yellowLapAt: Long? = null, val supportsLapProgress: Boolean = false,
+                 val ranking: LiveOrder? = null, val configuration: String? = null, val pitlaneKarts: List<Int> = emptyList(),
+                 val lastSession: Long? = null, val observedLap: Boolean = false) {
     val heatKey get() = localHeatKey ?: raceID
 
     fun sameHeat(next: Board) = localHeatKey == next.localHeatKey && samePublishedHeat(next)

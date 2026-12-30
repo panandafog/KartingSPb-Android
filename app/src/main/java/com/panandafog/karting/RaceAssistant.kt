@@ -252,8 +252,8 @@ internal object RaceAssistant {
                 while (isActive) {
                     val now = System.currentTimeMillis()
                     val elapsed = SystemClock.elapsedRealtime() - started
-                    if (!valid() || elapsed >= 7_200_000) {
-                        engineerEvent { "Wait ended timeout=${elapsed >= 7_200_000}" }
+                    if (!valid()) {
+                        engineerEvent { "Wait ended because selection is no longer valid" }
                         end()
                         return@launch
                     }
@@ -274,6 +274,7 @@ internal object RaceAssistant {
                     }
                     if (elapsed >= nextRefresh) {
                         nextRefresh = elapsed + 1000
+                        updatePower()
                         if (BuildConfig.DEBUG) EngineerLog.sink?.tick()
                         val disconnected = board?.let { !it.fresh(now) } ?: (elapsed > 15_000)
                         if (lost != disconnected) {
@@ -499,17 +500,14 @@ internal object RaceAssistant {
                 }
             }
             scope.launch {
-                val started = SystemClock.elapsedRealtime()
                 while (isActive && !finishing) {
                     delay(1000)
                     if (finishing) break
+                    updatePower()
                     val now = System.currentTimeMillis()
                     if (BuildConfig.DEBUG) EngineerLog.sink?.tick()
                     val age = now - tracker.board.received
-                    if (SystemClock.elapsedRealtime() - started > 7_200_000) {
-                        engineerEvent { "Tracker time limit" }
-                        stopForHeat()
-                    } else if (tracker.missingExpired(now) || age > 120_000 || age < -2000) {
+                    if (tracker.missingExpired(now) || age > 120_000 || age < -2000) {
                         engineerEvent { "Tracker timeout age=${age}ms missing=${tracker.missingExpired(now)}" }
                         end()
                     } else if (!tracker.board.fresh(now)) {

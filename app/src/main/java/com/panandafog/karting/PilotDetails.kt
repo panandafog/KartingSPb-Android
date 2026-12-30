@@ -41,7 +41,8 @@ internal class PilotExpansion(private val profile: PilotProfile?) {
 }
 
 internal data class PilotRecordsState(
-    val rows: Map<Int, BoxRank> = emptyMap(), val busy: Boolean = false, val failed: Boolean = false
+    val rows: Map<Int, BoxRank> = emptyMap(), val busy: Boolean = false, val failed: Boolean = false,
+    val history: Map<DirectoryWindow, BoxRank> = emptyMap()
 )
 
 @Composable
@@ -57,7 +58,9 @@ internal fun pilotRecords(book: PilotBook, person: String?, retry: Int): PilotRe
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { value = value.copy(failed = true) }
         }
-        value = value.copy(busy = false)
+        book.loadDirectory(refresh = retry > 0)
+        value = value.copy(busy = false, failed = value.failed || book.directoryRankings.partial,
+            history = book.directoryRankings.best(person))
     }
     return state
 }
@@ -72,10 +75,11 @@ internal fun PilotFact(label: String, value: String) {
 
 @Composable
 internal fun PilotRecords(row: PilotRow, records: PilotRecordsState, races: List<PilotResult>) {
-    val best = listOfNotNull(row.best, records.rows.values.minOfOrNull { it.ms }).minOrNull()
-    val latest = listOfNotNull(records.rows.values.mapNotNull { it.date }.maxOrNull(),
+    val entries = records.rows.values + records.history.values
+    val best = listOfNotNull(row.best, entries.minOfOrNull { it.ms }).minOrNull()
+    val latest = listOfNotNull(entries.mapNotNull { it.date }.maxOrNull(),
         races.firstOrNull { it.box != null }?.timestamp).maxOrNull()
-    val aliases = records.rows.values.mapNotNull { it.name }.distinctBy { it.lowercase() }
+    val aliases = entries.mapNotNull { it.name }.distinctBy { it.lowercase() }
         .filterNot { it.equals(row.name, true) || it.equals(row.alias, true) }
     if (best == null && latest == null && row.wins == null && records.rows.isEmpty()) {
         if (records.busy) LoadingRows(2)
@@ -89,11 +93,16 @@ internal fun PilotRecords(row: PilotRow, records: PilotRecordsState, races: List
             best?.let { PilotFact(stringResource(R.string.pilot_published), lapTime(it)) }
             latest?.let { PilotFact(stringResource(R.string.pilot_last), it.rankDate()) }
             row.wins?.let { Caption(stringResource(R.string.wins_in_mine, it)) }
-            if (records.rows.isNotEmpty()) {
+            if (entries.isNotEmpty()) {
                 HorizontalDivider()
                 Text(stringResource(R.string.pilot_periods), style = MaterialTheme.typography.titleMedium)
-                for ((days, result) in records.rows) {
-                    PilotFact(period(days), lapTime(result.ms))
+                val labels = records.rows.map { (days, result) -> period(days) to result } +
+                    records.history.mapNotNull { (window, result) ->
+                        if (window == DirectoryWindow.FORTNIGHT && 14 in records.rows) null
+                        else window.label?.let { stringResource(it) to result }
+                    }
+                for ((label, result) in labels) {
+                    PilotFact(label, lapTime(result.ms))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Caption(listOfNotNull(result.rank.takeIf { it > 0 }?.let { "P$it" },
                             result.date?.rankDate()).joinToString(" · "))

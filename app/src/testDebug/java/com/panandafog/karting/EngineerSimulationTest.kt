@@ -45,6 +45,36 @@ class EngineerSimulationTest {
         }
     }
 
+    @Test fun waitingAndRacingEachContinuePastTwoHoursAndReleasePowerOnStop() = session {
+        val service = Robolectric.buildService(RaceService::class.java).create()
+        try {
+            val club = Club.PREMIUM
+            val frames = MutableStateFlow(Board("Waiting", emptyList(), null, phase = BoxPhase.WAITING))
+            check(RaceAssistant.waitForRace(club, RaceAssistant.Simulation("Test"), null, frames) { feed, updates ->
+                updates.collect { frame ->
+                    feed.mine = frame?.rows?.singleOrNull()?.let { DisplayTarget(club, frame, it) }
+                }
+            })
+            val run = checkNotNull(RaceAssistant.active)
+            service.get().onStartCommand(Intent(app, RaceService::class.java).putExtra(RaceService.RUN, run.id), 0, 1)
+            RaceAssistant.visibility(false)
+            val lock = checkNotNull(ShadowPowerManager.getLatestWakeLock())
+            repeat(122) {
+                frames.value = frames.value.copy(received = System.currentTimeMillis())
+                main.idleFor(1, TimeUnit.MINUTES)
+                check(RaceAssistant.active === run && run.waiting && lock.isHeld)
+            }
+            repeat(245) { lap ->
+                val driver = LiveRow("driver", "Test", "17", 1, lap, 30_000, 30_000)
+                frames.value = Board("Heat", listOf(driver), null, phase = BoxPhase.RUNNING, raceID = "7")
+                main.idleFor(30, TimeUnit.SECONDS)
+                check(RaceAssistant.active === run && !run.waiting && run.tracker.driver.laps == lap && lock.isHeld)
+            }
+            RaceAssistant.stopForHeat()
+            check(!lock.isHeld && RaceAssistant.active == null)
+        } finally { service.destroy() }
+    }
+
     @Test fun delayedTestSurvivesBackgroundWaitAndReleasesServiceAtFinish() = session {
         val service = Robolectric.buildService(RaceService::class.java).create()
         try {

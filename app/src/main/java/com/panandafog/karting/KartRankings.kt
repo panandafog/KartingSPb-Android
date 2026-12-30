@@ -171,7 +171,7 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
                 entry != null -> KartResults(entry, pending || busy, {
                     if (stale || records == Load.Error || published == Load.Error) reload()
                     retryDetails()
-                }, trends, (analysis as? Load.Ready)?.items.orEmpty(),
+                }, trends, (analysis as? Load.Ready)?.items.orEmpty(), days,
                     incomplete || stale || analysis == Load.Error || records == Load.Error || published == Load.Error)
                 pending -> LoadingRows(4)
                 else -> TextButton(reload) { Text(stringResource(R.string.kart_unavailable)) }

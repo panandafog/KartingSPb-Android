@@ -148,6 +148,15 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
             started = cutoff - days * 86400L, periodEnd = cutoff))
     }
 
+    fun directorySettings(session: BoxSession) =
+        session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2").read("ranking.settingsV2")
+
+    fun directoryRecords(session: BoxSession, settings: String, slice: DirectorySlice, cutoff: Long): String {
+        val current = session.withRoute("ranking.recordsV2")
+        return request(current.club.step("ranking", current.data, settings,
+            started = slice.start(cutoff), periodEnd = slice.end(cutoff), points = slice.points))
+    }
+
     fun pilotRecords(session: BoxSession, started: Long? = null): List<String> {
         val current = session.withRoute("ranking.settingsV2").withRoute("ranking.recordsV2")
         val settings = current.read("ranking.settingsV2")

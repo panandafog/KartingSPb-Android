@@ -19,8 +19,7 @@ internal class DebugApplication : Application(), Diagnostics {
     private var sources by mutableStateOf(false)
     override var enabled by mutableStateOf(false)
         private set
-    private var useSpinner by mutableStateOf(false)
-    override val spinner get() = enabled && useSpinner
+    private var loadingStyle by mutableStateOf(LoadingStyle.SHIMMER)
     override var banner by mutableStateOf<Club?>(null)
         private set
     override fun dismiss() { banner = null }
@@ -31,7 +30,8 @@ internal class DebugApplication : Application(), Diagnostics {
         super.onCreate()
         sources = prefs.getBoolean("sources", false)
         enabled = prefs.getBoolean("enabled", false)
-        useSpinner = prefs.getBoolean("spinner", false)
+        loadingStyle = LoadingStyle.entries.firstOrNull { it.name == prefs.getString("loadingStyle", null) }
+            ?: if (prefs.getBoolean("spinner", false)) LoadingStyle.SYSTEM else LoadingStyle.SHIMMER
         if (enabled) EngineerLog.sink = journal
     }
 
@@ -53,16 +53,33 @@ internal class DebugApplication : Application(), Diagnostics {
             }
             if (enabled) {
                 Caption(stringResource(R.string.debug_help))
-                Toggle(R.string.debug_spinner, useSpinner) {
-                    useSpinner = it
-                    prefs.edit { putBoolean("spinner", it) }
+                Text(stringResource(R.string.debug_loading), style = MaterialTheme.typography.titleMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LoadingStyle.entries.forEach { style ->
+                        FilterChip(loadingStyle == style, {
+                            loadingStyle = style
+                            prefs.edit { putString("loadingStyle", style.name) }
+                        }, { Text(stringResource(style.label)) })
+                    }
                 }
+                Loading(1, false, Modifier.fillMaxWidth().height(76.dp))
                 SettingsLink(R.string.debug_banner, stringResource(club.title)) {
                     banner = club
                     close()
                 }
                 EngineerTools(club)
                 if (club.usesBox) key(club) { Catalogue(club) }
+            }
+        }
+    }
+
+    @Composable
+    override fun Loading(count: Int, chart: Boolean, modifier: Modifier) {
+        when (loadingStyle) {
+            LoadingStyle.SHIMMER -> LoadingSkeleton(count, chart, modifier)
+            LoadingStyle.PULSE -> LoadingSkeleton(count, chart, modifier, pulse = true)
+            LoadingStyle.TRACK, LoadingStyle.SYSTEM -> Box(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
+                if (loadingStyle == LoadingStyle.TRACK) TrackIndicator() else CircularProgressIndicator()
             }
         }
     }
@@ -151,6 +168,16 @@ internal class DebugApplication : Application(), Diagnostics {
             else -> Provider.ARCHIVE_AND_BOX
         })
         if (enabled) Copy { report.pilot(book.club, row, book.rows) }
+    }
+
+    @Composable
+    override fun DriverCheck(race: PersonalRace, driver: Driver) {
+        if (enabled) {
+            val book = LocalPilots.current
+            if (book.signedIn) key(book, race.id, driver.position) {
+                DriverCheckPage(book, race, driver) { build -> Copy(build) }
+            }
+        }
     }
 
     @Composable

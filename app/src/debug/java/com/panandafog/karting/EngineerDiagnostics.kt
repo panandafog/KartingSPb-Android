@@ -76,6 +76,11 @@ internal fun EngineerDiagnostics(club: Club, journal: EngineerJournal, copy: @Co
         val events by journal.events.collectAsState()
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
             Caption(stringResource(R.string.debug_engineer_help, EngineerJournal.CAPACITY))
+            var environment by remember { mutableStateOf(journal.environment()) }
+            Caption(environment)
+            TextButton({ environment = journal.environment(); journal.event("Manual check $environment") }) {
+                Text(stringResource(R.string.debug_check_audio))
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 copy(journal::report)
                 TextButton(journal::clear, enabled = events.isNotEmpty()) { Text(stringResource(R.string.debug_engineer_clear)) }

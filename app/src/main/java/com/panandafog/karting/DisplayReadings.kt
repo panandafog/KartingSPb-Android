@@ -14,6 +14,15 @@ internal data class Reading(
     val gapLaps: Int? = null
 )
 
+internal fun Board.progressReading(now: Long): Reading? {
+    if (!fresh(now) || state == BoxPhase.FINISHED) return null
+    remaining?.let { return Reading(PROGRESS, it.toString(), label = R.string.laps_left) }
+    val tick = if (state == BoxPhase.RUNNING) (now - received).coerceAtLeast(0) / 1000 else 0L
+    val value = seconds?.let { (it - tick).coerceAtLeast(0) } ?: elapsed?.plus(tick) ?: return null
+    return Reading(PROGRESS, String.format(Locale.ROOT, "%d:%02d", value / 60, value % 60),
+        label = if (seconds == null) R.string.elapsed_time else R.string.time_left)
+}
+
 internal class DisplayReadings(private val board: Board, private val row: LiveRow, private val now: Long) {
     val finished = board.state == BoxPhase.FINISHED
     val current = board.fresh(now)
@@ -24,15 +33,6 @@ internal class DisplayReadings(private val board: Board, private val row: LiveRo
         board.state == BoxPhase.PAUSED -> R.string.paused
         board.state == BoxPhase.STOPPED -> R.string.stopped
         else -> null
-    }
-
-    private fun progress(): Reading? {
-        if (!current || finished) return null
-        board.remaining?.let { return Reading(PROGRESS, it.toString(), label = R.string.laps_left) }
-        val tick = if (board.state == BoxPhase.RUNNING) (now - board.received).coerceAtLeast(0) / 1000 else 0L
-        val seconds = board.seconds?.let { (it - tick).coerceAtLeast(0) } ?: board.elapsed?.plus(tick) ?: return null
-        return Reading(PROGRESS, String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60),
-            label = if (board.seconds == null) R.string.elapsed_time else R.string.time_left)
     }
 
     fun read(field: DisplayField): Reading? {
@@ -49,7 +49,7 @@ internal class DisplayReadings(private val board: Board, private val row: LiveRo
             AVERAGE -> time(row.average)
             DELTA -> row.delta?.let(::difference)
             TO_BEST -> if (row.last != null && row.best != null) difference(row.last - row.best) else null
-            PROGRESS -> progress()
+            PROGRESS -> board.progressReading(now)
             LEADER -> gap(row.gap, row.gapLaps)
             AHEAD -> gap(row.interval, row.intervalLaps)
             KART -> row.kart?.let { Reading(field, it, Tint.ACCENT) }

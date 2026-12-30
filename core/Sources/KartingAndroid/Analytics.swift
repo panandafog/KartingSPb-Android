@@ -82,6 +82,7 @@ struct KartSample: Codable {
         let date: Double?
         let label, driver: String?
         var ms: Int
+        var driverID: Int?
     }
 
     let track: RaceTrack
@@ -97,7 +98,8 @@ struct KartSample: Codable {
         self.id = id
         heats = sample.results.map { result in
             Heat(archive: result.heat.id, saved: nil, title: result.heat.name,
-                 date: result.date?.timeIntervalSince1970, label: result.when, driver: result.counterpartName, ms: result.lapTime)
+                 date: result.date?.timeIntervalSince1970, label: result.when, driver: result.counterpartName, ms: result.lapTime,
+                 driverID: result.counterpart?.kind == .driver ? result.counterpart?.id : nil)
         }
         runs = sample.driverResults.compactMap(KartPaceAdjustment.ArchiveRun.init)
     }

@@ -7,6 +7,24 @@ class DebugReportTest {
     private val report = DebugReport(28)
     private val club = Club.PREMIUM
 
+    @Test fun driverCheckUsesOnlyUnambiguousRowsAndRedactsAllIdentifiers() {
+        val row = Driver("P2", "private name", "private kart", "34.567", 3, null, null, emptyList(),
+            publicId = 987654321, person = "private member")
+        val raw = row.copy(publicId = null, person = null)
+        val pilot = ProtocolPilot(row.name, row.person, 2, 34567)
+        check(DriverProbe.locate(row, listOf(raw.copy(position = "P3"), raw)) == 1)
+        check(DriverProbe.locate(row, listOf(raw, raw)) == null)
+        check(DriverProbe.locate(row, listOf(raw.copy(best = "32.333"))) == null)
+        fun report(displayed: Driver, roster: List<ProtocolPilot>, ranked: Driver?) = DriverProbe.report(
+            club, displayed, raw, roster, row.publicId, ranked, null, emptyList(), emptyMap(), "private owner")
+        val output = report(row, listOf(pilot), row)
+        check("PROFILE_LINKED" in output)
+        check(listOf("private", "987654321", "34.567", "34567").none { it in output })
+        check("AMBIGUOUS_ROSTER" in report(raw, listOf(pilot, pilot), null))
+        check("CONFLICT" in report(row, listOf(pilot), row.copy(person = "private other")))
+        check("ARCHIVE_ONLY" in report(raw, listOf(pilot.copy(position = 3)), null))
+    }
+
     @Test fun liveContainsOnlyOperationalFields() {
         val board = Board("private heat", listOf(
             LiveRow("private key", "private driver", "private kart", last = 34567, person = "private ID"),

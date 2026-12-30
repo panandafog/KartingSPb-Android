@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -129,7 +130,7 @@ private fun DirectKartCard(number: String, days: Int, fromRanking: Boolean, adju
     val pending = ranking == Load.Loading || rankingRecords == Load.Loading || pages == Load.Loading || metrics == Load.Loading
     val incomplete = listOf(ranking, rankingRecords, pages, metrics).any { it is Load.Error || (it is Load.Ready && it.stale) }
     if (entry != null) KartResults(entry, pending, { retry++ }, trends,
-        (metrics as? Load.Ready)?.items.orEmpty(), incomplete)
+        (metrics as? Load.Ready)?.items.orEmpty(), days, incomplete)
     else Column(Modifier.padding(16.dp)) {
         if (pending) LoadingRows(4)
         else {
@@ -141,7 +142,7 @@ private fun DirectKartCard(number: String, days: Int, fromRanking: Boolean, adju
 
 @Composable
 internal fun KartResults(entry: KartEntry, pending: Boolean, retry: () -> Unit,
-                         trends: Boolean, fleet: List<KartMetrics>, incomplete: Boolean = false) {
+                         trends: Boolean, fleet: List<KartMetrics>, days: Int, incomplete: Boolean = false) {
     val metrics = entry.metrics
     val insights = LocalKartSettings.current.kartInsights
     val heats = metrics?.heats.orEmpty()
@@ -216,9 +217,23 @@ internal fun KartResults(entry: KartEntry, pending: Boolean, retry: () -> Unit,
         items(heats) { heat ->
             Entry(heat.title.ifBlank { stringResource(R.string.race) }, lapTime(heat.ms), {}, {
                 val origin = if (heat.finish != null) R.string.kart_live else R.string.public_archive
-                Caption(listOfNotNull(heat.date?.rankDate() ?: heat.label, heat.driver,
+                Caption(listOfNotNull(heat.date?.rankDate() ?: heat.label, heat.driver.takeIf { heat.driverId == null },
                     stringResource(origin)).joinToString(" · "))
+                heat.driverId?.let { id ->
+                    val name = heat.driver ?: "#$id"
+                    TextButton({ member = PilotRow(id, null, name) }, contentPadding = PaddingValues(0.dp)) {
+                        Text(name)
+                        Chevron(Modifier.padding(start = 4.dp), ChevronDirection.FORWARD)
+                    }
+                }
             }, tint = tint[heat.ms]) { selected = heat }
+        }
+        val kartId = entry.number.toLongOrNull()?.takeIf { it > 0 }
+        if (kartId != null && (entry.archiveBest != null || heats.any { it.archive != null })) item {
+            val context = LocalContext.current
+            val requests = LocalPilots.current.club.requests
+            val url = remember(requests, kartId, days) { runCatching { requests.kartProfile(kartId, days) }.getOrNull() }
+            if (url != null) TextButton({ context.openClubLink(url) }) { Text(stringResource(R.string.pilot_on_site)) }
         }
     }
     selected?.let { heat ->

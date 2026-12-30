@@ -24,12 +24,16 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
 
 @RunWith(EngineerRunner::class)
 @Config(application = DebugApplication::class, sdk = [28, 35], qualifiers = "ru-rRU-w360dp-h800dp-xhdpi")
 class EngineerToolsLayoutTest {
     @Test fun diagnosticsControlStartsAndStopsAnIsolatedTestAndClearsTheReport() {
+        // An infinite preview needs a real interval between simulated frames.
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         Robolectric.buildActivity(ComponentActivity::class.java).setup().use { controller ->
             val activity = controller.get()
             val root = activity.window
@@ -49,6 +53,10 @@ class EngineerToolsLayoutTest {
                 check(!debug.enabled && EngineerLog.sink == null && root.node(R.string.debug_test_now) == null)
                 root.click(R.string.debug_toggle)
                 check(debug.enabled && root.node(R.string.debug_test_later) != null)
+                LoadingStyle.entries.forEach { style ->
+                    root.click(style.label)
+                    check(root.node(style.label)?.getOrNull(SemanticsProperties.Selected) == true)
+                }
                 root.click(R.string.debug_test_now)
                 check(RaceAssistant.active?.simulation != null)
                 root.click(R.string.debug_stop)

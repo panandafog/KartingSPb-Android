@@ -17,6 +17,9 @@ internal class DebugReport(private val sdk: Int) {
         appendLine("State: " + (board.state ?: "unknown"))
         appendLine("Disconnected: " + board.disconnected + ", fresh: " + board.fresh(now))
         appendLine("Frame age (s): " + (now - board.received).coerceAtLeast(0) / 1000)
+        board.latestTiming?.let { appendLine("Timing age (s): " + (now - it.at).coerceAtLeast(0) / 1000) }
+        appendLine("Order: " + (board.ranking ?: "unknown") + ", layout: " + (board.configuration != null) +
+            ", pit lane count: " + board.pitlaneKarts.size)
         appendLine("Race ID present: " + !board.raceID.isNullOrBlank() + ", identified: " + identified)
         appendLine("Drivers: " + board.rows.size + ", with kart: " + board.rows.count { it.kart != null })
         appendLine("With last lap: " + board.rows.count { it.last != null })

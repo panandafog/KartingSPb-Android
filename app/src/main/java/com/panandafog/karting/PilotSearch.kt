@@ -9,7 +9,43 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+internal fun LazyListScope.directoryTools(book: PilotBook, scope: CoroutineScope, searchArchive: Boolean,
+                                         searchClub: Boolean) {
+    val directory = book.directoryRankings
+    if (searchClub && directory.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+    if (searchClub && directory.partial && !directory.loading) item {
+        TextButton({ scope.launch { book.loadDirectory(refresh = true) } }) {
+            Text(stringResource(R.string.pilot_historical_retry))
+        }
+    }
+    if (!searchArchive || book.club == Club.PRIMO) return
+    item(key = "public-rosters") {
+        val archive = book.rosters
+        Column {
+            if (archive.loading) {
+                if (archive.total > 0) Caption(stringResource(R.string.pilot_deep_progress, archive.checked, archive.total))
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                TextButton(archive::stop) { Text(stringResource(R.string.pilot_stop)) }
+            } else {
+                if (archive.failed) {
+                    Caption(stringResource(R.string.pilot_deep_failure))
+                    TextButton({ scope.launch { archive.search(book::includeArchive, retry = true) } }) {
+                        Text(stringResource(R.string.retry))
+                    }
+                }
+                if (!archive.complete && (!archive.failed || archive.started)) {
+                    TextButton({ scope.launch { archive.search(book::includeArchive) } }, enabled = !book.loading) {
+                        Text(stringResource(if (archive.started) R.string.pilot_deep_more else R.string.pilot_deep_search))
+                    }
+                } else if (archive.complete && !archive.failed) Caption(stringResource(R.string.pilot_deep_complete))
+            }
+        }
+    }
+}
 
 // Keep the club feed independent of SQLite and query changes. A refreshed history can
 // replace a cached one, but an outage must still leave the saved finishes searchable.

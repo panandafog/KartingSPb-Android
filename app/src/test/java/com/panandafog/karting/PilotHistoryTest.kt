@@ -22,6 +22,9 @@ class PilotHistoryTest {
     @Test fun noOwnerDataLeaksToWinnersOrNamesakes() {
         val win = pilotHistory(pilot, emptyList(), listOf(race), emptyMap(), emptyList()).single()
         check(win.position == 1 && win.best == null && win.box == race)
+        check(win.sharedLabel(pilot) == R.string.pilot_winner_race)
+        check(win.sharedLabel(pilot.copy(me = true)) == null)
+        check(win.copy(box = race.copy(winnerPersonId = "234")).sharedLabel(pilot) == R.string.pilot_common_race)
         check(pilotHistory(pilot.copy(person = "234"), emptyList(), listOf(race), emptyMap(), emptyList()).isEmpty())
         val result = pilotHistory(pilot.copy(me = true), emptyList(),
             listOf(race.copy(winnerPersonId = "234")), emptyMap(), emptyList()).single()
@@ -80,5 +83,17 @@ class PilotHistoryTest {
             <a href="/tracks/premium/drivers/21">Driver</a>"""
         val (heats, next) = Club.PREMIUM.listedHeats(21, day, day + 86400, page)
         check(next == null && heats.single().id == 11L)
+    }
+
+    @Test fun pilotHistoryKeepsTheExactKartLinkEvenForADecoratedTitle() {
+        fun kart(track: String): PilotHeat {
+            val html = """<h2>Driver</h2><table><tbody><tr><td><a href="/tracks/premium/heats/12">Heat</a></td>
+                <td><a href="/tracks/$track/karts/17">Kart 017</a></td>
+                <td>32.500</td><td>Jan 1, 10:00</td></tr></tbody></table>"""
+            val data = checkNotNull(NativeArchive.profile(html.encodeToByteArray(), 21L, Club.PREMIUM.key))
+            return PilotProfile.decode(JSONObject(data.decodeToString())).heats.single()
+        }
+        check(kart("premium").kartId == 17L)
+        check(kart("revo").kartId == null)
     }
 }

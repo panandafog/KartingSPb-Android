@@ -62,6 +62,9 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
         runCatching { PilotRow.decode(JSONObject(it)) }.getOrNull()
     })
     private val seeds = linkedMapOf<Long, PilotRow>()
+    private var archiveDirty = false
+    val rosters = ArchiveRosters(context.cacheDir, club)
+    val directoryRankings = DirectoryRankings(club)
     private val facts = linkedMapOf<Pair<Long, Long>, JSONObject>()
     private val lock = Mutex()
     private val loadLock = Mutex()
@@ -104,6 +107,7 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
         return owner?.person
     }
     private var records: String? = null
+    private var recordsAt = 0L
     // Both ranking tabs share these results. Replacing the signed-in book clears them.
     val leaderboard = Snapshots<Int, List<BoxRank>>(3, budget = 6000, weight = { it.size })
     private val periods = mutableMapOf<Int, String>()
@@ -187,6 +191,42 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
         null
     }
 
+    suspend fun includeArchive(pilots: List<PilotRow>) = lock.withLock {
+        for (row in pilots) {
+            val id = row.id ?: continue
+            val known = seeds[id]
+            if (known == null || (known.alias == null && !row.alias.isNullOrBlank())) {
+                add(known?.copy(alias = row.alias) ?: row)
+                archiveDirty = true
+            }
+        }
+        if (archiveDirty) rebuild()
+    }
+
+    suspend fun loadDirectory(refresh: Boolean = false) {
+        val session = target ?: return
+        var settings: String? = null
+        val now = System.currentTimeMillis() / 1000
+        val cached = buildMap {
+            if (now - recordsAt in 0 until 600) records?.let { put(DirectoryWindow.ALL, it) }
+            if (leaderboard[14] != null) periods[14]?.let { put(DirectoryWindow.FORTNIGHT, it) }
+            if (leaderboard[1] != null) periods[1]?.let { put(DirectoryWindow.TODAY, it) }
+        }
+        optional(R.string.box_ranking) {
+            directoryRankings.load(now, refresh, cached, read = { slice, cutoff ->
+                checkSearchScope()
+                val config = settings ?: account.directorySettings(session).also { settings = it }
+                checkSearchScope()
+                account.directoryRecords(session, config, slice, cutoff)
+            }) {
+                lock.withLock {
+                    checkSearchScope()
+                    rebuild()
+                }
+            }
+        }
+    }
+
     suspend fun load(older: Boolean = false, refresh: Boolean = false, ranking: List<Record>? = null) = loadLock.withLock {
         if (loaded && !older && !refresh) return@withLock
         val cursor = if (older) next ?: return@withLock else null
@@ -194,13 +234,10 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
         unavailable = emptySet()
         try {
             optional(R.string.public_archive) {
-                val page = withContext(Dispatchers.IO) {
-                    val url = club.requests.archive(0, cursor, publicCatalog = true).url
-                    val html = PublicReads.load(club, url).decodeToString()
-                    JSONObject(club.directory(JSONObject().put("operation", "recent").put("html", html).put("cursor", cursor)))
-                }
-                page.getJSONArray("rows").objects().map(PilotRow::decode).forEach { add(it) }
-                next = page.optLong("next").takeIf { it > 0 }
+                val page = club.publicPilotPage(cursor)
+                page.rows.forEach { add(it) }
+                next = page.next
+                if (!older) rosters.latest(page)
             }
             if (!older) {
                 optional(R.string.rankings) {
@@ -209,7 +246,10 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
                 lock.withLock { rebuild() }
                 if (target != null) {
                     optional(R.string.profile) { account.member(target) }?.let { owner = PilotRow(null, it.personId, it.name, it.alias) }
-                    optional(R.string.box_ranking) { account.rankings(target) }?.let { records = it }
+                    optional(R.string.box_ranking) { account.rankings(target) }?.let {
+                        records = it
+                        recordsAt = System.currentTimeMillis() / 1000
+                    }
                     optional(R.string.mine) {
                         val raw = account.personalHistory(target)
                         personalRaces = withContext(Dispatchers.Default) { PersonalResults.history(club.key, raw) }
@@ -327,7 +367,8 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
                 }
             }.orEmpty()
             if (account.sessionScope(club) !== revision) return@withTimeoutOrNull
-            val available = raceRecords.values.flatten() + periods.values + indexRecords + listOfNotNull(records) + earlier
+            val available = raceRecords.values.flatten() + periods.values + indexRecords + listOfNotNull(records) +
+                directoryRankings.lapRecords() + directoryRankings.supplementary() + earlier
             val links = optionalPortraitEvidence {
                 verifiedHistory(club, lookup, remaining, available) { start ->
                     visitLock.withLock {
@@ -430,7 +471,9 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
         val input = choices.json().put("operation", "directory").put("signedIn", signedIn)
             .put("rows", JSONArray((seeds.values + members.values + favorites + listOfNotNull(selected)).map { it.json() }))
             .put("raceRecords", JSONArray(raceRecords.values.flatten() + indexRecords))
-            .put("periodRecords", JSONArray(periods.values))
+            .put("periodRecords", JSONArray((periods.values + directoryRankings.lapRecords())
+                .filterNot { it == records }.distinct()))
+            .put("supplementaryRecords", JSONArray(directoryRankings.supplementary()))
             .put("facts", JSONArray(facts.values.toList())).put("owner", owner?.json())
             .put("selected", selected?.json()).put("records", records).put("history", history)
         val (pilots, recordsWithoutId) = withContext(Dispatchers.IO) {
@@ -447,6 +490,7 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
         }
         rows = pilots
         unidentified = recordsWithoutId
+        archiveDirty = false
     }
 
     suspend fun link(archive: PilotRow, member: PilotRow): Boolean = lock.withLock {
@@ -524,7 +568,7 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
     }
 
     suspend fun search(all: List<PilotRow>, query: String) = withContext(Dispatchers.Default) {
-        club.filterPilots(all, query)
+        club.matchPilotHistory(all, query, rosters.names)
     }
 
     suspend fun setFavorite(row: PilotRow, favorite: Boolean) = lock.withLock {

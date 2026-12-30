@@ -194,6 +194,7 @@ private struct Profile: Encodable {
         let name: String
         let date: String
         let kart: String?
+        let kartID: Int?
         let milliseconds: Int
         let timestamp: Double?
     }
@@ -212,7 +213,8 @@ private struct Profile: Encodable {
             let heat = result.heat
             let date = heat.time.isEmpty ? result.when : heat.date + "  " + heat.time
             return Heat(id: heat.id, name: heat.name, date: date,
-                        kart: result.counterpartName, milliseconds: result.lapTime, timestamp: result.date?.timeIntervalSince1970)
+                        kart: result.counterpartName, kartID: result.counterpart?.kind == .kart ? result.counterpart?.id : nil,
+                        milliseconds: result.lapTime, timestamp: result.date?.timeIntervalSince1970)
         }
     }
 }

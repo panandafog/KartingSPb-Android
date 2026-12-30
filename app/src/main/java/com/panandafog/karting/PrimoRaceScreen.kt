@@ -2,17 +2,20 @@ package com.panandafog.karting
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 
 @Composable
-internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -> Unit) {
+internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -> Unit) = key(heat.id) {
     val owner = account.ranking?.value("memberID")
     var retry by remember { mutableIntStateOf(0) }
     var standings by remember { mutableStateOf<List<PrimoStanding>?>(null) }
@@ -20,11 +23,15 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
     var failed by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<PrimoParticipant?>(null) }
     var linked by remember { mutableStateOf<PrimoStanding?>(null) }
-    var analysis by remember { mutableStateOf<RaceAnalysis?>(null) }
+    var analysis by rememberSaveable(heat.id) { mutableStateOf<RaceAnalysis?>(null) }
+    var chosen by rememberSaveable(heat.id) { mutableStateOf<IntArray?>(null) }
+    var comparing by rememberSaveable(heat.id) { mutableStateOf(false) }
     val results = remember { mutableStateMapOf<Int, Driver?>() }
     val errors = remember { mutableStateMapOf<Int, Boolean>() }
     val available = roster.orEmpty().filter { it.available }
     val mine = available.singleOrNull { it.member != null && it.member == owner }
+    val picks = chosen ?: listOfNotNull(mine?.id).toIntArray()
+    val comparison = if (analysis != null && comparing) available.filter { it.id in picks } else emptyList()
     LaunchedEffect(heat.id, retry) {
         failed = false
         if (standings == null) {
@@ -40,9 +47,13 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
     }
 
     // Only fetch the current driver until another row or the comparison is requested.
-    LaunchedEffect(roster, selected, analysis, retry) {
-        val pending = listOfNotNull(selected, mine) + if (analysis != null) available else emptyList()
-        for (pilot in pending.distinctBy { it.id }) {
+    LaunchedEffect(roster, selected, mine, analysis, comparison, retry) {
+        val pending = when {
+            analysis != null -> comparison
+            selected != null -> listOfNotNull(selected)
+            else -> listOfNotNull(mine)
+        }
+        for (pilot in pending) {
             if (pilot.id in results || pilot.id in errors) continue
             try {
                 results[pilot.id] = account.laps(heat.id, pilot)
@@ -123,22 +134,36 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
         return if (kart != null) result.copy(kart = kart) else result
     }
     analysis?.let { page ->
-        DetailPage(stringResource(page.title), { analysis = null }) {
-            val participants = available.mapNotNull { pilot -> withKart(pilot)?.let { pilot to it } }
+        DetailPage(stringResource(page.title), { comparing = false; analysis = null }) {
+            if (roster == null) {
+                if (failed) PrimoRetry(::reload) else LoadingRows()
+                return@DetailPage
+            }
+            if (!comparing) {
+                PrimoComparisonPicker(available, mine, picks, page, { chosen = it }) {
+                    chosen = picks
+                    comparing = true
+                }
+                return@DetailPage
+            }
+            val participants = comparison.mapNotNull { pilot -> withKart(pilot)?.let { pilot to it } }
             val drivers = participants.map { it.second }
-            val loading = available.any { it.id !in results && it.id !in errors }
+            val loading = comparison.any { it.id !in results && it.id !in errors }
             fun participant(driver: Driver) = participants.firstOrNull { it.second === driver }?.first
             val avatar: @Composable (Driver, Modifier) -> Unit = { driver, modifier ->
                 PrimoAvatar(account.directory, participant(driver)?.member, driver.name, modifier)
             }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Caption(stringResource(R.string.primo_laps_loaded, drivers.size, available.size))
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Caption(stringResource(R.string.primo_laps_loaded, drivers.size, comparison.size)) }
+                    TextButton({ comparing = false }) { Text(stringResource(R.string.primo_change_drivers)) }
+                }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (errors.isNotEmpty()) PrimoRetry(::reload)
+                if (comparison.any { it.id in errors }) PrimoRetry(::reload)
             }
             when (page) {
                 RaceAnalysis.CHARTS -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    val slots = available.indices.filter { results[available[it].id] != null }
+                    val slots = available.indices.filter { available[it].id in picks && results[available[it].id] != null }
                     if (drivers.isNotEmpty()) LapChart(drivers, slots) { index, modifier -> avatar(drivers[index], modifier) }
                     else if (!loading) Caption(stringResource(R.string.primo_unavailable))
                 }
@@ -146,6 +171,7 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
                     val byPace = drivers.filter { it.pace != null }.sortedBy { it.pace?.median }
                     if (byPace.size > 1) PaceList(byPace, { participant(it) === mine }, avatar) {
                         selected = participant(it)
+                        comparing = false
                         analysis = null
                     } else if (!loading) Text(stringResource(R.string.comparison_hint), Modifier.padding(16.dp))
                 }
@@ -167,5 +193,34 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
     }
     linked?.let { row ->
         PrimoPilotPage(account, requireNotNull(row.link), row.name) { linked = null }
+    }
+}
+
+@Composable
+internal fun PrimoComparisonPicker(available: List<PrimoParticipant>, mine: PrimoParticipant?, picks: IntArray,
+                                   page: RaceAnalysis, change: (IntArray) -> Unit, confirm: () -> Unit) {
+    val count = available.count { it.id in picks }
+    val all = count == available.size
+    val minimum = if (page == RaceAnalysis.PACE) 2 else 1
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Caption(stringResource(R.string.primo_choose_for_laps))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton({ change(if (all) intArrayOf() else available.map { it.id }.toIntArray()) }) {
+                    Text(stringResource(if (all) R.string.deselect_all else R.string.select_all))
+                }
+                Button(confirm, enabled = count >= minimum) {
+                    Text(stringResource(page.title) + " · " + count)
+                }
+            }
+            if (minimum == 2 && count < minimum) Caption(stringResource(R.string.primo_need_two))
+        }
+        items(available, key = { it.id }) { pilot ->
+            val checked = pilot.id in picks
+            val title = if (pilot == mine) pilot.name + " · " + stringResource(R.string.you) else pilot.name
+            Entry(title, pilot.best, { Checkbox(checked, onCheckedChange = null) },
+                { pilot.rank?.let { Caption("№ $it") } },
+                Modifier.toggleable(checked, role = Role.Checkbox) { change(picks.toggling(pilot.id)) })
+        }
     }
 }

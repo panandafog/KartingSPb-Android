@@ -142,8 +142,9 @@ private fun PilotBody(row: PilotRow, initialPeriod: String, initialStart: Long?)
         }
         items(races, key = { it.key }) { race ->
             Entry(race.title.ifBlank { stringResource(R.string.race) }, race.best, {}, {
-                Caption(listOfNotNull(race.date, race.position?.let { "P$it" },
-                    race.kart?.let { stringResource(R.string.kart, it) }).joinToString(" · "))
+                Caption(listOfNotNull(race.date, race.position?.let { "P$it" }).joinToString(" · "))
+                race.sharedLabel(row)?.let { Caption(stringResource(it)) }
+                (race.archive?.kartId?.toString() ?: race.kart)?.let { KartLink(it) }
                 diagnostics()?.Source(when {
                     race.archive != null && race.box != null -> Provider.ARCHIVE_AND_BOX
                     race.archive != null -> Provider.ARCHIVE

@@ -13,6 +13,36 @@ import org.junit.runner.RunWith
 class ProfileAnalyticsTest {
     private val track = Club.PREMIUM
 
+    @Test fun archivedParticipantsAndLiveMetadataSurviveTheArm64Bridge() {
+        val roster = track.decodeRoster(710, """{"id":710,"drivers":[{"id":17,"name":"Pilot","display_name":"Рысь"}]}""")
+        val data = RosterIndex().apply { record(710, roster) }.snapshot()
+        val restored = RosterIndex().apply { restore(data) }
+        check(track.filterPilots(restored.rows, "рысь").single().id == 17L)
+        val current = PilotRow(17, null, "Updated")
+        check(track.matchPilotHistory(listOf(current), "рысь", restored.rows) == listOf(current))
+        check(restored.rows.none { it.person != null })
+        val html = """<h2>Pilot</h2><table><tbody><tr><td><a href="/tracks/premium/heats/710">Heat</a></td>
+            <td><a href="/tracks/premium/karts/4">Kart 04</a></td><td>32.500</td><td>Jan 1, 10:00</td></tr></tbody></table>"""
+        val bytes = checkNotNull(NativeArchive.profile(html.encodeToByteArray(), 17L, track.key))
+        check(PilotProfile.decode(org.json.JSONObject(bytes.decodeToString())).heats.single().kartId == 4L)
+        TimingStream(track.key, direct = false).use { stream ->
+            val board = checkNotNull(stream.apply("""{"id":710,"mode":1,"elapsed":62000,"pitlaneKarts":[5,8]}"""))
+            check(board.pitlaneKarts == listOf(5, 8) && board.ranking == LiveOrder.BEST_LAP)
+            check(board.progressReading(board.received)?.value == "1:02")
+            check(stream.apply("""{"id":711}""")!!.pitlaneKarts.isEmpty())
+        }
+    }
+
+    @Test fun historicalLeaderboardAndPointsUseSeparateDataOnDevice() = runBlocking {
+        val data = DirectoryRankings(track)
+        val record = """[{"position":1,"participant":"Pilot","personId":123,"score":"30.210","kart":"7","date":"1970-01-01T00:00:00Z"}]"""
+        data.load(100_000_000L, false, emptyMap(), { slice, _ ->
+            if (slice.points) record.replace("123", "234") else record
+        }) {}
+        check(!data.partial && data.best("123")[DirectoryWindow.YEAR]?.ms == 30210)
+        check(data.best("234").isEmpty() && data.supplementary().isNotEmpty())
+    }
+
     @Test fun lookupDistinguishesNamesFromArchiveAndClubNumbers() {
         val known = PilotRow(52, null, "Рысь")
         val member = PilotRow(null, "52", "Другой")

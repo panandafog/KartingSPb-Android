@@ -105,14 +105,23 @@ internal fun PilotDirectoryList(page: PilotList, initialQuery: String, choosingF
     var query by rememberSaveable(book, page, initialQuery) { mutableStateOf(initialQuery) }
     val favorites = page == PilotList.FAVORITES
     val request = LocalPageRefresh.current
-    LaunchedEffect(book, favorites, request) {
-        if (request?.running == true) request.track { book.load(refresh = true) }
-        else if (!favorites) book.load()
+    val clubSearch = !favorites && book.signedIn && LocalPreferBox.current
+    LaunchedEffect(book, favorites, request, clubSearch) {
+        if (request?.running == true) request.track {
+            book.load(refresh = true)
+            if (clubSearch) book.loadDirectory(refresh = true)
+        } else if (!favorites) {
+            book.load()
+            if (clubSearch) book.loadDirectory()
+        }
+    }
+    LaunchedEffect(book, favorites) {
+        if (!favorites) book.rosters.restore(book::includeArchive)
     }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     var matches by remember(book, page, query) { mutableStateOf<List<PilotRow>?>(null) }
-    LaunchedEffect(book, query, book.rows, favorites) {
+    LaunchedEffect(book, query, book.rows, favorites, book.rosters.names) {
         if (query.isNotBlank()) delay(120)
         matches = book.search(if (favorites) book.rows.filter { it.favorite } else book.rows, query)
     }
@@ -144,12 +153,13 @@ internal fun PilotDirectoryList(page: PilotList, initialQuery: String, choosingF
         if (!favorites && matches != null) pilotSearchActions(book, query, matches.orEmpty(), { direct ->
             if (choosingFavorite) preview = direct.id else choose(direct)
         }) { search = true }
+        if (!favorites) directoryTools(book, scope, query.isNotBlank() || book.rosters.loading, clubSearch)
         if (missing > 0) item {
             Caption(stringResource(R.string.protocol_partial, missing))
             TextButton({ retry++ }) { Text(stringResource(R.string.retry)) }
         }
         if (matches?.isEmpty() == true && unidentified.isEmpty() && extra.isEmpty() && protocols?.loading != true && missing == 0 &&
-            (favorites || (!book.loading && archivePilotId(query) == null))) item {
+            (favorites || (!book.loading && !book.directoryRankings.loading && !book.rosters.loading && archivePilotId(query) == null))) item {
             Caption(stringResource(if (favorites && query.isBlank()) R.string.empty_favorites else R.string.empty))
         }
         items(matches.orEmpty(), key = { it.key }) { row ->
@@ -180,7 +190,7 @@ internal fun PilotDirectoryList(page: PilotList, initialQuery: String, choosingF
             }
         }
         if (!favorites && book.loading) item { LoadingRows(if (book.rows.isEmpty() && unidentified.isEmpty()) 5 else 1) }
-        else if (!favorites && book.next != null) item {
+        else if (!favorites && query.isBlank() && book.next != null) item {
             TextButton(onClick = { scope.launch { book.load(older = true) } }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.older_pilots))
             }

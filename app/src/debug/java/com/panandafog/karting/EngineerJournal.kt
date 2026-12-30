@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.content.edit
 import java.time.Instant
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal class EngineerJournal(context: Context) : EngineerLogSink {
     private val prefs = context.getSharedPreferences("engineer-diagnostics", Context.MODE_PRIVATE)
     private val audio = context.getSystemService(AudioManager::class.java)
+    private val power = context.getSystemService(PowerManager::class.java)
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     private val entries = MutableStateFlow(prefs.getString("events", null)?.lineSequence()
@@ -25,9 +27,11 @@ internal class EngineerJournal(context: Context) : EngineerLogSink {
     private var lastPacket = prefs.getLong("packet", 0)
     private var storedAt: Long? = null
     private var lastTick: Long? = null
+    private var nextSample = 0L
 
     @Synchronized override fun resetMonitor() {
         lastTick = null
+        nextSample = 0L
         decisions.clear()
     }
 
@@ -37,6 +41,10 @@ internal class EngineerJournal(context: Context) : EngineerLogSink {
             if (now - previous >= 10_000) event("Monitor gap=${now - previous}ms")
         }
         lastTick = now
+        if (now >= nextSample) {
+            nextSample = now + 15_000L
+            decision("environment", "Device " + environment())
+        }
     }
 
     @Synchronized override fun packet(received: Long, phase: BoxPhase?, rows: Int, disconnected: Boolean) {
@@ -64,18 +72,29 @@ internal class EngineerJournal(context: Context) : EngineerLogSink {
         }
     }
 
-    override fun audio(message: String) {
+    private fun audioState(): String {
         // Older devices report all available outputs, including inactive ones.
-        val info = try {
+        return try {
             val devices = if (Build.VERSION.SDK_INT >= 33) audio.getAudioDevicesForAttributes(attributes)
                 else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asList()
             val types = devices.map { output(it.type) }.distinct().joinToString(",").ifEmpty { "none" }
             val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             val route = if (Build.VERSION.SDK_INT >= 33) "route" else "available"
-            "$route=$types volume=$volume/$max"
+            "$route=$types volume=$volume/$max muted=${audio.isStreamMute(AudioManager.STREAM_MUSIC)} mode=${audio.mode}"
         } catch (_: RuntimeException) { "route=unknown" }
-        event("Audio $message ${if (RaceAssistant.visible) "foreground" else "background"} $info")
+    }
+
+    override fun audio(message: String) {
+        event("Audio $message ${if (RaceAssistant.visible) "foreground" else "background"} ${audioState()}")
+    }
+
+    // No audio focus request or sound is needed to diagnose output and idle restrictions.
+    fun environment(): String {
+        val state = try {
+            "screen=${power.isInteractive} save=${power.isPowerSaveMode} idle=${power.isDeviceIdleMode}"
+        } catch (_: RuntimeException) { "power=unknown" }
+        return "${audioState()} $state"
     }
 
     @Synchronized fun clear() {
@@ -89,6 +108,7 @@ internal class EngineerJournal(context: Context) : EngineerLogSink {
     @Synchronized fun report(): String = buildString {
         appendLine("Race engineer · UTC · Android ${Build.VERSION.SDK_INT} · ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         appendLine("Last timing packet: " + if (lastPacket > 0) time.format(Instant.ofEpochMilli(lastPacket)) else "none")
+        appendLine("Current: " + environment())
         append(entries.value.joinToString("\n"))
     }
 
