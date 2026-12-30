@@ -56,6 +56,7 @@ internal class PrimoDirectory(private val account: PrimoAccount, val owner: Stri
     }
 
     suspend fun resolve(driver: Driver): String? = searchLock.withLock {
+        if (driver.anonymous) return null
         val config = account.ranking ?: return null
         val member = names.load(driver.name) {
             val page = account.page(PrimoRecognition.search(config, driver.name), 1)

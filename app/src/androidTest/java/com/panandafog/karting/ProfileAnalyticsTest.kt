@@ -43,6 +43,21 @@ class ProfileAnalyticsTest {
         check(data.best("234").isEmpty() && data.supplementary().isNotEmpty())
     }
 
+    @Test fun primoWithoutDriverNamesKeepsKartLapsOnArm64() {
+        val html = """<h1>Заезд</h1><p class="session-sub">Track — <time datetime="2026-01-03T08:30:00.000Z"></time></p>
+            <h2>Final classification</h2><div><table>
+            <tr><th>Pos.</th><th>Kart</th><th>Driver</th><th>Best lap</th></tr>
+            <tr><td>1</td><td>7</td><td> </td><td>29.105</td></tr>
+            <tr><td>2</td><td>9</td><td></td><td>30.206</td></tr></table></div>"""
+        val replay = """{"frames":[{"rows":[
+            {"kart_no":"9","driver":null,"last_lap":"30.206","laps":3},
+            {"kart_no":"7","last_lap":"29.105","laps":2}]}]}"""
+        val rows = Primo.parseResults(18, html, replay)
+        check(rows.map { it.name } == listOf("#7", "#9"))
+        check(rows.map { it.laps.single().milliseconds } == listOf(29105, 30206))
+        check(rows.all { it.anonymous } && PrimoRecognition.searchable(rows, emptyMap()).isEmpty())
+    }
+
     @Test fun lookupDistinguishesNamesFromArchiveAndClubNumbers() {
         val known = PilotRow(52, null, "Рысь")
         val member = PilotRow(null, "52", "Другой")

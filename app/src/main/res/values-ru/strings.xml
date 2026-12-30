@@ -599,4 +599,5 @@
     <string name="select_all">Выбрать всех</string>
     <string name="deselect_all">Снять выбор</string>
     <string name="primo_need_two">Для сравнения темпа выберите хотя бы двух пилотов.</string>
+    <string name="primo_anonymous_results">Круги без имени пилота сгруппированы по номеру карта. После смены карта лучший круг в итогах может отличаться от покруговки.</string>
 </resources>

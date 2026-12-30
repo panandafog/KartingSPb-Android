@@ -60,6 +60,42 @@ class PrimoTest {
         check(!older.has("url") && older.getJSONArray("rows").getJSONObject(0).getInt("count") == 1)
     }
 
+    @Test fun anonymousPrimoRowsPreserveTimesWithoutCreatingProfiles() {
+        val unnamed = """<tr><td>1</td><td>12</td><td></td><td>29.030</td></tr>"""
+        val named = """<tr><td>2</td><td>10</td><td>A</td><td>30.001</td></tr>"""
+        fun grid(rows: String) = """<div><table><thead><tr><th>Pos.</th><th>Kart</th><th>Driver</th><th>Best lap</th></tr></thead>
+            <tbody>$rows</tbody></table></div>"""
+        fun heat(rows: String) = "<h1>Race</h1>$date<h2>Final classification</h2>" + grid(rows)
+        val replay = """{"frames":[{"rows":[
+            {"kart_no":"12","driver":null,"last_lap":"29.030","position":1,"s2":"9.007","laps":2},
+            {"kart_no":"10","driver":"A","last_lap":"30.001","position":2,"laps":1},
+            {"kart_no":"11","last_lap":"28.111","position":1,"laps":1}]}]}"""
+        val drivers = Primo.parseResults(18, heat(unnamed + named), replay)
+        val driver = drivers.single { it.kart == "12" }
+        check(driver.name == "#12" && driver.publicId == null && driver.person == null)
+        val lap = driver.laps.single()
+        check(lap.milliseconds == 29030 && lap.number == 2 && lap.sectors[1] == 9007)
+        check(drivers.single { it.kart == "10" }.laps.single().milliseconds == 30001)
+        check(PrimoRecognition.searchable(drivers, emptyMap()) == setOf("2"))
+        val duplicate = Primo.parseResults(18, heat(unnamed + unnamed), replay)
+        check(duplicate.size == 2 && duplicate.all { it.laps.isEmpty() })
+        val mixed = Primo.parseResults(18, heat(unnamed + named.replace(">10<", ">12<")), replay)
+        check(mixed.all { it.laps.isEmpty() })
+        val conflict = replay.replace("\"kart_no\":\"10\"", "\"kart_no\":\"12\"")
+        check(Primo.parseResults(18, heat(unnamed), conflict).single().laps.isEmpty())
+        val restart = """{"frames":[{"rows":[{"kart_no":"12","last_lap":"29.030","laps":2}]},
+            {"rows":[{"kart_no":"12","last_lap":"28.500","laps":1}]}]}"""
+        check(Primo.parseResults(18, heat(unnamed), restart).single().laps.isEmpty())
+        check(Primo.parseResults(18, heat(unnamed), null).single().best == "29.030")
+        val history = """<h3><a href="/en/results/primo-karting/18">Race</a></h3>$date""" + grid(unnamed + named)
+        val raw = checkNotNull(NativeArchive.parse(history.encodeToByteArray(), 0, club.key, 0, false))
+        val race = org.json.JSONObject(raw.decodeToString()).getJSONArray("races").getJSONObject(0)
+        check(race.getInt("count") == 2)
+        check(race.getJSONObject("primo").getJSONArray("rows").objects().mapNotNull { it.value("name") } == listOf("A"))
+        val runs = Primo.kartPage(1700000000, history).getJSONArray("runs").objects().map(::PrimoKartRun)
+        check(runs.single { it.kart == 12 }.let { it.pilot == null && it.time == 29030 })
+    }
+
     @Test fun apexFramesAndPollingAreScoped() {
         check(club.requests.subscription.isEmpty())
         check(club.requests.socket().url.host == "live-data.apex-timing.com")

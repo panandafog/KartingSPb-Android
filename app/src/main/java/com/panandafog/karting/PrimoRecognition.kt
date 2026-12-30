@@ -22,6 +22,7 @@ internal object PrimoRecognition {
 
     // A replay can be revised after the list was loaded. Recheck the actual row.
     fun member(race: Race, members: Map<String, String>, driver: Driver): String? {
+        if (driver.anonymous) return null
         val id = members[driver.position] ?: return null
         val row = race.primo?.getJSONArray("rows")?.objects()?.singleOrNull { it.value("position") == driver.position }
         return id.takeIf { row?.value("name") == driver.name && row.value("bestLap") == driver.best &&
@@ -31,7 +32,7 @@ internal object PrimoRecognition {
     // A published classification may only include a subset of the member IDs.
     fun searchable(drivers: List<Driver>, known: Map<String, String>): Set<String> =
         drivers.filter { driver ->
-            driver.position !in known && driver.best != null && driver.position.toIntOrNull() != null &&
+            !driver.anonymous && driver.position !in known && driver.best != null && driver.position.toIntOrNull() != null &&
                 driver.name.isNotBlank() && drivers.count { it.position == driver.position } == 1 &&
                 drivers.count { it.name.trim().equals(driver.name.trim(), true) } == 1
         }.map { it.position }.toSet()
@@ -45,6 +46,7 @@ internal object PrimoRecognition {
         personal("lookup", JSONObject().put("nickname", name).put("page", page)).value("member")
 
     fun confirms(driver: Driver, profile: JSONObject): Boolean {
+        if (driver.anonymous) return false
         val row = JSONObject().put("name", driver.name).put("position", driver.position)
             .put("kart", driver.kart).put("bestLap", driver.best)
         val times = JSONArray()

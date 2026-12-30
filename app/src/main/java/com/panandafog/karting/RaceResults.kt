@@ -147,7 +147,9 @@ internal fun LazyListScope.driverRows(
             driver.laps.isEmpty() && !driver.details.hasData && driver.gap == null && driver.nickname == null &&
             (driver.profilePerson(book?.ownerPerson) == null || driver.publicId != null)) openProfile(driver) else ({ open(driver) })
     val avatar: @Composable (Driver, Modifier) -> Unit = { driver, modifier ->
-        if (primo != null) primo.Avatar(driver, modifier)
+        if (driver.anonymous) Icon(painterResource(R.drawable.ic_karting), null, modifier,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        else if (primo != null) primo.Avatar(driver, modifier)
         else DriverAvatar(driver, modifier)
     }
     val bestColors = PaceColors(drivers.mapNotNull { displayedLap(it.best) })
@@ -155,6 +157,9 @@ internal fun LazyListScope.driverRows(
     val podium = podiumOrder(drivers) { it.position }
     if (podium.isNotEmpty()) item {
         RacePodium(podium, bestColors, Driver::name, Driver::best, ::action, avatar)
+    }
+    if (source == Provider.KART_CENTER && drivers.any { it.anonymous }) item {
+        Caption(stringResource(R.string.primo_anonymous_results))
     }
     raceSummary(drivers)
     val comparison = drivers.filter { it.pace != null }.sortedBy { it.pace?.order }
@@ -185,9 +190,9 @@ internal fun LazyListScope.driverRows(
         Entry(title, driver.best, {
             Text(driver.position, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold,
                 modifier = Modifier.widthIn(min = 32.dp))
-            if (primo != null) primo.Avatar(driver) else avatar(driver, Modifier.padding(end = 12.dp).size(36.dp))
+            if (primo != null && !driver.anonymous) primo.Avatar(driver) else avatar(driver, Modifier.padding(end = 12.dp).size(36.dp))
         }, {
-            val kart = driver.kart?.let { stringResource(R.string.kart, it) }
+            val kart = driver.kart?.takeUnless { driver.anonymous }?.let { stringResource(R.string.kart, it) }
             val count = driver.count?.let { stringResource(R.string.laps, it) }
             Caption(listOfNotNull(kart, count, driver.gap?.let { resultGapLabel(it, count != null) }).joinToString("  ·  "))
             if (primo != null && showProfile != null && driver.laps.isNotEmpty()) {

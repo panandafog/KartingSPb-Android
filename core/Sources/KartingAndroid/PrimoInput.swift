@@ -47,7 +47,7 @@ struct PrimoInput: Decodable {
             return try encoder.encode(sources)
         case .results:
             guard let heat, heat > 0, let html else { throw ArchiveError.format }
-            let details = try PrimoArchiveParser.results(html, id: heat, replay: replay.map { Data($0.utf8) })
+            let details = try PrimoPublicArchive(html).results(id: heat, replay: replay)
             return try encoder.encode(RaceReport(details))
         case .records:
             var groups = widget.map(PrimoRecordsParser.parseWidget) ?? []
@@ -97,7 +97,7 @@ struct PrimoInput: Decodable {
         }
         guard let start, start > 0 else { throw ArchiveError.format }
         let date = Date(timeIntervalSince1970: start)
-        let page = try html.map { try PrimoArchiveParser.sessions($0, before: cursor, from: date) } ?? []
+        let page = try html.map { try PrimoArchiveParser.sessions(PrimoPublicArchive($0).html, before: cursor, from: date) } ?? []
         let next = page.last.map { Int($0.start.timeIntervalSince1970) }
         let url = html == nil || next != nil ? PrimoArchiveParser.historyURL(before: next, from: date) : nil
         var accumulated = samples ?? []
@@ -108,7 +108,8 @@ struct PrimoInput: Decodable {
                 let heat = result.heat
                 accumulated.append(Sample(kart: kart.id.id, heat: heat.id, time: result.lapTime))
                 runs.append(Run(kart: kart.id.id, heat: heat.id, time: result.lapTime, name: heat.name,
-                                date: heat.date, clock: heat.time, pilot: result.counterpartName, configuration: heat.configuration))
+                                date: heat.date, clock: heat.time, pilot: PrimoPublicArchive.pilot(result.counterpartName),
+                                configuration: heat.configuration))
             }
         }
         let rows = Dictionary(grouping: accumulated, by: \.kart).compactMap { number, results -> Kart? in

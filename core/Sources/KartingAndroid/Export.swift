@@ -6,7 +6,7 @@ private struct Race: Encodable {
     let name, date, time: String
     let count: Int?
     let configuration: String?
-    var primo: PrimoArchiveIdentity?
+    var primo: PrimoPublicArchive.Identity?
 }
 
 struct DisplayFact: Encodable {
@@ -124,7 +124,8 @@ private func result(_ driver: DriverResult) -> Driver {
     return Driver(rowID: driver.id, crew: driver.crew, bestNumber: driver.bestLapNumber,
                   facts: driver.facts.map(DisplayFact.init), stints: stints,
                   bestKart: driver.kartForBestLap, nickname: driver.nickname,
-                  person: ActivityBoxPilotIdentity.id(driver.activityBoxPersonID), publicID: driver.profile?.id, position: driver.position, name: driver.name, kart: driver.kart, best: driver.bestLap,
+                  person: ActivityBoxPilotIdentity.id(driver.activityBoxPersonID), publicID: driver.profile?.id,
+                  position: driver.position, name: PrimoPublicArchive.pilot(driver.name) ?? "", kart: driver.kart, best: driver.bestLap,
                   count: driver.laps, gap: driver.leaderGap,
                   average: (averages.last ?? points.first).map { ArchiveTime.formatted($0.milliseconds) }, laps: laps)
 }
@@ -138,12 +139,12 @@ private func parse(_ html: String, track: RaceTrack, id: Int, cursor: Int?, kart
     if id == 0 {
         let page: ArchivePage
         if track == .primo {
-            let sessions = try PrimoArchiveParser.sessions(html, before: cursor)
+            let sessions = try PrimoArchiveParser.sessions(PrimoPublicArchive(html).html, before: cursor)
             page = PrimoArchiveParser.history(sessions: sessions, before: cursor)
             let races = sessions.map { session in
                 let heat = session.heat
                 return Race(id: heat.id, name: heat.name, date: heat.date, time: heat.time,
-                            count: heat.driverCount, configuration: heat.configuration, primo: PrimoArchiveIdentity(session))
+                            count: heat.driverCount, configuration: heat.configuration, primo: PrimoPublicArchive.Identity(session))
             }
             return try JSONEncoder().encode(History(races: races, next: page.nextCursor))
         } else if kartChrono {
@@ -158,7 +159,7 @@ private func parse(_ html: String, track: RaceTrack, id: Int, cursor: Int?, kart
     }
     let details: HeatDetails
     if track == .primo {
-        details = try PrimoArchiveParser.results(html, id: id, replay: nil)
+        details = try PrimoPublicArchive(html).results(id: id, replay: nil)
     } else if kartChrono {
         let heat = HeatSummary(id: id, name: "", date: "", time: "", driverCount: nil, configuration: nil, source: .kartChronoArchive)
         let url = TimingRoutes.kartChronoResults(id)
