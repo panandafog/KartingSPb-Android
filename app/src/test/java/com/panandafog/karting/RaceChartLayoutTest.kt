@@ -92,6 +92,24 @@ class RaceChartLayoutTest {
         }
     }
 
+    @Test fun primoLeaderGapIsIndependentOfTheCompletedLapCount() {
+        val lap = Lap(7, "28.341", "P1", null, true, 28341, details = LapDetails(gap = "Lap 12"))
+        val leader = Driver("1", "", "4", lap.time, 7, "Lap 13", null, listOf(lap), anonymous = true)
+        val second = leader.copy(position = "2", kart = "9", gap = "1 Lap", laps = emptyList())
+        screen({ LazyColumn { driverRows(listOf(leader, second), source = Provider.KART_CENTER) {} } }) {
+            check(has(activity.getString(R.string.laps, 7)) && has("Lap 13"))
+            check(has(activity.resources.getQuantityString(R.plurals.gap_laps, 1, 1).replace(' ', '\u00a0')))
+        }
+        screen({
+            LazyColumn {
+                driverFacts(leader)
+                item { Caption(lapNotes(lap)) }
+            }
+        }) {
+            check(has("Lap 13") && has("Lap 12"))
+        }
+    }
+
     @Test fun comparisonWaitsForConfirmationAndKeepsTheChosenParticipants() {
         fun pilot(id: Int) = PrimoParticipant(org.json.JSONObject().put("id", id).put("memberID", "m$id").put("name", "Driver $id"))
         val pilots = listOf(pilot(11), pilot(13), pilot(17))

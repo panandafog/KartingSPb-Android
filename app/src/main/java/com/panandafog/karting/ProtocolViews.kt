@@ -107,7 +107,7 @@ private fun protocolLabel(raw: String): String {
 private fun FactRow(fact: ResultFact) {
     val value = when (fact.label) {
         "Направление", "Зачёт", "Погода" -> protocolLabel(fact.value)
-        "До лидера", "Интервал" -> resultGapLabel(fact.value, true) ?: return
+        "До лидера", "Интервал" -> resultGapLabel(fact.value)
         "Формат" -> fact.value.replace("Гонка", stringResource(R.string.race))
             .replace("Тайм-аттак", stringResource(R.string.report_attack))
             .replace("Квалификация", stringResource(R.string.report_qualifying))
@@ -206,9 +206,9 @@ internal fun LazyListScope.driverFacts(driver: Driver) {
 internal fun lapNotes(lap: Lap, includeKart: Boolean = true, includeGaps: Boolean = true): String {
     val info = lap.live
     val details = lap.details
-    val gap = details.gap?.let { resultGapLabel(it, true) } ?: info?.gap?.let { "+" + lapTime(it) }
+    val gap = details.gap?.let { resultGapLabel(it) } ?: info?.gap?.let { "+" + lapTime(it) }
         ?: info?.gapLaps?.let { pluralStringResource(R.plurals.gap_laps, it, it) }
-    val interval = details.interval?.let { resultGapLabel(it, true) } ?: info?.interval?.let { "+" + lapTime(it) }
+    val interval = details.interval?.let { resultGapLabel(it) } ?: info?.interval?.let { "+" + lapTime(it) }
         ?: info?.intervalLaps?.let { pluralStringResource(R.plurals.gap_laps, it, it) }
     val notes = listOfNotNull(info?.kart?.takeIf { includeKart }?.let { stringResource(R.string.kart, it) },
         gap?.takeIf { includeGaps }?.let { stringResource(R.string.to_leader) + " " + it },
