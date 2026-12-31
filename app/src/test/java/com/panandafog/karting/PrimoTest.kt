@@ -72,7 +72,7 @@ class PrimoTest {
             {"kart_no":"11","last_lap":"28.111","position":1,"laps":1}]}]}"""
         val drivers = Primo.parseResults(18, heat(unnamed + named), replay)
         val driver = drivers.single { it.kart == "12" }
-        check(driver.name == "#12" && driver.publicId == null && driver.person == null)
+        check(driver.name.isEmpty() && driver.anonymous && driver.publicId == null && driver.person == null)
         val lap = driver.laps.single()
         check(lap.milliseconds == 29030 && lap.number == 2 && lap.sectors[1] == 9007)
         check(drivers.single { it.kart == "10" }.laps.single().milliseconds == 30001)

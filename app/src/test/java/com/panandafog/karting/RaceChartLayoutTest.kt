@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.snapshots.Snapshot
@@ -70,6 +71,26 @@ class RaceChartLayoutTest {
             }
         }
     }, verify)
+
+    @Test fun anonymousPrimoResultsUseKartNumbersInRussian() = checkKartLabels("Карт №12")
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h800dp-xhdpi")
+    fun anonymousPrimoResultsUseKartNumbersInEnglish() = checkKartLabels("Kart #12")
+
+    private fun checkKartLabels(label: String) {
+        val lap = Lap(1, "29.030", "P1", null, true, 29030)
+        val kart = Driver("1", "", "12", lap.time, 1, null, null, listOf(lap), anonymous = true)
+        val podium = listOf(kart, kart.copy(position = "2", kart = "8"), kart.copy(position = "3", kart = "3"))
+        screen({ LazyColumn { driverRows(podium, source = Provider.KART_CENTER) {} } }) {
+            check(has(label) && has(activity.getString(R.string.primo_anonymous_results)))
+            check(!has(activity.getString(R.string.pilot_profile)))
+        }
+        chart(listOf(kart, kart.copy(position = "2", kart = "7", name = "Blue", anonymous = false))) {
+            check(has(label) && !has("$label · #12") && !has("#12 · #12"))
+            check(has("Blue · #7"))
+        }
+    }
 
     @Test fun comparisonWaitsForConfirmationAndKeepsTheChosenParticipants() {
         fun pilot(id: Int) = PrimoParticipant(org.json.JSONObject().put("id", id).put("memberID", "m$id").put("name", "Driver $id"))

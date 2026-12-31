@@ -31,7 +31,9 @@ import kotlin.math.roundToInt
 
 private typealias ChartAvatar = @Composable (Int, Modifier) -> Unit
 
+@Composable
 private fun Driver.chartLabel(lap: Lap? = null): String {
+    if (anonymous) return resultLabel()
     // A missing number on a recorded crossing can mean a kart change.
     val number = if (lap?.live != null) lap.live.kart else kart
     return listOfNotNull(name.takeIf { it.isNotBlank() }, number?.let(::kartKey)?.let { "#$it" })

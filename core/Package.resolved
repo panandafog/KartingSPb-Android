@@ -1,13 +1,13 @@
 {
-  "originHash" : "61d910d2338b23a3f39f31addec76356e0e9bb52880e56ee3387dbd77c78b720",
+  "originHash" : "384b6b6791e3de03c453679b837502b7e36b3b9ffca8e3dbc458d290b24ee909",
   "pins" : [
     {
       "identity" : "kartingcore",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/panandafog/KartingCore.git",
       "state" : {
-        "revision" : "9fbf37e8865041eac530d1a97497b21e0829983c",
-        "version" : "0.20.1"
+        "revision" : "2a2b1fec3f42aaaf62023c654c3986162bb56f7e",
+        "version" : "0.20.2"
       }
     }
   ],

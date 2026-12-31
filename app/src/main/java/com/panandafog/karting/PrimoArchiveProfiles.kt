@@ -50,8 +50,9 @@ internal class PrimoLinks(
     private val select: (String, String) -> Unit,
     private val searchable: Set<String>
 ) {
-    fun mine(driver: Driver) = members[driver.position] == directory.owner
-    fun open(driver: Driver): (() -> Unit)? = members[driver.position]?.let { id -> { select(id, driver.name) } }
+    fun mine(driver: Driver) = !driver.anonymous && members[driver.position] == directory.owner
+    fun open(driver: Driver): (() -> Unit)? =
+        if (driver.anonymous) null else members[driver.position]?.let { id -> { select(id, driver.name) } }
 
     @Composable
     fun Resolve(driver: Driver) {

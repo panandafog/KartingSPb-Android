@@ -53,7 +53,7 @@ class ProfileAnalyticsTest {
             {"kart_no":"9","driver":null,"last_lap":"30.206","laps":3},
             {"kart_no":"7","last_lap":"29.105","laps":2}]}]}"""
         val rows = Primo.parseResults(18, html, replay)
-        check(rows.map { it.name } == listOf("#7", "#9"))
+        check(rows.map { it.kart } == listOf("7", "9") && rows.all { it.name.isEmpty() })
         check(rows.map { it.laps.single().milliseconds } == listOf(29105, 30206))
         check(rows.all { it.anonymous } && PrimoRecognition.searchable(rows, emptyMap()).isEmpty())
     }

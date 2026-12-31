@@ -159,7 +159,7 @@ internal fun LazyListScope.raceSummary(drivers: List<Driver>) {
                 if (fastestFact != null) FactRow(fastestFact)
                 else if (fastest != null) {
                     val number = fastest.details.bestNumber?.let { stringResource(R.string.lap) + " " + it }
-                    FactRow(ResultFact("Лучший круг", fastest.name, listOfNotNull(fastest.best, number).joinToString(" · ")))
+                    FactRow(ResultFact("Лучший круг", fastest.resultLabel(), listOfNotNull(fastest.best, number).joinToString(" · ")))
                 }
                 facts.filterNot { it.label == "Лучший круг" }.forEach { FactRow(it) }
                 metadata.forEach { FactRow(it) }

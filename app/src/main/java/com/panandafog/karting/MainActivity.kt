@@ -264,7 +264,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                 } else {
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Caption("${stringResource(model.club.title)}  ·  ${race.date}  ·  ${race.time}")
-                        Text(driver?.name ?: race.name, style = MaterialTheme.typography.titleLarge,
+                        Text(driver?.resultLabel() ?: race.name, style = MaterialTheme.typography.titleLarge,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -405,7 +405,7 @@ internal fun Caption(value: String) {
 @Composable
 internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: PrimoLinks? = null,
                       chartAvatar: (@Composable (Modifier) -> Unit)? = null) {
-    primo?.Resolve(driver)
+    if (!driver.anonymous) primo?.Resolve(driver)
     val book = LocalPilots.current
     val person = driver.profilePerson(book.ownerPerson)
     val archiveId = driver.publicId ?: person?.let { id -> book.rows.singleOrNull { it.person == id }?.id }
@@ -453,6 +453,7 @@ internal fun LapTable(driver: Driver, profile: ((Long) -> Unit)? = null, primo: 
             Text(stringResource(R.string.chart_single), style = MaterialTheme.typography.titleMedium)
             LapChart(listOf(driver)) { _, modifier ->
                 when {
+                    driver.anonymous -> Icon(painterResource(R.drawable.ic_karting), null, modifier, tint = colors.onSurfaceVariant)
                     chartAvatar != null -> chartAvatar(modifier)
                     primo != null -> primo.Avatar(driver, modifier)
                     else -> DriverAvatar(driver, modifier)
