@@ -75,7 +75,7 @@ object Archive {
             }
             val name = row.getString("name")
             val kart = row.text("kart")
-            Driver(row.optString("position", "–"), name.ifBlank { kart?.let { "#$it" } ?: "–" }, kart,
+            Driver(row.optString("position", "–"), name, kart,
                 row.text("best"), row.count(), row.text("gap"), row.text("average"), laps, row.optLong("publicID").takeIf { it > 0 },
                 row.text("bestKart"), row.text("nickname"), row.optBoolean("personal"), row.value("person"),
                 DriverPace.from(row), DriverDetails.decode(row, report), anonymous = name.isBlank())

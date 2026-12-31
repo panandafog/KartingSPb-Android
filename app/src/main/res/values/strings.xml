@@ -12,6 +12,7 @@
     <string name="drivers">Drivers · %1$d</string>
     <string name="laps">Laps · %1$d</string>
     <string name="kart">Kart %1$s</string>
+    <string name="kart_with_number">Kart #%1$s</string>
     <string name="position">Pos.</string>
     <string name="lap">Lap</string>
     <string name="time">Time</string>

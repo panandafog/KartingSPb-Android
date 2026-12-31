@@ -25,6 +25,13 @@ private val leaderLap = Regex("Lap +([0-9]+)", RegexOption.IGNORE_CASE)
 private val lapsBehind = Regex("[+]?([0-9]+) +Laps?", RegexOption.IGNORE_CASE)
 
 @Composable
+internal fun Driver.resultLabel(): String = when {
+    !anonymous -> name
+    kart != null -> stringResource(R.string.kart_with_number, kart)
+    else -> "–"
+}
+
+@Composable
 internal fun resultGapLabel(raw: String, hasLapCount: Boolean): String? {
     val gap = raw.trim()
     val lap = leaderLap.matchEntire(gap)?.groupValues?.get(1)
@@ -42,7 +49,7 @@ internal fun <T> podiumOrder(rows: List<T>, rank: (T) -> String?): List<T> =
 
 @Composable
 internal fun <T> RacePodium(
-    podium: List<T>, colors: PaceColors, name: (T) -> String, best: (T) -> String?,
+    podium: List<T>, colors: PaceColors, name: @Composable (T) -> String, best: (T) -> String?,
     action: (T) -> (() -> Unit)?, avatar: @Composable (T, Modifier) -> Unit
 ) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
@@ -98,7 +105,7 @@ internal fun PaceList(
         item { Caption(stringResource(R.string.comparison_hint)) }
         items(drivers) { driver ->
             val pace = requireNotNull(driver.pace)
-            val title = if (mine(driver)) driver.name + " · " + stringResource(R.string.you) else driver.name
+            val title = driver.resultLabel() + if (mine(driver)) " · " + stringResource(R.string.you) else ""
             Entry(title, lapTime(pace.median), { avatar(driver, Modifier.padding(end = 12.dp).size(36.dp)) }, {
                 // Primo serves each driver separately, with no cross-driver gap.
                 val delta = pace.median - requireNotNull(drivers.first().pace).median
@@ -156,9 +163,9 @@ internal fun LazyListScope.driverRows(
     if (BuildConfig.DEBUG) item { diagnostics()?.Results(LocalPilots.current.club, source, drivers) }
     val podium = podiumOrder(drivers) { it.position }
     if (podium.isNotEmpty()) item {
-        RacePodium(podium, bestColors, Driver::name, Driver::best, ::action, avatar)
+        RacePodium(podium, bestColors, { it.resultLabel() }, Driver::best, ::action, avatar)
     }
-    if (source == Provider.KART_CENTER && drivers.any { it.anonymous }) item {
+    if (source == Provider.KART_CENTER && drivers.any { it.anonymous && it.laps.isNotEmpty() }) item {
         Caption(stringResource(R.string.primo_anonymous_results))
     }
     raceSummary(drivers)
@@ -185,7 +192,7 @@ internal fun LazyListScope.driverRows(
         }
     }
     items(drivers) { driver ->
-        val title = if (mine(driver)) driver.name + " · " + stringResource(R.string.you) else driver.name
+        val title = driver.resultLabel() + if (mine(driver)) " · " + stringResource(R.string.you) else ""
         val showProfile = openProfile(driver)
         Entry(title, driver.best, {
             Text(driver.position, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold,

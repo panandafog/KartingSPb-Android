@@ -84,11 +84,11 @@ internal fun PrimoRaceScreen(account: PrimoAccount, heat: PrimoHeat, close: () -
             val podium = podiumOrder(mobile) { it.rank }
             val webPodium = podiumOrder(rows) { it.rank }
             if (podium.isNotEmpty()) item {
-                RacePodium(podium, colors, PrimoParticipant::name, PrimoParticipant::best, { pilot ->
+                RacePodium(podium, colors, { it.name }, PrimoParticipant::best, { pilot ->
                     if (pilot.available) ({ selected = pilot }) else null
                 }) { pilot, modifier -> PrimoAvatar(account.directory, pilot.member, pilot.name, modifier) }
             } else if (webPodium.isNotEmpty()) item {
-                RacePodium(webPodium, colors, PrimoStanding::name, PrimoStanding::best, { row ->
+                RacePodium(webPodium, colors, { it.name }, PrimoStanding::best, { row ->
                     if (row.link != null) ({ linked = row }) else null
                 }) { row, modifier -> PrimoAvatar(account.directory, row.link, row.name, modifier) }
             }
