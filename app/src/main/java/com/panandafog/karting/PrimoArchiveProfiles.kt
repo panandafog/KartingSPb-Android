@@ -25,17 +25,14 @@ internal fun PrimoAvatar(directory: PrimoDirectory?, id: String?, name: String) 
 @Composable
 internal fun PrimoAvatar(directory: PrimoDirectory?, id: String?, name: String,
                          modifier: Modifier, open: (() -> Unit)? = null) {
-    val bitmap by key(directory, id) {
-        produceState<android.graphics.Bitmap?>(null) {
-            if (directory != null && id != null) {
-                delay(180)
-                value = optionalPrimo { directory.thumbnail(id) }
-            }
+    val image = if (directory == null || id == null) null else key(directory, id) {
+        rememberPortrait {
+            delay(180)
+            optionalPrimo { directory.thumbnail(id) }
         }
     }
     val shape = modifier.clip(CircleShape)
     val profile = stringResource(R.string.pilot_profile)
-    val image = bitmap
     Surface(modifier = if (open != null) shape.clickable(onClickLabel = profile, onClick = open) else shape,
         color = MaterialTheme.colorScheme.surfaceVariant) {
         if (image != null) Image(image.asImageBitmap(), null, contentScale = ContentScale.Crop)
@@ -58,7 +55,7 @@ internal class PrimoLinks(
     fun Resolve(driver: Driver) {
         val rank = driver.position
         if (rank !in searchable || rank in members) return
-        LaunchedEffect(directory, driver, members) {
+        LaunchedEffect(directory, driver, members, LocalPageRefresh.current) {
             delay(250)
             val id = optionalPrimo { directory.resolve(driver) } ?: return@LaunchedEffect
             if (id !in members.values) members[rank] = id

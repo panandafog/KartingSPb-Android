@@ -126,6 +126,30 @@ internal class BoxSessions(
         }
     }
 
+    suspend fun portrait(target: BoxClub, person: String, download: (JSONObject) -> ByteArray = api::portrait): ByteArray {
+        val revision = scope(target.key)
+        checkAccount(target, revision)
+        // A multi-page history or ranking read may hold the club lock for seconds.
+        // A known picture route needs no network access to prepare the request.
+        val snapshot = sessions[target]?.data
+        val call = if (snapshot?.getJSONObject("routes")?.has("person.picture") == true) {
+            withContext(Dispatchers.Default) { target.step("portrait", snapshot, person = person) }
+        } else {
+            authorized(target, { api.portraitRequest(it, person) }) { it }
+        }
+        checkAccount(target, revision)
+        val bytes = try {
+            withContext(Dispatchers.IO) { download(call) }
+        } catch (e: Rejected) {
+            checkAccount(target, revision)
+            if (e.status != 401) throw e
+            // Retry under the session lock so only one request can renew an expired session.
+            authorized(target, { download(api.portraitRequest(it, person)) }) { it }
+        }
+        checkAccount(target, revision)
+        return bytes
+    }
+
     private fun dropSession(target: BoxClub) {
         pendingRenewals.remove(target)
         sessions.remove(target)

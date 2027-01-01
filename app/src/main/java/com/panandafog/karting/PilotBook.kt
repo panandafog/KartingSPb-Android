@@ -6,10 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.runtime.*
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
@@ -612,33 +611,42 @@ internal class PilotBook(context: Context, val club: Club, val account: BoxAccou
 
     fun cachedPortrait(person: String): Bitmap? = photos[person]
 
-    // A podium and a standings row can request the same photo in the same frame.
+    // A thumbnail and a full-size portrait share the same compressed original.
     private val photoLocks = Array(32) { Mutex() }
-    private val photoSlots = Semaphore(4)
+    private val portraitRequests = PortraitRequests<Pair<String, Boolean>, Bitmap?>(account.viewModelScope, 4)
 
-    suspend fun portrait(person: String, full: Boolean = false): Bitmap? =
-        photoLocks[Math.floorMod(person.hashCode(), photoLocks.size)].withLock {
-            if (!full) photos[person]?.let { return@withLock it }
-            val revision = portraitRevision
-            val bytes = originals[person] ?: downloadPortrait(person) ?: return@withLock photos[person]
-            val image = withContext(Dispatchers.Default) { decodePilotPhoto(bytes, full) }
-            if (revision != portraitRevision || image == null) return@withLock photos[person]
-            originals[person] = bytes
-            if (!full) photos[person] = image
-            image
+    suspend fun portrait(person: String, full: Boolean = false): Bitmap? {
+        if (!signedIn) return null
+        checkSearchScope()
+        if (!full) photos[person]?.let { return it }
+        return portraitRequests.load(person to full) {
+            photoLocks[Math.floorMod(person.hashCode(), photoLocks.size)].withLock {
+                checkSearchScope()
+                if (!full) photos[person]?.let { return@withLock it }
+                val revision = portraitRevision
+                val bytes = originals[person] ?: downloadPortrait(person) ?: return@withLock photos[person]
+                val image = withContext(Dispatchers.Default) { decodePilotPhoto(bytes, full) }
+                checkSearchScope()
+                if (revision != portraitRevision || image == null) return@withLock photos[person]
+                originals[person] = bytes
+                if (!full) photos[person] = image
+                image
+            }
         }
+    }
 
     private suspend fun downloadPortrait(person: String): ByteArray? {
         val session = target ?: return null
         if ((missingPhotos.get(person) ?: 0L) > android.os.SystemClock.elapsedRealtime()) return null
         val bytes = try {
-            photoSlots.withPermit { account.portrait(session, person) }
+            account.portrait(session, person)
         } catch (e: CancellationException) { throw e }
         catch (_: Rejected) { return null }
         catch (_: IOException) {
             // A temporary connection failure is not proof that the pilot has no photo.
             delay(500)
-            try { photoSlots.withPermit { account.portrait(session, person) } }
+            checkSearchScope()
+            try { account.portrait(session, person) }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { return null }
         } catch (_: Exception) { return null }

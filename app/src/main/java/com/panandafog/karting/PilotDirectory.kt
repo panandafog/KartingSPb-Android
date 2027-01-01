@@ -42,14 +42,13 @@ internal fun PilotAvatar(row: PilotRow, large: Boolean = false) {
 
 @Composable
 internal fun pilotPhoto(person: String?, full: Boolean = true): android.graphics.Bitmap? {
+    if (person == null) return null
     val book = LocalPilots.current
-    val bitmap by key(book, person, full, book.portraitRevision) {
-        val cached = remember { person?.let(book::cachedPortrait) }
-        produceState(cached) {
-            if ((cached == null || full) && person != null) value = book.portrait(person, full) ?: cached
-        }
+    return key(book, person, full, book.portraitRevision) {
+        val cached = remember { book.cachedPortrait(person) }
+        if (cached != null && !full) cached
+        else rememberPortrait(cached) { book.portrait(person, full) }
     }
-    return bitmap
 }
 
 @Composable

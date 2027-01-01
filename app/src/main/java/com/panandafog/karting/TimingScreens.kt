@@ -252,11 +252,7 @@ internal fun LivePanel(club: Club, primo: PrimoAccount, account: () -> Unit) {
         }
         items(data.rows, key = { it.id }) { row ->
             val personal = mine === row
-            val person = row.person ?: when {
-                personal && book.ownerPerson != null -> book.ownerPerson
-                row.publicId != null -> book.rows.singleOrNull { it.id == row.publicId }?.person
-                else -> portraits[LivePortrait(row)]
-            }
+            val person = row.portraitPerson(if (personal) book.ownerPerson else null, book.rows, portraits)
             val name = if (personal) row.name + " · " + stringResource(R.string.you) else row.name
             fun selection() = LiveDriverResult(DisplayTarget(club, data, row), person)
             LiveDriverCard(row, name, scales, Modifier.lapFill(row, lapClock, now), avatar = {

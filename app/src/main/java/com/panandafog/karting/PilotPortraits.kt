@@ -1,5 +1,6 @@
 package com.panandafog.karting
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -7,6 +8,22 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
+
+// Call inside a key scoped to the club, account and pilot. A failed request can
+// resume on a page refresh or foreground transition without reloading successful rows.
+@Composable
+internal fun rememberPortrait(preview: Bitmap? = null, retry: Int = 0, load: suspend () -> Bitmap?): Bitmap? {
+    var image by remember { mutableStateOf<Bitmap?>(null) }
+    if (image == null) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(lifecycle, LocalPageRefresh.current, retry) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                if (image == null) image = load()
+            }
+        }
+    }
+    return image ?: preview
+}
 
 internal suspend fun <T> optionalPortraitEvidence(load: suspend () -> T): T? = try {
     load()
@@ -157,6 +174,16 @@ internal suspend fun verifiedHistory(
 
 internal data class LivePortrait(val id: String, val name: String, val kart: String?, val best: Int?, val person: String?) {
     constructor(row: LiveRow) : this(row.id, row.name, row.kart, row.best, row.person)
+}
+
+internal fun LiveRow.portraitPerson(
+    owner: String?, pilots: List<PilotRow>, portraits: Map<LivePortrait, String>
+): String? {
+    person?.let { return it }
+    owner?.let { return it }
+    // A public archive ID alone doesn't mean the club profile is already linked.
+    if (publicId != null) pilots.singleOrNull { it.id == publicId }?.person?.let { return it }
+    return portraits[LivePortrait(this)]
 }
 
 internal fun livePortraitLinks(club: Club, start: Long, keys: List<LivePortrait>, records: List<String>): Map<LivePortrait, String> {

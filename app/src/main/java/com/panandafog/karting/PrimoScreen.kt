@@ -1,6 +1,5 @@
 package com.panandafog.karting
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -124,7 +123,6 @@ private fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Strin
     var profile by remember(scope, linked) { mutableStateOf(scope?.profilePages?.get(PrimoProfileKey(linked))) }
     var refreshing by remember(scope, linked) { mutableStateOf(true) }
     val card = remember(scope, linked) { PrimoCardState() }
-    var avatar by remember(scope, linked) { mutableStateOf<Bitmap?>(null) }
     var failed by remember(scope, linked) { mutableStateOf(false) }
     LaunchedEffect(scope, linked, refresh) {
         failed = false
@@ -138,10 +136,10 @@ private fun PrimoProfile(account: PrimoAccount, linked: String?, fallback: Strin
         card.load { account.card() }
     }
     val url = profile?.value("portrait") ?: card.portrait
-    LaunchedEffect(scope, url) {
-        avatar = url?.let { address ->
-            scope?.portraits?.get(address) ?: optionalPrimo { account.portrait(address) }?.also { image ->
-                if (scope != null && scope === account.directory) scope.portraits[address] = image
+    val avatar = if (url == null || scope == null) null else key(scope, linked, url) {
+        rememberPortrait(retry = refresh) {
+            scope.portraits[url] ?: optionalPrimo { account.portrait(url) }?.also { image ->
+                if (scope === account.directory) scope.portraits[url] = image
             }
         }
     }

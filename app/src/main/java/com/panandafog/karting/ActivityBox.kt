@@ -99,8 +99,7 @@ internal class ActivityBox(catalog: JSONObject, private val request: (JSONObject
         val catalogue = request(club.step("catalogue", data))
         val refreshed = club.step("routes", data, catalogue).getJSONObject("session")
         // Older installations may predate the directory and image routes.
-        data.put("routes", refreshed.getJSONObject("routes"))
-        data.put("version", refreshed.getString("version"))
+        replaceRoutes(refreshed)
         return this
     }
 

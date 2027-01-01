@@ -38,13 +38,22 @@ class BoxClub(val key: String, val title: Int, internal val config: JSONObject) 
 }
 
 internal class BoxSession(val club: BoxClub, output: JSONObject, emailCode: String? = null) {
-    val data = output.getJSONObject("session")
+    @Volatile var data = output.getJSONObject("session")
+        private set
     // The session envelope is encrypted as a whole when Remember sign-in is enabled.
     val code = data.value("scannedCode") ?: emailCode?.takeIf { data.has("signInAddress") }
     init { if (data.has("signInAddress") && code != null) data.put("emailCode", code) }
     val license = output.value("license")
     val transfer = output.value("transfer")
     fun has(route: String) = data.getJSONObject("routes").has(route)
+
+    // Visible portraits can read the previous catalogue while a club read refreshes it.
+    // Publish both fields together and leave previously issued snapshots unchanged.
+    fun replaceRoutes(refreshed: JSONObject) {
+        data = JSONObject(data.toString())
+            .put("routes", refreshed.getJSONObject("routes"))
+            .put("version", refreshed.getString("version"))
+    }
 
     companion object {
         fun restore(club: BoxClub, saved: JSONObject): BoxSession {

@@ -1,6 +1,7 @@
 package com.panandafog.karting
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.view.Choreographer
@@ -11,12 +12,19 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.AndroidUiFrameClock
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.semantics.*
 import androidx.core.view.descendants
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -34,6 +42,46 @@ import java.util.concurrent.TimeUnit
 @Config(application = Application::class, sdk = [28, 35], qualifiers = "ru-rRU-w360dp-h800dp-xhdpi")
 class ProfilePeriodLayoutTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test fun missingPortraitsRetryWithoutFlickerOrReusingAnotherPilotsPhoto() {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        val page = mutableStateOf<PageRefresh?>(null)
+        val pilot = mutableStateOf(1)
+        val photo = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888)
+        var loads = 0
+        withLayout({
+            CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalPageRefresh provides page.value) {
+                val id = pilot.value
+                val result = key(id) {
+                    rememberPortrait {
+                        loads++
+                        if (loads == 2 || loads == 4) photo else null
+                    }
+                }
+                Text(if (result === photo) "photo $id" else "initials $id")
+            }
+        }) { _, window ->
+            check(loads == 1 && window.node("initials 1") != null)
+            page.value = PageRefresh(1)
+            settle()
+            check(loads == 2 && window.node("photo 1") != null)
+            page.value = PageRefresh(2)
+            settle()
+            check(loads == 2 && window.node("photo 1") != null)
+            pilot.value = 2
+            settle()
+            check(loads == 3 && window.node("initials 2") != null)
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            settle()
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+            settle()
+            check(loads == 4 && window.node("photo 2") != null)
+            owner.lifecycle.currentState = Lifecycle.State.DESTROYED
+        }
+    }
 
     @Test fun matchingPilotIsShownInBothSourcesAndOpensTheRightProtocol() {
         val store = FinishStore(folder.root, Club.PREMIUM)
