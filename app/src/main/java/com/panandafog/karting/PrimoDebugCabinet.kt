@@ -97,7 +97,7 @@ private class PrimoBrowser(private val log: PrimoCabinetLog) : WebViewClient() {
     @SuppressLint("SetJavaScriptEnabled")
     fun open(view: WebView, headers: List<String>) {
         browser = view
-        // This is the only WebView in the debug APK. On older providers the
+        // This is the only WebView in the app. On older providers the
         // app-private WebView jar is used. It is separate from all native clients.
         val jar = if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             WebViewCompat.setProfile(view, "primo-debug")

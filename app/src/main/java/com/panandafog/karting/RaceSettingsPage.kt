@@ -1,8 +1,12 @@
 package com.panandafog.karting
 
 import android.app.Activity
+import android.os.SystemClock
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
@@ -10,16 +14,32 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 
 @Composable
 internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, updates: AppUpdates,
                               racing: Boolean, close: () -> Unit) {
     var radio by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    MenuSheet(R.string.radio_menu, close) {
+    val tools = activity.application as? Diagnostics
+    val locked = tools?.available == false
+    val taps = remember(locked) { VersionTaps() }
+    val scroll = rememberScrollState()
+    var reveal by remember { mutableStateOf(false) }
+    val observeTouches = if (!locked) Modifier else Modifier.pointerInput(taps) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            taps.touchDown()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { taps.reset() }
+    MenuSheet(R.string.radio_menu, close, observeTouches, scroll) {
         SettingsGroup(R.string.driver_display) {
             Toggle(R.string.display_landscape, settings.landscape, settings::forceLandscape)
             SettingsLink(R.string.layout_racing, stringResource(settings.layout.label)) { editing = false }
@@ -61,9 +81,22 @@ internal fun RaceSettingsPage(activity: Activity, settings: RaceSettings, update
                 Caption(stringResource(R.string.pilot_refresh_help))
             }
         }
-        UpdateSettings(updates, racing)
+        val onVersionClick: (() -> Unit)? = if (!locked) null else ({
+            if (taps.register(SystemClock.elapsedRealtime())) {
+                tools?.unlock()
+                reveal = true
+            }
+        })
+        UpdateSettings(updates, racing, onVersionClick)
         AppInfo(racing || updates.percent != null || updates.pendingInstall)
-        diagnostics()?.Settings(LocalPilots.current.club, close)
+        if (!locked) {
+            tools?.Settings(LocalPilots.current.club, close)
+            if (reveal) LaunchedEffect(Unit) {
+                // Wait for the newly added section to be measured before scrolling to it.
+                withFrameNanos { }
+                try { scroll.animateScrollTo(scroll.maxValue) } finally { reveal = false }
+            }
+        }
         if (radio) RadioSettings { radio = false }
         editing?.let { finish -> LayoutEditor(activity, settings, finish) { editing = null } }
     }

@@ -1,5 +1,8 @@
 <resources>
-    <string name="debug_title">Отладка</string>
+    <string name="debug_title">Настройки диагностики</string>
+    <string name="debug_unlocked">Настройки диагностики появились внизу списка</string>
+    <string name="debug_hide">Скрыть настройки диагностики</string>
+    <string name="debug_log_notice">При включении диагностики журнал инженера сохраняется на устройстве. Если скрыть раздел, журнал удалится.</string>
     <string name="debug_sources">Показывать источники данных</string>
     <string name="debug_source">Источник · %1$s</string>
     <string name="debug_toggle">Показывать опции отладки</string>

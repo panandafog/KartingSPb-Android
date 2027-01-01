@@ -14,9 +14,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import kotlinx.coroutines.*
 
-internal class DebugApplication : Application(), Diagnostics {
-    private val prefs by lazy { getSharedPreferences("debug", MODE_PRIVATE) }
-    private var sources by mutableStateOf(false)
+internal class KartingApplication : Application(), Diagnostics {
+    private val prefs by lazy { getSharedPreferences(if (BuildConfig.DEBUG) "debug" else "release-diagnostics", MODE_PRIVATE) }
+    override var available by mutableStateOf(false)
+        private set
+    override var sources by mutableStateOf(false)
+        private set
     override var enabled by mutableStateOf(false)
         private set
     private var loadingStyle by mutableStateOf(LoadingStyle.SHIMMER)
@@ -28,6 +31,8 @@ internal class DebugApplication : Application(), Diagnostics {
 
     override fun onCreate() {
         super.onCreate()
+        available = BuildConfig.DEBUG || prefs.getBoolean("unlocked", false)
+        if (!available) return
         sources = prefs.getBoolean("sources", false)
         enabled = prefs.getBoolean("enabled", false)
         loadingStyle = LoadingStyle.entries.firstOrNull { it.name == prefs.getString("loadingStyle", null) }
@@ -35,21 +40,46 @@ internal class DebugApplication : Application(), Diagnostics {
         if (enabled) EngineerLog.sink = journal
     }
 
+    override fun unlock() {
+        if (available) return
+        available = true
+        prefs.edit { putBoolean("unlocked", true) }
+        Toast.makeText(this, R.string.debug_unlocked, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun setTools(value: Boolean) {
+        if (!available) return
+        enabled = value
+        EngineerLog.sink = if (value) journal else null
+        if (!value) {
+            dismiss()
+            RaceAssistant.stopDiagnostics()
+        }
+        prefs.edit { putBoolean("enabled", value) }
+    }
+
+    private fun hide() {
+        if (BuildConfig.DEBUG) return
+        setTools(false)
+        sources = false
+        loadingStyle = LoadingStyle.SHIMMER
+        available = false
+        journal.clear()
+        prefs.edit { clear() }
+    }
+
     @Composable
     override fun Settings(club: Club, close: () -> Unit) {
+        if (!available) return
         SettingsGroup(R.string.debug_title) {
             Toggle(R.string.debug_sources, sources) {
                 sources = it
                 prefs.edit { putBoolean("sources", it) }
             }
-            Toggle(R.string.debug_toggle, enabled) {
-                enabled = it
-                if (!it) {
-                    dismiss()
-                    RaceAssistant.active?.takeIf { run -> run.simulation != null }?.end()
-                }
-                EngineerLog.sink = if (it) journal else null
-                prefs.edit { putBoolean("enabled", it) }
+            Toggle(R.string.debug_toggle, enabled, ::setTools)
+            if (!BuildConfig.DEBUG) {
+                TextButton(onClick = ::hide) { Text(stringResource(R.string.debug_hide)) }
+                Caption(stringResource(R.string.debug_log_notice))
             }
             if (enabled) {
                 Caption(stringResource(R.string.debug_help))
@@ -100,7 +130,7 @@ internal class DebugApplication : Application(), Diagnostics {
             scope.launch {
                 try {
                     result = withContext(Dispatchers.IO) {
-                        val api = ActivityBox(this@DebugApplication)
+                        val api = ActivityBox(this@KartingApplication)
                         val venue = api.clubs.single { it.key == club.key }
                         report.catalogue(club, api.guestCatalogue(venue))
                     }

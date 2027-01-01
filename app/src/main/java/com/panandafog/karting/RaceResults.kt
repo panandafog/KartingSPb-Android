@@ -156,10 +156,11 @@ internal fun LazyListScope.driverRows(
         else DriverAvatar(driver, modifier)
     }
     val bestColors = PaceColors(drivers.mapNotNull { displayedLap(it.best) })
-    if (BuildConfig.DEBUG) item { diagnostics()?.Results(LocalPilots.current.club, source, drivers) }
     val podium = podiumOrder(drivers) { it.position }
-    if (podium.isNotEmpty()) item {
-        RacePodium(podium, bestColors, { it.resultLabel() }, Driver::best, ::action, avatar)
+    item {
+        val tools = diagnostics()
+        if (tools != null && (tools.enabled || tools.sources)) tools.Results(LocalPilots.current.club, source, drivers)
+        if (podium.isNotEmpty()) RacePodium(podium, bestColors, { it.resultLabel() }, Driver::best, ::action, avatar)
     }
     if (source == Provider.KART_CENTER && drivers.any { it.anonymous && it.laps.isNotEmpty() }) item {
         Caption(stringResource(R.string.primo_anonymous_results))

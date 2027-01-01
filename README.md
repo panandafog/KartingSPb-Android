@@ -54,9 +54,11 @@ Open Settings for the installed version, project links and the offline privacy p
 
 **Delete app data** asks for confirmation before Android clears storage and closes the app. It signs you out of every club and removes saved codes, local race results, profile links, favorites and settings. Club accounts, server records and files you exported elsewhere remain intact.
 
-### Debug builds
+### Diagnostics
 
-**Settings → Debug options** has separate switches for source labels and diagnostic tools. Both start off. The debug implementation and its resources live in [app/src/debug](app/src/debug).
+In Release, open **Settings** and tap the **Version** row ten times in succession. This reveals **Debug options** at the bottom of Settings. The section is always visible in Debug.
+
+Source labels and diagnostic tools have separate switches. Both start off. The app remembers your choices across launches. **Hide debug options** turns both off, clears the local diagnostic log and hides the section.
 
 - Copy status and counts from Live, Driver Display, account screens and results. Reports omit names, identifiers, times, QR codes, credentials, response bodies and request URLs. Review the clipboard before sharing.
 - Preview the race banner, compare shimmer, pulse, track and system loading indicators or check the selected Activity Box club’s guest catalogue. An advertised route does not guarantee access or data.
@@ -165,7 +167,7 @@ JNI_JDK="$JAVA_HOME" ./gradlew :app:lintRelease :app:assembleRelease :app:bundle
 bash scripts/check-release.sh
 ```
 
-The check verifies the application ID, version, minimum SDK, ARM64 ABI, JNI class name, club configuration and 16 KB alignment. It rejects debug reporting code and the local update feed in release artifacts. Before distributing a build, test the optimized APK on a device and retain the matching `app/build/outputs/mapping/release/mapping.txt` for crash reports. Keep signing keys outside the repository. Regular CI leaves release builds unsigned.
+The check verifies the application ID, version, minimum SDK, ARM64 ABI, JNI class name, club configuration and 16 KB alignment. It verifies that the release APK is non-debuggable, checks for diagnostic reporting in both artifacts and rejects the local update feed. The settings tests run with both Debug and Release build flags. Before distributing a build, test the optimized APK on a device and retain the matching `app/build/outputs/mapping/release/mapping.txt` for crash reports. Keep signing keys outside the repository. Regular CI leaves release builds unsigned.
 
 ### Releasing Android
 

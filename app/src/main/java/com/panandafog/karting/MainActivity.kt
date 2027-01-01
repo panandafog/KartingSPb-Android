@@ -207,6 +207,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                           mine: () -> Unit, settings: () -> Unit, onDockHeight: (Int) -> Unit,
                           widget: WidgetRequest?, profile: () -> Unit) {
     var archive by rememberSaveable { mutableStateOf(false) }
+    val sources = diagnostics()?.takeIf { it.sources }
     val race = model.race
     val driver = model.driver
     val raceBook = if (model.club != Club.PRIMO) LocalPilots.current else null
@@ -322,7 +323,7 @@ private fun ArchiveScreen(model: RacesModel, account: BoxAccount, primo: PrimoAc
                                 }
                                 !archive -> ClubHome(model, account, refresh, homeScroll, links, mine, { archive = true }, openRace)
                                 else -> Results(model.history, historyScroll, model::reload) { races ->
-                                    if (BuildConfig.DEBUG) item { diagnostics()?.Source(model.club.raceSource) }
+                                    if (sources != null) item { sources.Source(model.club.raceSource) }
                                     races.groupBy { it.date }.forEach { (day, rows) ->
                                         item { Text(day, Modifier.padding(top = 12.dp, bottom = 4.dp), color = colors.primary) }
                                         items(rows, key = { it.id }) { row -> RaceEntry(row, links, false, openRace) }

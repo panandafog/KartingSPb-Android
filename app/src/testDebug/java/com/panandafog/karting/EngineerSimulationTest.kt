@@ -8,21 +8,11 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.junit.runners.model.FrameworkMethod
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.internal.bytecode.InstrumentationConfiguration
 import org.robolectric.shadows.ShadowPowerManager
-
-// JNI can be loaded once per JVM. Share the real host bridge across Robolectric SDKs.
-class EngineerRunner(test: Class<*>) : RobolectricTestRunner(test) {
-    override fun createClassLoaderConfig(method: FrameworkMethod): InstrumentationConfiguration =
-        InstrumentationConfiguration.Builder(super.createClassLoaderConfig(method))
-            .doNotAcquireClass(NativeArchive::class.java).build()
-}
 
 @RunWith(EngineerRunner::class)
 @Config(application = Application::class, sdk = [28, 35])

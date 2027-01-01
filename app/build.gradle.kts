@@ -1,3 +1,5 @@
+import com.android.build.api.variant.HostTestBuilder
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -40,8 +42,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        // Verify the settings gesture with the actual Release BuildConfig.
+        variant.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
+    }
+}
+
 dependencies {
-    "debugImplementation"("androidx.webkit:webkit:1.18.0")
+    implementation("androidx.webkit:webkit:1.18.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.3")

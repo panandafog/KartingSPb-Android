@@ -1,5 +1,8 @@
 <resources>
     <string name="debug_title">Debug options</string>
+    <string name="debug_unlocked">Debug options are now available at the bottom of Settings</string>
+    <string name="debug_hide">Hide debug options</string>
+    <string name="debug_log_notice">Enabling diagnostics saves the race engineer log on this device. Hiding this section clears the log.</string>
     <string name="debug_sources">Show data sources</string>
     <string name="debug_source">Source · %1$s</string>
     <string name="debug_toggle">Show debug options</string>

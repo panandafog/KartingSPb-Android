@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** One service owns both the optional wait in Live and the resulting race. */
 internal object RaceAssistant {
     private object SelectedDriver
+    private object NextTestDriver
     class Simulation(val title: String)
     private lateinit var app: Application
     lateinit var speech: RaceSpeech
@@ -156,13 +157,17 @@ internal object RaceAssistant {
     }
 
     fun waitForNextDriver(club: Club, current: Board?): Boolean {
-        if (!BuildConfig.DEBUG) return false
-        return waitForRace(club, SelectedDriver, null, LiveHub.boards(club)) { feed, updates ->
+        if ((app as? Diagnostics)?.enabled != true) return false
+        return waitForRace(club, NextTestDriver, null, LiveHub.boards(club)) { feed, updates ->
             updates.collect { board ->
                 feed.mine = board?.takeIf { it.isNextHeat(current, System.currentTimeMillis()) }
                     ?.let { next -> next.rows.randomOrNull()?.let { DisplayTarget(club, next, it) } }
             }
         }
+    }
+
+    fun stopDiagnostics() {
+        active?.takeIf { it.simulation != null || it.owner === NextTestDriver }?.end()
     }
 
     internal fun waitForRace(club: Club, owner: Any, selection: Long?, boards: Flow<Board>,
@@ -179,7 +184,7 @@ internal object RaceAssistant {
     private fun activate(run: RaceRun) {
         if (run.simulation == null) RaceNotifications.clearResult(app)
         active = run
-        if (BuildConfig.DEBUG) EngineerLog.sink?.resetMonitor()
+        EngineerLog.sink?.resetMonitor()
         engineerEvent { "Session club=${run.club.name} test=${run.simulation != null} selected=${run.selected} waiting=${run.waiting} background=${options.background} notify=${RaceService.canNotify(app)} every=${options.frequency}" }
         if (options.background && !backgroundFailed && RaceService.canNotify(app)) run.startBackground()
     }
@@ -194,8 +199,8 @@ internal object RaceAssistant {
     }
 
     class RaceRun(val id: Long, val club: Club, target: DisplayTarget?, val owner: Any, val selection: Long?) {
-        val simulation = if (BuildConfig.DEBUG) owner as? Simulation else null
-        val selected = owner === SelectedDriver || simulation != null
+        val simulation = owner as? Simulation
+        val selected = owner === SelectedDriver || owner === NextTestDriver || simulation != null
         private var race by mutableStateOf(target?.let(::RaceTracker))
         val waiting get() = race == null
         val tracker get() = checkNotNull(race)
@@ -275,7 +280,7 @@ internal object RaceAssistant {
                     if (elapsed >= nextRefresh) {
                         nextRefresh = elapsed + 1000
                         updatePower()
-                        if (BuildConfig.DEBUG) EngineerLog.sink?.tick()
+                        EngineerLog.sink?.tick()
                         val disconnected = board?.let { !it.fresh(now) } ?: (elapsed > 15_000)
                         if (lost != disconnected) {
                             lost = disconnected
@@ -505,7 +510,7 @@ internal object RaceAssistant {
                     if (finishing) break
                     updatePower()
                     val now = System.currentTimeMillis()
-                    if (BuildConfig.DEBUG) EngineerLog.sink?.tick()
+                    EngineerLog.sink?.tick()
                     val age = now - tracker.board.received
                     if (tracker.missingExpired(now) || age > 120_000 || age < -2000) {
                         engineerEvent { "Tracker timeout age=${age}ms missing=${tracker.missingExpired(now)}" }

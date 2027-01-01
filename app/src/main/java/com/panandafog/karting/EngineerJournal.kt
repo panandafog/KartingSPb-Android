@@ -13,9 +13,10 @@ import java.time.format.DateTimeFormatterBuilder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Debug-only, local and bounded. Suppress repeated decisions, not repeated laps. */
+/** Opt-in, local and bounded. Suppress repeated decisions, not repeated laps. */
 internal class EngineerJournal(context: Context) : EngineerLogSink {
-    private val prefs = context.getSharedPreferences("engineer-diagnostics", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(
+        if (BuildConfig.DEBUG) "engineer-diagnostics" else "release-engineer-diagnostics", Context.MODE_PRIVATE)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val power = context.getSystemService(PowerManager::class.java)
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)

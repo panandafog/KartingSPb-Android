@@ -468,7 +468,7 @@
     <string name="privacy_login">Sign-in and profile</string>
     <string name="privacy_login_body">Sign-in is optional. Your email, code or password goes to the selected service. The app reads the sign-in QR code on your device and sends the sign-in code to the club. Only upload your own profile photo. Keep your sign-in QR code and license images private. They can grant access to your account.</string>
     <string name="privacy_local">On this device</string>
-    <string name="privacy_local_body">Settings, favorites, driver links, the driver index and saved live results can persist between launches. The app also caches images and results. To clear all local data, use Delete app data in Settings.</string>
+    <string name="privacy_local_body">Settings, favorites, driver links, the driver index and saved live results can persist between launches. The app also caches images and results. When you enable diagnostics, it keeps a local race engineer log. You can copy reports and choose whether to share them. To clear all local data, use Delete app data in Settings.</string>
     <string name="privacy_live">Race tracking</string>
     <string name="privacy_live_body">When the app is open, it checks live boards at clubs where it can identify you. With background tracking enabled, a detected race can keep updating in a notification. Race engineer sends the announcements to the speech engine selected on your device. The engine may use a network connection.</string>
     <string name="privacy_external">External services</string>

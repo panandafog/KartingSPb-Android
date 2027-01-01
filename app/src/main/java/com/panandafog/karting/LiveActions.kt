@@ -79,7 +79,7 @@ private fun LiveDriverPicker(club: Club, feed: ClubFeed, primo: PrimoPilot?, act
     MenuSheet(action.title, dismiss) {
         if (voice) {
             val book = LocalPilots.current
-            val debug = BuildConfig.DEBUG && diagnostics()?.enabled == true
+            val debug = diagnostics()?.enabled == true
             val identified = if (club == Club.PRIMO) primo != null else book.identified
             if (identified || debug) SettingsGroup {
                 if (identified) SettingsLink(R.string.radio_wait_for_me) {

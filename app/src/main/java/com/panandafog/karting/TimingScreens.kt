@@ -83,7 +83,7 @@ fun PersonalPanel(account: BoxAccount, club: BoxClub, exit: () -> Unit, initialR
             val selected = race
             when {
                 person != null -> {
-                    if (BuildConfig.DEBUG && selected != null) diagnostics()?.DriverCheck(selected, person)
+                    if (selected != null) diagnostics()?.DriverCheck(selected, person)
                     LapTable(person, openPilot)
                 }
                 selected != null -> {

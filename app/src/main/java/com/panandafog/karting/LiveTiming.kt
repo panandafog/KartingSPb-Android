@@ -269,7 +269,7 @@ internal object LiveHub {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (error: Exception) {
-                        if (BuildConfig.DEBUG && RaceAssistant.active?.let { it.club == club && it.simulation == null } == true) {
+                        if (EngineerLog.sink != null && RaceAssistant.active?.let { it.club == club && it.simulation == null } == true) {
                             engineerDecision("disconnect") { "Timing failure=${error.javaClass.simpleName} retry=5s" }
                         }
                         emit(Board("", emptyList(), null, disconnected = true))

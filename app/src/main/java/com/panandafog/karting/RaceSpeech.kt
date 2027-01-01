@@ -83,7 +83,7 @@ internal class RaceSpeech(private val context: android.app.Application) {
             main.post {
                 if (id != current) return@post
                 if (!allowed()) return@post stop("route changed")
-                if (BuildConfig.DEBUG) playbackStart = SystemClock.elapsedRealtime()
+                if (EngineerLog.sink != null) playbackStart = SystemClock.elapsedRealtime()
                 engineerAudio { "TTS started sample=$preview fallback=$fallback" }
             }
         }
@@ -312,7 +312,7 @@ internal class RaceSpeech(private val context: android.app.Application) {
                 }
                 status = R.string.radio_ready
                 if (pcm != null) {
-                    if (BuildConfig.DEBUG) playbackStart = SystemClock.elapsedRealtime()
+                    if (EngineerLog.sink != null) playbackStart = SystemClock.elapsedRealtime()
                     if (playRecording(attributes, pcm, settings.speed, ::allowed)) {
                         engineerAudio { "Recording done elapsed=${duration()}" }
                     } else {
