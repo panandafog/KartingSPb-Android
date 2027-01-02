@@ -82,6 +82,11 @@ private struct Board: Encodable {
     let title: String
     let phase: String?
     let lastPassing: Double?
+    let lastSession: Double?
+    let observedLap: Bool
+    let ranking: String?
+    let configuration: String?
+    let pitlaneKarts: [Int]
     let yellowLapAt: Double?
     let expiresAt: Double?
     let rows: [Row]
@@ -120,6 +125,11 @@ private struct Board: Encodable {
         phase = direct ? race.flag?.rawValue.uppercased() : nil
         expiresAt = race.timingExpiresAt.map { $0.timeIntervalSince1970 * 1000 }
         lastPassing = (race.lastPassingAt ?? race.lastNewLap).map { $0.timeIntervalSince1970 * 1000 }
+        lastSession = race.lastSessionAt.map { $0.timeIntervalSince1970 * 1000 }
+        observedLap = race.lastPassingAt == nil && race.lastNewLap != nil
+        ranking = race.ranking.map { $0 == .position ? "POSITION" : "BEST_LAP" }
+        configuration = race.configuration
+        pitlaneKarts = race.pitlaneKarts
         // A locally observed lap is not a provider-confirmed yellow passing.
         yellowLapAt = race.yellowLapAt != nil && race.yellowLapAt == race.lastPassingAt ? lastPassing : nil
         let intervals = metrics.intervals.update(race)

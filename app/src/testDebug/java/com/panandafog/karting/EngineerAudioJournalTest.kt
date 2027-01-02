@@ -32,6 +32,7 @@ class EngineerAudioJournalTest {
             check(report.lineSequence().count { "Headphones required" in it } == 1)
             check("Prepare tts" in report && "pinned=true" in report)
             check("Output becoming noisy" in report)
+            check("volume=" in report && "muted=" in report && "screen=" in report && "idle=" in report)
             check("private-" !in report)
         } finally {
             EngineerLog.sink = null

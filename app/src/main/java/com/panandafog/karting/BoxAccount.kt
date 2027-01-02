@@ -17,6 +17,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     internal val schedules = Snapshots<BoxClub, List<ClubDay>>(4)
 
     private fun invalidate(target: BoxClub) {
+        Club.entries.firstOrNull { it.key == target.key }?.let { WidgetStore.invalidate(getApplication(), it) }
         profiles.remove(target)
         historyPages.remove(target)
         schedules.remove(target)
@@ -303,6 +304,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     }
 
     internal fun canRestore(target: BoxClub) = sessions.canRestore(target)
+    internal fun remembered(target: BoxClub) = store.exists(target)
     internal fun signedIn(track: Club) = saved.firstOrNull { it.key == track.key && canRestore(it) }
     internal fun cachedMember(target: BoxClub) = profiles[target]
     internal suspend fun member(target: BoxClub) = profiles.refresh(target) {
@@ -310,6 +312,9 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
     }
     internal suspend fun rankings(target: BoxClub) = read(target) { api.pilotRecords(it).single() }
     internal suspend fun rankings(target: BoxClub, days: Int) = read(target) { api.periodRecords(it, days) }
+    internal suspend fun directorySettings(target: BoxClub) = read(target, api::directorySettings)
+    internal suspend fun directoryRecords(target: BoxClub, settings: String, slice: DirectorySlice, cutoff: Long) =
+        read(target) { api.directoryRecords(it, settings, slice, cutoff) }
     internal suspend fun indexRankings(target: BoxClub, cutoff: Long, plan: Int) =
         read(target) { api.indexRecords(it, cutoff, plan) }
     internal suspend fun raceRankings(target: BoxClub, started: Long) = read(target) { api.pilotRecords(it, started) }
@@ -323,22 +328,7 @@ class BoxAccount(app: Application) : AndroidViewModel(app) {
         return read(target) { api.raceRecords(it, start, end, race, preceding) { context.ensureActive() } }
     }
 
-    // Serialize only session access. The prepared GET has no mutable session data.
-    internal suspend fun portrait(target: BoxClub, person: String): ByteArray {
-        val revision = sessions.scope(target.key)
-        val call = read(target) { api.portraitRequest(it, person) }
-        sessions.checkAccount(target, revision)
-        val bytes = try {
-            withContext(Dispatchers.IO) { api.portrait(call) }
-        } catch (e: Rejected) {
-            sessions.checkAccount(target, revision)
-            if (e.status != 401) throw e
-            // Retry under the session lock so only one request can renew an expired session.
-            read(target) { api.portrait(api.portraitRequest(it, person)) }
-        }
-        sessions.checkAccount(target, revision)
-        return bytes
-    }
+    internal suspend fun portrait(target: BoxClub, person: String) = sessions.portrait(target, person)
 
     suspend fun history(target: BoxClub) = read(target, api::history)
 

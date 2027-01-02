@@ -91,6 +91,13 @@ internal class TimingStream(private val track: String, private val direct: Boole
             actualStart = frame.optLong("actualStart").takeIf { it > 0 },
             localHeatKey = frame.value("localHeatKey"), streamId = stream,
             supportsLapProgress = frame.optBoolean("supportsLapProgress"),
+            ranking = LiveOrder.entries.firstOrNull { it.name == frame.value("ranking") },
+            configuration = frame.value("configuration"),
+            pitlaneKarts = frame.optJSONArray("pitlaneKarts")?.let { karts ->
+                List(karts.length()) { karts.optInt(it) }.filter { it > 0 }.distinct()
+            }.orEmpty(),
+            lastSession = frame.optLong("lastSession").takeIf { it > 0 },
+            observedLap = frame.optBoolean("observedLap"),
             yellowLapAt = frame.optLong("yellowLapAt").takeIf { it > 0 })
     }
 
@@ -262,7 +269,7 @@ internal object LiveHub {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (error: Exception) {
-                        if (BuildConfig.DEBUG && RaceAssistant.active?.let { it.club == club && it.simulation == null } == true) {
+                        if (EngineerLog.sink != null && RaceAssistant.active?.let { it.club == club && it.simulation == null } == true) {
                             engineerDecision("disconnect") { "Timing failure=${error.javaClass.simpleName} retry=5s" }
                         }
                         emit(Board("", emptyList(), null, disconnected = true))

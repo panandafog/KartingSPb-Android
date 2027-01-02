@@ -127,7 +127,8 @@ private struct AccountInput: Decodable {
             if let started {
                 let start = Date(timeIntervalSince1970: started)
                 if let periodEnd {
-                    guard (1.0...1_209_600.0).contains(periodEnd - started) else { throw ArchiveError.format }
+                    // The directory also reads the 14–30, 30–90 and 90–365 day windows.
+                    guard (1.0...(275 * 86_400.0)).contains(periodEnd - started) else { throw ArchiveError.format }
                     query += RankingSettings.dateParameters(start...Date(timeIntervalSince1970: periodEnd))
                 } else {
                     let window = ActivityBoxRacePortraits.window(around: start)

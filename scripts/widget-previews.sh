@@ -9,7 +9,7 @@ for locale in en ru; do
     for theme in "" "-night"; do
         dest="app/src/main/res/drawable${qualifier}${theme}-xhdpi"
         mkdir -p "$dest"
-        for variant in summary wide latest pace overview consistency top; do
+        for variant in summary wide latest pace overview consistency top form rank karts actions; do
             cp "$source_dir/$variant-$locale$theme.png" "$dest/widget_${variant}_preview.png"
         done
     done

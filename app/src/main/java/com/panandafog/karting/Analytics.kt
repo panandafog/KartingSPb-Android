@@ -103,7 +103,7 @@ internal class KartCardRequest(number: String, archive: List<Record>, compareFle
 }
 
 internal data class KartHeat(val archive: Long?, val finish: LiveFinish?, val title: String, val date: Long?,
-                             val label: String?, val driver: String?, val ms: Int)
+                             val label: String?, val driver: String?, val ms: Int, val driverId: Long? = null)
 internal enum class KartMethod(val key: String, val label: Int, val hint: Int) {
     BALANCED("balanced", R.string.kart_balanced, R.string.kart_balanced_hint),
     RECENT("recent", R.string.kart_recent, R.string.kart_recent_hint),
@@ -188,7 +188,7 @@ internal object KartAnalysis {
             val heats = row.getJSONArray("heats").objects().map { heat ->
                 KartHeat(heat.optLong("archive").takeIf { it > 0 }, finishes.getOrNull(heat.optInt("saved", -1)),
                     heat.getString("title"), heat.optLong("date").takeIf { it > 0 }, heat.value("label"),
-                    heat.value("driver"), heat.getInt("ms"))
+                    heat.value("driver"), heat.getInt("ms"), heat.optLong("driverID").takeIf { it > 0 })
             }
             KartMetrics(row.getString("id"), row.positive("best"), row.positive("average"), heats,
                 row.positive("group"), row.optDouble("percent").takeIf { it.isFinite() }, row.positive("comparisons"),

@@ -1,5 +1,6 @@
 package com.panandafog.karting
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -88,14 +89,15 @@ internal fun ClubDock(tab: MainTab, select: (MainTab) -> Unit, modifier: Modifie
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MenuSheet(title: Int, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun MenuSheet(title: Int, close: () -> Unit, modifier: Modifier = Modifier,
+                       scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     val sheet = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     ModalBottomSheet(onDismissRequest = close, sheetState = sheet,
-        modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top)).padding(top = 12.dp),
+        modifier = modifier.windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top)).padding(top = 12.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Text(stringResource(title), style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 12.dp))
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        Column(Modifier.fillMaxWidth().verticalScroll(scroll)
             .padding(horizontal = 16.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
     }

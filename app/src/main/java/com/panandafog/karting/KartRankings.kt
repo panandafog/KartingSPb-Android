@@ -27,12 +27,12 @@ internal fun kartPercent(value: Double) =
 
 @Composable
 internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Record>, useBox: Boolean,
-                          published: Load<BoxRank>?, reload: () -> Unit) {
+                          published: Load<BoxRank>?, initialAdjusted: Boolean = false, reload: () -> Unit) {
     val book = LocalPilots.current
     val settings = LocalKartSettings.current
     val method = settings.kartMethod
     val minimumDrivers = if (settings.provenKartsOnly) 3 else 1
-    var sort by rememberSaveable { mutableStateOf(Sort.BEST) }
+    var sort by rememberSaveable { mutableStateOf(if (initialAdjusted) Sort.ADJUSTED else Sort.BEST) }
     var selected by remember(book, days, useBox) { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     val cache = PublicSnapshots.kartSamples
@@ -171,7 +171,7 @@ internal fun KartRankings(club: Club, days: Int, refresh: Int, records: Load<Rec
                 entry != null -> KartResults(entry, pending || busy, {
                     if (stale || records == Load.Error || published == Load.Error) reload()
                     retryDetails()
-                }, trends, (analysis as? Load.Ready)?.items.orEmpty(),
+                }, trends, (analysis as? Load.Ready)?.items.orEmpty(), days,
                     incomplete || stale || analysis == Load.Error || records == Load.Error || published == Load.Error)
                 pending -> LoadingRows(4)
                 else -> TextButton(reload) { Text(stringResource(R.string.kart_unavailable)) }

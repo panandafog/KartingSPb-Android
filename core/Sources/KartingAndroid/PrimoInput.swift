@@ -108,7 +108,8 @@ struct PrimoInput: Decodable {
                 let heat = result.heat
                 accumulated.append(Sample(kart: kart.id.id, heat: heat.id, time: result.lapTime))
                 runs.append(Run(kart: kart.id.id, heat: heat.id, time: result.lapTime, name: heat.name,
-                                date: heat.date, clock: heat.time, pilot: result.counterpartName, configuration: heat.configuration))
+                                date: heat.date, clock: heat.time, pilot: result.counterpartName,
+                                configuration: heat.configuration))
             }
         }
         let rows = Dictionary(grouping: accumulated, by: \.kart).compactMap { number, results -> Kart? in

@@ -5,6 +5,20 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
+
+// Renew only while the background tracking loop is actually ticking. Each individual
+// acquisition still expires if the loop stalls or exits without detaching the service.
+internal class RaceCpuLease {
+    val duration = 10 * 60_000L
+    private var renewAt = 0L
+
+    fun shouldAcquire(held: Boolean, now: Long): Boolean {
+        if (held && now < renewAt) return false
+        renewAt = now + duration - 2 * 60_000L
+        return true
+    }
+}
 
 class RaceService : Service() {
     companion object {
@@ -18,13 +32,18 @@ class RaceService : Service() {
     private val manager by lazy { getSystemService(NotificationManager::class.java) }
     private var run: RaceAssistant.RaceRun? = null
     private var previous: RaceNotice? = null
+    private val lease = RaceCpuLease()
     private val cpu by lazy {
         getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Karting:PersonalRace")
+            .apply { setReferenceCounted(false) }
     }
 
     internal fun keepAwake(background: Boolean) {
         if (background != cpu.isHeld) engineerEvent { "Service CPU lock requested=$background" }
-        if (background && !cpu.isHeld) cpu.acquire(120 * 60 * 1000L)
+        if (background && lease.shouldAcquire(cpu.isHeld, SystemClock.elapsedRealtime())) {
+            cpu.acquire(lease.duration)
+            engineerEvent { "Service CPU lock acquired" }
+        }
         if (!background && cpu.isHeld) cpu.release()
     }
 

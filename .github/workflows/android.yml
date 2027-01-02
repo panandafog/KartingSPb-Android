@@ -44,7 +44,9 @@ jobs:
       - name: Test JNI, lint and verify debug and release builds
         working-directory: KartingSPb-Android
         run: |
-          JNI_JDK="$JAVA_HOME" ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:lintUpdateDemo \
+          JNI_JDK="$JAVA_HOME" ./gradlew --no-daemon :app:testDebugUnitTest \
+            :app:testReleaseUnitTest --tests 'com.panandafog.karting.EngineerToolsLayoutTest' \
+            :app:lintDebug :app:lintRelease :app:lintUpdateDemo \
             :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :app:bundleRelease
           bash scripts/check-release.sh
       - name: Upload reports

@@ -31,7 +31,9 @@ import kotlin.math.roundToInt
 
 private typealias ChartAvatar = @Composable (Int, Modifier) -> Unit
 
+@Composable
 private fun Driver.chartLabel(lap: Lap? = null): String {
+    if (anonymous) return resultLabel()
     // A missing number on a recorded crossing can mean a kart change.
     val number = if (lap?.live != null) lap.live.kart else kart
     return listOfNotNull(name.takeIf { it.isNotBlank() }, number?.let(::kartKey)?.let { "#$it" })
@@ -40,6 +42,9 @@ private fun Driver.chartLabel(lap: Lap? = null): String {
 
 private const val TIME = -2
 private const val POSITION = -1
+
+internal fun IntArray.toggling(slot: Int) =
+    if (slot in this) filterNot { it == slot }.toIntArray() else this + slot
 
 @Composable
 internal fun LapChart(drivers: List<Driver>, slots: List<Int> = drivers.indices.toList(), avatar: ChartAvatar? = null) {
@@ -62,10 +67,12 @@ internal fun LapChart(drivers: List<Driver>, slots: List<Int> = drivers.indices.
     val clean = remember(all, marked) { if (marked) chartLines(drivers, false, sector) else all }
     var includeMarked by rememberSaveable { mutableStateOf(false) }
     // The full roster has stable slots even when individual lap requests complete out of order.
-    var selected by rememberSaveable { mutableStateOf(intArrayOf()) }
+    // Null follows new arrivals. An explicitly empty selection stays empty.
+    var selected by rememberSaveable { mutableStateOf<IntArray?>(null) }
+    val visible = remember(selected, slots) { selected?.toSet() ?: slots.toSet() }
     var cursor by rememberSaveable { mutableStateOf<Int?>(null) }
     val lines = if (includeMarked || clean.isEmpty()) all else clean
-    val filtered = remember(lines, selected, slots) { lines.filter { selected.isEmpty() || slots[it.index] in selected } }
+    val filtered = remember(lines, visible, slots) { lines.filter { slots[it.index] in visible } }
     val light = MaterialTheme.colorScheme.surface.luminance() > .5f
     fun color(index: Int) = Color.hsv((29f + 137.508f * slots[index]) % 360, if (light) .85f else .62f, if (light) .62f else 1f)
     val timeTitle = stringResource(R.string.lap_times)
@@ -88,18 +95,19 @@ internal fun LapChart(drivers: List<Driver>, slots: List<Int> = drivers.indices.
                 }
                 if (filtered.isNotEmpty()) {
                     ChartPlot(drivers, filtered, mode, title(mode), cursor, { cursor = it }, ::color, avatar)
-                } else Caption(stringResource(R.string.chart_no_values))
+                } else if (visible.isNotEmpty()) Caption(stringResource(R.string.chart_no_values))
             } else if (published.isEmpty()) Caption(stringResource(R.string.chart_no_values))
-            if (drivers.size > 1) {
+            if (drivers.size > 1 || selected != null) {
                 Caption(stringResource(R.string.chart_driver))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected.isEmpty(), { selected = intArrayOf() }, { Text(stringResource(R.string.all)) })
+                    FilterChip(slots.all { it in visible }, { selected = null }, { Text(stringResource(R.string.all)) })
+                    FilterChip(visible.isEmpty(), { selected = intArrayOf() }, { Text(stringResource(R.string.chart_hide_all)) })
                     drivers.forEachIndexed { index, driver ->
                         if (!canChart(driver) && published.none { (_, rows) -> rows.any { it.index == index } }) return@forEachIndexed
                         val slot = slots[index]
-                        val active = slot in selected
+                        val active = slot in visible
                         FilterChip(active, {
-                            selected = if (active) selected.filterNot { it == slot }.toIntArray() else selected + slot
+                            selected = (selected ?: slots.toIntArray()).toggling(slot)
                         }, { Text(driver.chartLabel()) }, leadingIcon = {
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(10.dp).background(color(index), CircleShape))
@@ -114,7 +122,7 @@ internal fun LapChart(drivers: List<Driver>, slots: List<Int> = drivers.indices.
                 ChartRows(drivers, remember(filtered) { bestReadings(filtered) }, ::color, avatar)
             }
             val sectors = published.mapNotNull { (number, rows) ->
-                val shown = rows.filter { selected.isEmpty() || slots[it.index] in selected }
+                val shown = rows.filter { slots[it.index] in visible }
                 if (shown.isEmpty()) null else number to shown
             }
             if (sectors.isNotEmpty()) {

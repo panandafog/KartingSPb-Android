@@ -47,8 +47,11 @@ private fun LinkPicker(row: PilotRow, close: () -> Unit) {
     var preview by remember(book) { mutableStateOf<Long?>(null) }
     var pending by remember { mutableStateOf<PilotRow?>(null) }
     var conflict by remember { mutableStateOf(false) }
-    LaunchedEffect(book) { book.load() }
-    LaunchedEffect(book.rows, query) {
+    LaunchedEffect(book) {
+        book.load()
+        if (wantArchive) book.rosters.restore(book::includeArchive) else book.loadDirectory()
+    }
+    LaunchedEffect(book.rows, query, book.rosters.names) {
         if (query.isNotBlank()) delay(120)
         matches = book.search(book.rows.filter {
             if (wantArchive) it.id != null && it.person == null else it.person != null && it.id == null
@@ -61,6 +64,7 @@ private fun LinkPicker(row: PilotRow, close: () -> Unit) {
         if (conflict) Caption(stringResource(R.string.link_conflict))
         LazyColumn {
             if (wantArchive && matches != null) pilotSearchActions(book, query, matches.orEmpty(), { preview = it.id })
+            directoryTools(book, scope, wantArchive && (query.isNotBlank() || book.rosters.loading), !wantArchive)
             items(matches.orEmpty(), key = { it.key }) { candidate ->
                 Entry(candidate.name, null, { PilotAvatar(candidate) }, {
                     Caption(candidate.id?.let { "#$it" } ?: stringResource(R.string.pilot_club_number, candidate.person.orEmpty()))
@@ -68,10 +72,11 @@ private fun LinkPicker(row: PilotRow, close: () -> Unit) {
             }
             if (book.loading) item { LoadingRows(2) }
             else {
-                if (matches?.isEmpty() == true && (!wantArchive || archivePilotId(query) == null)) {
+                if (matches?.isEmpty() == true && !book.rosters.loading && !book.directoryRankings.loading &&
+                    (!wantArchive || archivePilotId(query) == null)) {
                     item { Caption(stringResource(R.string.empty)) }
                 }
-                if (wantArchive && book.next != null) item {
+                if (wantArchive && query.isBlank() && book.next != null) item {
                     TextButton({ scope.launch { book.load(older = true) } }) { Text(stringResource(R.string.older_pilots)) }
                 }
                 if (book.unavailable.isNotEmpty()) item {

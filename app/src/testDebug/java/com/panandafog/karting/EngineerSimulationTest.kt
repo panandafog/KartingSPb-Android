@@ -8,21 +8,11 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.junit.runners.model.FrameworkMethod
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.internal.bytecode.InstrumentationConfiguration
 import org.robolectric.shadows.ShadowPowerManager
-
-// JNI can be loaded once per JVM. Share the real host bridge across Robolectric SDKs.
-class EngineerRunner(test: Class<*>) : RobolectricTestRunner(test) {
-    override fun createClassLoaderConfig(method: FrameworkMethod): InstrumentationConfiguration =
-        InstrumentationConfiguration.Builder(super.createClassLoaderConfig(method))
-            .doNotAcquireClass(NativeArchive::class.java).build()
-}
 
 @RunWith(EngineerRunner::class)
 @Config(application = Application::class, sdk = [28, 35])
@@ -43,6 +33,36 @@ class EngineerSimulationTest {
             RaceAssistant.visibility(false)
             EngineerLog.sink = null
         }
+    }
+
+    @Test fun waitingAndRacingEachContinuePastTwoHoursAndReleasePowerOnStop() = session {
+        val service = Robolectric.buildService(RaceService::class.java).create()
+        try {
+            val club = Club.PREMIUM
+            val frames = MutableStateFlow(Board("Waiting", emptyList(), null, phase = BoxPhase.WAITING))
+            check(RaceAssistant.waitForRace(club, RaceAssistant.Simulation("Test"), null, frames) { feed, updates ->
+                updates.collect { frame ->
+                    feed.mine = frame?.rows?.singleOrNull()?.let { DisplayTarget(club, frame, it) }
+                }
+            })
+            val run = checkNotNull(RaceAssistant.active)
+            service.get().onStartCommand(Intent(app, RaceService::class.java).putExtra(RaceService.RUN, run.id), 0, 1)
+            RaceAssistant.visibility(false)
+            val lock = checkNotNull(ShadowPowerManager.getLatestWakeLock())
+            repeat(122) {
+                frames.value = frames.value.copy(received = System.currentTimeMillis())
+                main.idleFor(1, TimeUnit.MINUTES)
+                check(RaceAssistant.active === run && run.waiting && lock.isHeld)
+            }
+            repeat(245) { lap ->
+                val driver = LiveRow("driver", "Test", "17", 1, lap, 30_000, 30_000)
+                frames.value = Board("Heat", listOf(driver), null, phase = BoxPhase.RUNNING, raceID = "7")
+                main.idleFor(30, TimeUnit.SECONDS)
+                check(RaceAssistant.active === run && !run.waiting && run.tracker.driver.laps == lap && lock.isHeld)
+            }
+            RaceAssistant.stopForHeat()
+            check(!lock.isHeld && RaceAssistant.active == null)
+        } finally { service.destroy() }
     }
 
     @Test fun delayedTestSurvivesBackgroundWaitAndReleasesServiceAtFinish() = session {

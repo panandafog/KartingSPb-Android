@@ -19,6 +19,27 @@ class RadioTest {
     private val options = RadioOptions()
     private val target = DisplayTarget(Club.PREMIUM, board, driver)
 
+    @Test fun threeHoursOfValidFramesRenewOnlyFiniteLeasesAndStillFinish() {
+        val tracker = RaceTracker(target)
+        val lease = RaceCpuLease()
+        var expires = 0L
+        repeat(3 * 3600) { second ->
+            val now = second * 1000L + board.received
+            if (lease.shouldAcquire(expires > now, now)) {
+                if (second > 0) check(expires > now)
+                expires = now + lease.duration
+            }
+            if (second % 30 == 0) {
+                val next = driver.copy(laps = driver.laps + second / 30)
+                check(tracker.update(board.copy(rows = listOf(next), received = now), now) == RaceUpdate.CURRENT)
+            }
+        }
+        check(expires - 3 * 3600_000L in 1..lease.duration)
+        check(lease.shouldAcquire(held = false, now = 3 * 3600_000L + 1))
+        val finish = tracker.board.copy(received = 3 * 3600_000L + 2, state = BoxPhase.FINISHED, phase = BoxPhase.FINISHED)
+        check(tracker.update(finish, finish.received) == RaceUpdate.FINISH)
+    }
+
     @Test fun aReusedHeatNumberDoesNotKeepTheOldDisplayOrBannerDismissal() {
         val first = board.copy(actualStart = 1000)
         val second = board.copy(actualStart = 2000)

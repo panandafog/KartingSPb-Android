@@ -45,7 +45,7 @@ struct DirectoryInput: Decodable {
         let best, position: Int?
     }
 
-    enum Operation: String, Decodable { case recent, pilotDay, directory, candidates, filter, portraits, leaderboard, lookup, engineer, roster }
+    enum Operation: String, Decodable { case recent, publicRoster, pilotDay, directory, candidates, filter, portraits, leaderboard, lookup, engineer, roster }
     let raceID: String?
     let session: String?
     let lookup: PilotLookupBridge?
@@ -64,6 +64,7 @@ struct DirectoryInput: Decodable {
     let records, history: String?
     let raceRecords: [String]?
     let periodRecords: [String]?
+    let supplementaryRecords: [String]?
     let owner: Person?
     let selected: Person?
     let signedIn: Bool?
@@ -120,15 +121,23 @@ struct DirectoryInput: Decodable {
                 return ListedHeat(id: heat.id, name: heat.name, timestamp: Int(date.timeIntervalSince1970))
             }
             return try encoder.encode(ListedPage(heats: results, next: page.nextCursor))
+        case .publicRoster:
+            guard track != .primo, let raceID, let id = Int(raceID), id > 0, let html else { throw ArchiveError.format }
+            let url = TimingRoutes.results(on: track, id: id)
+            let data = html.drop(while: \.isWhitespace).first == "<" ? try TimingArchiveParser.racePageData(html) : Data(html.utf8)
+            let pilots = try TimingArchiveParser.parseProtocolPilots(data, url: url)
+            return try encoder.encode(pilots.map {
+                Person(id: $0.reference.id, person: nil, name: $0.name ?? "", alias: $0.nickname)
+            })
         case .recent:
-            struct Page: Encodable { let rows: [Person]; let next: Int? }
+            struct Page: Encodable { let rows: [Person]; let next: Int?; let heats: [Int] }
             guard let html else { throw ArchiveError.format }
             let url = TimingArchiveParser.historyURL(for: track, before: cursor)
             let page = try TimingArchiveParser.parseHistory(html, track: track, before: cursor)
             let pilots = TimingProfileParser.parseRecentPilots(html, url: url)
             return try encoder.encode(Page(rows: pilots.map {
                 Person(id: $0.reference.id, person: nil, name: $0.name ?? "", alias: $0.nickname)
-            }, next: page.nextCursor))
+            }, next: page.nextCursor, heats: page.days.flatMap { $0.heats.map(\.id) }))
         case .candidates:
             struct Match: Encodable { let id: Int; let aligned: Bool }
             struct Plan: Encodable { let cursor: Int; let matches: [Match] }
@@ -253,7 +262,9 @@ struct DirectoryInput: Decodable {
         let periods = decodedRankings(periodRecords ?? [])
         let ranked = primary + decodedRankings(raceRecords ?? []) + periods
         let personal = history.flatMap { try? ActivityBoxRaceSummary.decodeList(Data($0.utf8)) } ?? []
-        var members = ranked.compactMap { record -> ActivityBoxFavoritePilot? in
+        // Points and extra identity lookups must not change the reported lap records.
+        let supplementary = decodedRankings(supplementaryRecords ?? [])
+        var members = (ranked + supplementary).compactMap { record -> ActivityBoxFavoritePilot? in
             guard let id = record.pilotID else { return nil }
             return .init(track: track, id: id, name: record.displayName)
         }
@@ -283,7 +294,7 @@ struct DirectoryInput: Decodable {
                                                               when: "", counterpart: nil, counterpartName: fact.kart))
             return .init(name: fact.name, date: date, kart: fact.kart, lap: lap, reference: reference)
         }
-        let changed = results.add(evidence, records: ranked, on: track)
+        let changed = results.add(evidence, records: ranked + supplementary, on: track)
         let encoder = JSONEncoder()
         var cache: String?
         if persistIndex == true && changed {

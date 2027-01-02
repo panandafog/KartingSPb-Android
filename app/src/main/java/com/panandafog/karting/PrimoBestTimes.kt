@@ -35,9 +35,13 @@ internal class BestPage(data: JSONObject) {
 }
 
 @Composable
-internal fun PrimoBestTimes(account: PrimoAccount, config: JSONObject, refresh: Int, covered: Boolean) {
+internal fun PrimoBestTimes(account: PrimoAccount, config: JSONObject, refresh: Int, covered: Boolean,
+                            initialPeriod: WidgetPeriod? = null) {
     val owner = config.getString("memberID")
-    var selection by remember(owner) { mutableStateOf(filters.keys.associateWith { config.getJSONObject(it).getString("selected") }) }
+    var selection by remember(owner) {
+        val initial = initialPeriod?.let { primoWidgetFilters(config, it) }
+        mutableStateOf(filters.keys.associateWith { initial?.value(it) ?: config.getJSONObject(it).getString("selected") })
+    }
     var name by remember(owner) { mutableStateOf("") }
     var search by remember(owner) { mutableStateOf("") }
     var profile by remember(owner) { mutableStateOf<BestTime?>(null) }

@@ -7,6 +7,19 @@ class LiveDriverResultTest {
     private val board = Board("Heat", listOf(row), null, phase = BoxPhase.RUNNING, raceID = "7", received = 1000)
     private val selected = LiveDriverResult(DisplayTarget(Club.PREMIUM, board, row), null)
 
+    @Test fun publicIdWithoutALinkStillUsesTheConfirmedRacePortrait() {
+        val public = row.copy(publicId = 24)
+        val pilot = PilotRow(24, null, row.name)
+        val portraits = mapOf(LivePortrait(public) to "123")
+        check(public.portraitPerson(null, emptyList(), portraits) == "123")
+        check(public.portraitPerson(null, listOf(pilot), portraits) == "123")
+        check(public.copy(kart = "2").portraitPerson(null, listOf(pilot), portraits) == null)
+        val linked = listOf(pilot.copy(person = "234"))
+        check(public.portraitPerson(null, linked, portraits) == "234")
+        check(public.portraitPerson("345", linked, portraits) == "345")
+        check(public.copy(person = "456").portraitPerson("345", linked, portraits) == "456")
+    }
+
     @Test fun followsNewLapsAndFinishWithoutSwitchingHeats() {
         val next = row.copy(position = 2, laps = 6, last = 32100, best = 32100, average = 32900)
         val packet = board.copy(rows = listOf(next), received = 2000)

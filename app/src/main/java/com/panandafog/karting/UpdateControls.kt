@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -86,9 +87,10 @@ internal fun UpdateHost(updates: AppUpdates, racing: Boolean, visible: Boolean, 
 }
 
 @Composable
-internal fun UpdateSettings(updates: AppUpdates, racing: Boolean) {
+internal fun UpdateSettings(updates: AppUpdates, racing: Boolean, onVersionClick: (() -> Unit)?) {
     SettingsGroup(R.string.updates_title) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        val tap = if (onVersionClick == null) Modifier else Modifier.clickable(onClick = onVersionClick)
+        Row(Modifier.fillMaxWidth().then(tap).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.app_version), Modifier.weight(1f))
             Text(updates.installedVersion, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -90,8 +90,9 @@ internal fun PrimoMyRaces(account: PrimoAccount, close: () -> Unit) {
     }
     val colors = remember(races) { PaceColors(races.mapNotNull { displayedLap(it.best) }) }
     DetailPage(stringResource(R.string.mine), close) {
+        val sources = diagnostics()?.takeIf { it.sources }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (BuildConfig.DEBUG) item { diagnostics()?.Source(Provider.APEX) }
+            if (sources != null) item { sources.Source(Provider.APEX) }
             items(races, key = { it.id }) { race ->
                 PrimoRaceRow(race, colors) { selected = race }
             }

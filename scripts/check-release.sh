@@ -26,11 +26,8 @@ fi
 # R8 must preserve the class referenced by name from the JNI entry points.
 grep -Fx 'com.panandafog.karting.NativeArchive -> com.panandafog.karting.NativeArchive:' \
     app/build/outputs/mapping/release/mapping.txt
-if grep -Eq '^com\.panandafog\.karting\.(DebugApplication|DebugReport|VoicePreviewKt|EngineerJournal|EngineerTestRace|EngineerDiagnosticsKt|PrimoBrowser|PrimoCabinetLog|PrimoDebugCabinetKt)' \
-    app/build/outputs/mapping/release/mapping.txt; then
-    echo "Debug implementation in release mapping" >&2
-    exit 1
-fi
+# Release contains opt-in diagnostics. The settings flow is exercised by the release UI tests.
+grep -F 'com.panandafog.karting.KartingApplication -> ' app/build/outputs/mapping/release/mapping.txt
 for archive in "$apk" "$bundle"; do
     prefix=""
     if [[ "$archive" == "$bundle" ]]; then prefix=base/; fi
@@ -40,15 +37,7 @@ for archive in "$apk" "$bundle"; do
     dex="classes*.dex"
     if [[ "$archive" == "$bundle" ]]; then dex="base/dex/$dex"; fi
     unzip -p "$archive" "$dex" | LC_ALL=C grep -aF 'https://github.com/panandafog/KartingSPb-Android/releases' >/dev/null
-    if unzip -p "$archive" "$dex" | LC_ALL=C grep -aF 'Karting SPb debug report' >/dev/null; then
-        echo "Debug reporting code in $archive" >&2
-        exit 1
-    fi
-    if grep -Fq 'primo_requests' <<< "$entries" ||
-        unzip -p "$archive" "$dex" | LC_ALL=C grep -aE 'Primo web cabinet · network diagnostics|engineer-diagnostics' >/dev/null; then
-        echo "Debug diagnostics in $archive" >&2
-        exit 1
-    fi
+    unzip -p "$archive" "$dex" | LC_ALL=C grep -aF 'Karting SPb debug report' >/dev/null
     if grep -Fq 'update_demo_network' <<< "$entries" ||
         unzip -p "$archive" "$dex" | LC_ALL=C grep -aF '127.0.0.1:18765' >/dev/null; then
         echo "Test update feed found in $archive" >&2

@@ -28,6 +28,19 @@ internal fun Club.filterPilots(all: List<PilotRow>, query: String): List<PilotRo
     return listOf(exact) + matches
 }
 
+// Old protocols can use a previous nickname. Return the canonical row for that
+// public ID, keeping the caller's filters (favorites, unlinked profiles, etc.).
+internal fun Club.matchPilotHistory(all: List<PilotRow>, query: String, history: List<PilotRow>): List<PilotRow> {
+    val direct = filterPilots(all, query)
+    val text = query.trim()
+    if (text.isEmpty() || history.isEmpty() || (text.startsWith('#') && archivePilotId(text) != null)) return direct
+    val ids = history.asSequence().filter {
+        it.name.matchesProtocolText(text) || it.alias?.matchesProtocolText(text) == true
+    }.mapNotNull { it.id }.toMutableSet()
+    ids.removeAll(direct.mapNotNull { it.id }.toSet())
+    return if (ids.isEmpty()) direct else direct + all.filter { it.id in ids }
+}
+
 // The detailed protocol can omit non-starters. Only add entrants absent from both
 // the reported and resolved IDs, so a manual unlink cannot be reversed by a roster.
 internal class OpenedRoster(private val details: List<PilotAppearance>, private val reported: Set<String>) {

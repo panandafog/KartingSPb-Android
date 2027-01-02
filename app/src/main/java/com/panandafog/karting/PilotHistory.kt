@@ -31,6 +31,11 @@ internal data class PilotResult(
     val key get() = archive?.let { "a:${it.id}" } ?: box?.let { "b:${it.id}" } ?: "f:$finish"
     // First observation can date a live result, but only a confirmed start can match another protocol.
     val displayTimestamp get() = timestamp ?: firstSeen
+    fun sharedLabel(row: PilotRow): Int? = when {
+        row.me || box == null -> null
+        row.person != null && row.person == box.winnerPersonId -> R.string.pilot_winner_race
+        else -> R.string.pilot_common_race
+    }
     val progress get() = ProgressRun(key, displayTimestamp, best, "$title · $date", position)
     fun combine(other: PilotResult) = copy(
         archive = archive ?: other.archive, box = box ?: other.box, finish = finish ?: other.finish,

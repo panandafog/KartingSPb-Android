@@ -13,7 +13,7 @@ data class Driver(
     val position: String, val name: String, val kart: String?, val best: String?,
     val count: Int?, val gap: String?, val average: String?, val laps: List<Lap>, val publicId: Long? = null,
     val bestKart: String? = null, val nickname: String? = null, val personal: Boolean = false, val person: String? = null,
-    val pace: DriverPace? = null, val details: DriverDetails = DriverDetails()
+    val pace: DriverPace? = null, val details: DriverDetails = DriverDetails(), val anonymous: Boolean = false
 )
 data class Lap(val number: Int, val time: String, val position: String?, val average: String?, val pace: Boolean, val milliseconds: Int, val counted: Boolean = true,
                val sectors: List<Int?> = emptyList(), val live: LiveLapInfo? = null, val details: LapDetails = LapDetails())
@@ -73,10 +73,12 @@ object Archive {
                         List(values.length()) { i -> values.optInt(i).takeIf { ms -> ms > 0 } }
                     }.orEmpty(), details = LapDetails.decode(it))
             }
-            Driver(row.optString("position", "–"), row.getString("name"), row.text("kart"),
+            val name = row.getString("name")
+            val kart = row.text("kart")
+            Driver(row.optString("position", "–"), name, kart,
                 row.text("best"), row.count(), row.text("gap"), row.text("average"), laps, row.optLong("publicID").takeIf { it > 0 },
                 row.text("bestKart"), row.text("nickname"), row.optBoolean("personal"), row.value("person"),
-                DriverPace.from(row), DriverDetails.decode(row, report))
+                DriverPace.from(row), DriverDetails.decode(row, report), anonymous = name.isBlank())
         }
     }
 

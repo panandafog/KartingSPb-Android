@@ -124,7 +124,8 @@ private func result(_ driver: DriverResult) -> Driver {
     return Driver(rowID: driver.id, crew: driver.crew, bestNumber: driver.bestLapNumber,
                   facts: driver.facts.map(DisplayFact.init), stints: stints,
                   bestKart: driver.kartForBestLap, nickname: driver.nickname,
-                  person: ActivityBoxPilotIdentity.id(driver.activityBoxPersonID), publicID: driver.profile?.id, position: driver.position, name: driver.name, kart: driver.kart, best: driver.bestLap,
+                  person: ActivityBoxPilotIdentity.id(driver.activityBoxPersonID), publicID: driver.profile?.id,
+                  position: driver.position, name: driver.name, kart: driver.kart, best: driver.bestLap,
                   count: driver.laps, gap: driver.leaderGap,
                   average: (averages.last ?? points.first).map { ArchiveTime.formatted($0.milliseconds) }, laps: laps)
 }
@@ -194,6 +195,7 @@ private struct Profile: Encodable {
         let name: String
         let date: String
         let kart: String?
+        let kartID: Int?
         let milliseconds: Int
         let timestamp: Double?
     }
@@ -212,7 +214,8 @@ private struct Profile: Encodable {
             let heat = result.heat
             let date = heat.time.isEmpty ? result.when : heat.date + "  " + heat.time
             return Heat(id: heat.id, name: heat.name, date: date,
-                        kart: result.counterpartName, milliseconds: result.lapTime, timestamp: result.date?.timeIntervalSince1970)
+                        kart: result.counterpartName, kartID: result.counterpart?.kind == .kart ? result.counterpart?.id : nil,
+                        milliseconds: result.lapTime, timestamp: result.date?.timeIntervalSince1970)
         }
     }
 }

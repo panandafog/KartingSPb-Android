@@ -1,0 +1,20 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" style="@style/WidgetPanel" android:orientation="vertical">
+    <include layout="@layout/widget_header"/>
+    <TextView android:id="@+id/widget_best_label" style="@style/WidgetLabel"
+        android:gravity="center" android:layout_marginTop="6dp"/>
+    <TextView android:id="@+id/widget_best" style="@style/WidgetLabel.Time"
+        android:gravity="center" android:layout_height="40dp" android:autoSizeMaxTextSize="52sp"/>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="19dp" android:layout_marginBottom="4dp">
+        <TextView android:id="@+id/widget_delta" style="@style/WidgetLabel.Day"
+            android:gravity="center" android:textStyle="bold"/>
+        <TextView android:id="@+id/widget_delta_night" style="@style/WidgetLabel.Night"
+            android:gravity="center" android:textStyle="bold"/>
+    </FrameLayout>
+    <include layout="@layout/widget_graph"/>
+    <ImageView android:id="@+id/widget_rule" android:layout_width="match_parent"
+        android:layout_height="1dp" android:layout_marginVertical="4dp"
+        android:background="@color/widget_rule" android:importantForAccessibility="no"/>
+    <LinearLayout android:id="@+id/widget_metrics" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical"/>
+</LinearLayout>

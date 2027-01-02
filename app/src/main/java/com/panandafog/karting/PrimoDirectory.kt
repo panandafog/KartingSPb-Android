@@ -3,12 +3,14 @@ package com.panandafog.karting
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.core.graphics.scale
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.IOException
 
 internal suspend fun <T> optionalPrimo(load: suspend () -> T): T? = try {
     load()
@@ -35,7 +37,7 @@ internal class PrimoDirectory(private val account: PrimoAccount, val owner: Stri
     private val charts = Recent<List<PrimoTrend>>(1)
     private val classifications = Recent<List<PrimoStanding>>(20)
     private val searchLock = Mutex()
-    private val photoLock = Mutex()
+    private val portraitRequests = PortraitRequests<String, Bitmap?>(account.viewModelScope, 1)
 
     suspend fun matches(races: List<Race>): Map<Long, Map<String, String>> {
         val nickname = account.ranking?.value("nickname") ?: return emptyMap()
@@ -56,6 +58,7 @@ internal class PrimoDirectory(private val account: PrimoAccount, val owner: Stri
     }
 
     suspend fun resolve(driver: Driver): String? = searchLock.withLock {
+        if (driver.anonymous) return null
         val config = account.ranking ?: return null
         val member = names.load(driver.name) {
             val page = account.page(PrimoRecognition.search(config, driver.name), 1)
@@ -65,12 +68,13 @@ internal class PrimoDirectory(private val account: PrimoAccount, val owner: Stri
         member.takeIf { PrimoRecognition.confirms(driver, profile) }
     }
 
-    suspend fun thumbnail(member: String): Bitmap? = photoLock.withLock {
-        photos.load(member) {
+    suspend fun thumbnail(member: String): Bitmap? = portraitRequests.load(member) {
+        photos.load(member) photo@{
             val url = profile(member).value("portrait")
                 ?: (if (owner == member) account.card().value("portrait") else null)
-                ?: return@load null
-            val photo = account.portrait(url) ?: return@load null
+                ?: return@photo null
+            // A broken response must not be cached for three minutes as a missing photo.
+            val photo = account.portrait(url) ?: throw IOException("Unreadable pilot portrait")
             withContext(Dispatchers.Default) {
                 val scale = 128f / maxOf(photo.width, photo.height)
                 if (scale >= 1f) photo else photo.scale(

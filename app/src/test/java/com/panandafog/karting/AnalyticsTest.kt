@@ -52,6 +52,7 @@ class AnalyticsTest {
         check(club.requests.kartProfile(1, 14).contains("/karts/1?m=times&p=14d"))
         val samples = listOf(sample(1, 3, 30000), sample(2, 3, 29000), sample(3, 4, 25000))
         val fleet = KartAnalysis.scores(club, 14, samples)
+        check(fleet.first().heats.single().driverId == 3L)
         check(fleet.first().average == 30000 && fleet.first().count == 1)
         check(fleet.map { it.percent } == listOf(1.0, -1.0, null))
         check(fleet.first().drivers == 1 && fleet.first().method == KartMethod.BALANCED)

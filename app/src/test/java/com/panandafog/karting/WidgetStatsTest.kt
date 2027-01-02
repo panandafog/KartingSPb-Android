@@ -32,6 +32,29 @@ class WidgetStatsTest {
         assertFalse(stats.encode().contains("Private"))
     }
 
+    @Test fun missingHistoryRetainsOnlyTheSamePilotsSeriesAndAnEmptyPageClearsIt() {
+        fun member(person: String, races: Int = 2) = BoxProfile(JSONObject("""{"name":"Private","personId":"$person",
+            "best":"32.120","races":$races,"memberships":[],"fields":{"firstName":"","name":"","alias":""}}"""))
+        val start = java.time.LocalDateTime.of(2026, 5, 6, 18, 30)
+        val results = listOf(PersonalRace("a", null, "", "32.120", 2, start),
+            PersonalRace("b", null, "", "32.340", 3, start.plusHours(1)))
+        val history = BoxWidgetHistory(Club.PREMIUM)
+        assertTrue(history.stats(member("A"), null).samples.isEmpty())
+        val loaded = history.stats(member("A"), results)
+        assertEquals(2, loaded.samples.size)
+        val summary = history.stats(member("A", 3), null)
+        assertEquals(loaded.samples, summary.samples)
+        assertEquals("3", summary.races)
+        assertFalse(summary.encode().contains("Private"))
+        assertTrue(history.stats(member("B"), null).samples.isEmpty())
+        history.stats(member("B"), results)
+        assertTrue(history.stats(member("B"), emptyList()).samples.isEmpty())
+        assertTrue(history.stats(member("B"), null).samples.isEmpty())
+        history.stats(member("B"), results)
+        assertTrue(history.stats(member("B", 0), null).samples.isEmpty())
+        assertTrue(BoxWidgetHistory(Club.PREMIUM).stats(member("A"), null).samples.isEmpty())
+    }
+
     @Test fun invalidBoxTimesAreNotPersonalBests() {
         for (time in listOf("0.000", "—")) {
             val profile = BoxProfile(JSONObject("""{"name":"Sample","personId":"1","best":"$time",

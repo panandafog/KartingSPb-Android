@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -24,13 +25,17 @@ internal fun LoadingRows(count: Int = 5, chart: Boolean = false, inset: Boolean 
         Spacer(modifier)
         return
     }
-    if (diagnostics()?.spinner == true) {
-        Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        return
-    }
+    val debug = diagnostics()
+    if (debug?.enabled == true) debug.Loading(count, chart, modifier)
+    else LoadingSkeleton(count, chart, modifier)
+}
+
+@Composable
+internal fun LoadingSkeleton(count: Int, chart: Boolean, modifier: Modifier, pulse: Boolean = false) {
     val animation = rememberInfiniteTransition(label = "loading")
-    val phase = animation.animateFloat(-.4f, 1.4f,
-        infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "highlight")
+    val phase = animation.animateFloat(0f, 1f, if (pulse)
+        infiniteRepeatable(tween(740, easing = FastOutSlowInEasing), RepeatMode.Reverse)
+        else infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "highlight")
     val base = MaterialTheme.colorScheme.onSurface.copy(alpha = .065f)
     val shine = base.copy(alpha = .17f)
     val label = stringResource(R.string.loading)
@@ -38,8 +43,9 @@ internal fun LoadingRows(count: Int = 5, chart: Boolean = false, inset: Boolean 
         contentDescription = label
         progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
     }) {
-        val x = phase.value * size.width
-        val brush = Brush.horizontalGradient(listOf(base, shine, base), x - size.width * .38f, x + size.width * .38f)
+        val x = (1.8f * phase.value - .4f) * size.width
+        val brush = if (pulse) SolidColor(base.copy(alpha = base.alpha + (shine.alpha - base.alpha) * phase.value))
+            else Brush.horizontalGradient(listOf(base, shine, base), x - size.width * .38f, x + size.width * .38f)
         fun block(left: Float, y: Float, width: Float, h: Float) {
             drawRoundRect(brush, Offset(size.width * left, y.dp.toPx()), Size(size.width * width, h.dp.toPx()),
                 CornerRadius(8.dp.toPx()))

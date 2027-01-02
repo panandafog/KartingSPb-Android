@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 internal fun RemoteViews.displayLatest(context: Context, stats: WidgetStats) {
     val last = stats.samples.last()
     val badge = last.position?.let { "P$it" } ?: last.kart?.let { "№$it" }
-    val label = if (stats.club == Club.PRIMO) R.string.widget_last_lap else R.string.widget_latest
+    val label = if (stats.lapSeries) R.string.widget_last_lap else R.string.widget_latest
     setTextViewText(R.id.widget_best_label, context.getString(label))
     setTextViewText(R.id.widget_best, lapTime(last.ms))
     setTextViewText(R.id.widget_stamp, last.label)
@@ -20,8 +20,7 @@ internal fun RemoteViews.displayLatest(context: Context, stats: WidgetStats) {
     setTextViewText(R.id.widget_place, badge)
 }
 
-internal fun RemoteViews.displayTop(context: Context, stats: WidgetStats, height: Int) {
-    displaySeries(context, stats)
+internal fun RemoteViews.displayTop(context: Context, stats: WidgetStats, height: Int, style: WidgetStyle, links: WidgetLinks?) {
     removeAllViews(R.id.widget_podium)
     // Keep the most recent result first for identical times.
     val top = stats.samples.asReversed().sortedBy { it.ms }.take(3)
@@ -38,6 +37,9 @@ internal fun RemoteViews.displayTop(context: Context, stats: WidgetStats, height
         val inset = 5 - index * 2 + rise * (1f - 0.4f * index)
         val padding = (inset * context.resources.displayMetrics.density).roundToInt()
         step.setViewPadding(R.id.widget_place, 0, padding, 0, padding)
+        style.ink(step, R.color.widget_primary, R.id.widget_time)
+        style.ink(step, R.color.widget_secondary, R.id.widget_stamp)
+        links?.row(step, sample, stats.samples.lastIndexOf(sample))
         addView(R.id.widget_podium, step)
     }
 }

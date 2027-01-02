@@ -188,6 +188,11 @@ class BoxAccountTest {
         check("startDate=1970-01-08T00:00:00" in api.periodRecords(session, 7, 14 * 86400L))
         check("startDate=1970-01-01T00:00:00" in api.periodRecords(session, 14, 14 * 86400L))
         check(runCatching { api.periodRecords(session, 30) }.isFailure)
+        val settings = api.directorySettings(session)
+        val yearly = api.directoryRecords(session, settings, DirectorySlice(DirectoryWindow.YEAR), 365 * 86400L)
+        check("startDate=1970-01-01T00:00:00" in yearly && "endDate=1970-10-03T00:00:00" in yearly)
+        val points = api.directoryRecords(session, settings, DirectorySlice(DirectoryWindow.ALL, true), 365 * 86400L)
+        check("sorting=1" in points && "startDate=" !in points)
         val requests = api.pilotRecords(session, 7200)
         check(requests[0].contains("startDate=1970-01-01T01:59:00"))
         check(requests[1].contains("startDate=1970-01-01T00:59:00"))
@@ -368,6 +373,95 @@ class BoxAccountTest {
             renewals++
             if (exists(club)) save(club, data)
         }
+    }
+
+    @Test fun visiblePortraitsDoNotWaitForAnUnrelatedClubRead() = runBlocking {
+        val sessions = BoxSessions(api, Store()) {}
+        sessions.signIn(club, false) { api.login(club, qr) }
+        val started = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val slow = async {
+            sessions.authorized(club, {
+                started.complete(Unit)
+                check(release.await(8, TimeUnit.SECONDS))
+            }) {}
+        }
+        started.await()
+        try {
+            withTimeout(2_000) {
+                val photos = (1..4).map { id ->
+                    async {
+                        sessions.portrait(club, id.toString()) { request ->
+                            check(URI(request.getString("url")).query.contains("personId=$id"))
+                            check(request.getJSONObject("headers").getString("X-Fast-DeviceToken") == "device")
+                            byteArrayOf(id.toByte())
+                        }
+                    }
+                }
+                photos.forEachIndexed { index, photo -> check(photo.await().single().toInt() == index + 1) }
+            }
+        } finally {
+            release.countDown()
+            slow.await()
+        }
+        check(logins == 1)
+    }
+
+    @Test fun aPortraitInFlightCannotCrossAnAccountChange() = runBlocking {
+        val sessions = BoxSessions(api, Store()) {}
+        sessions.signIn(club, false) { api.login(club, qr) }
+        val started = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val old = async {
+            runCatching {
+                sessions.portrait(club, "12") {
+                    started.complete(Unit)
+                    check(release.await(8, TimeUnit.SECONDS))
+                    byteArrayOf(1)
+                }
+            }
+        }
+        try {
+            withTimeout(3_000) {
+                started.await()
+                sessions.forget(club)
+                sessions.signIn(club, false) { api.login(club, qr) }
+            }
+        } finally { release.countDown() }
+        check(old.await().exceptionOrNull() is CancellationException)
+        check(sessions.portrait(club, "12") { byteArrayOf(2) }.single().toInt() == 2)
+    }
+
+    @Test fun onlyAnUnauthorizedPictureCanTriggerSessionRenewal() = runBlocking {
+        val sessions = BoxSessions(api, Store()) {}
+        sessions.signIn(club, true) { api.login(club, qr) }
+        val denied = runCatching { sessions.portrait(club, "12") { throw Rejected(403) } }
+        check((denied.exceptionOrNull() as? Rejected)?.status == 403)
+        check(logins == 1 && sessions.canRestore(club))
+        val result = sessions.portrait(club, "12") {
+            if (logins == 1) throw Rejected(401)
+            byteArrayOf(4)
+        }
+        check(result.single().toInt() == 4 && logins == 2 && sessions.canRestore(club))
+    }
+
+    @Test fun portraitsRestoreAStoredSessionAndKeepItsPreviousRouteSnapshotIntact() = runBlocking {
+        val store = Store()
+        val session = api.login(club, qr)
+        session.data.getJSONObject("routes").remove("person.picture")
+        store.save(club, session.data)
+        val sessions = BoxSessions(api, store) {}
+        sessions.authorized(club, api::profile) {}
+        val before = checkNotNull(sessions[club]).data
+        val photo = sessions.portrait(club, "63000000000000001") { request ->
+            val url = URI(request.getString("url"))
+            check(url.path == "/api/picture/premium")
+            check("personId=63000000000000001" in url.query)
+            byteArrayOf(3)
+        }
+        check(photo.single().toInt() == 3 && logins == 1)
+        check(sessions[club]?.has("person.picture") == true)
+        check(!before.getJSONObject("routes").has("person.picture"))
     }
 
     @Test fun confirmedSignInSurvivesUnavailableProfileAndRestart() = runBlocking {

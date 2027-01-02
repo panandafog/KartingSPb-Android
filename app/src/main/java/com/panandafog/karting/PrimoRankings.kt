@@ -11,11 +11,12 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Unit, covered: Boolean,
-                           history: Load<Race>, open: (Race) -> Unit) {
+                           history: Load<Race>, open: (Race) -> Unit, widget: WidgetRequest? = null) {
     val config = account.ranking
     var showPublic by rememberSaveable(config?.value("memberID")) { mutableStateOf(false) }
-    var karts by rememberSaveable { mutableStateOf(false) }
-    var days by rememberSaveable { mutableIntStateOf(14) }
+    val initialKarts = widget?.target == WidgetTarget.KARTS
+    var karts by rememberSaveable { mutableStateOf(initialKarts) }
+    var days by rememberSaveable { mutableIntStateOf(if (initialKarts) widget.instance.options.period.days else 14) }
     var retry by remember { mutableIntStateOf(0) }
     RankingControls(karts, { karts = it }) {
         if (karts) RankingPeriod(days) { days = it }
@@ -28,13 +29,13 @@ internal fun PrimoRankings(refresh: Int, account: PrimoAccount, signIn: () -> Un
     if (!karts && config != null && !showPublic) {
         diagnostics()?.Source(Provider.APEX)
         RankingDivider()
-        PrimoBestTimes(account, config, refresh, covered)
+        PrimoBestTimes(account, config, refresh, covered, widget?.takeIf { it.target == WidgetTarget.RANK }?.instance?.query?.period)
         return
     }
     if (karts) {
         diagnostics()?.Source(Provider.KART_CENTER)
         var selected by rememberSaveable(days) { mutableStateOf<Int?>(null) }
-        var average by rememberSaveable { mutableStateOf(false) }
+        var average by rememberSaveable { mutableStateOf(initialKarts) }
         val scores = cachedList(PublicSnapshots.primoKarts, days, refresh to retry) { Primo.karts(days) }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!average, { average = false }, { Text(stringResource(R.string.best)) })

@@ -56,7 +56,7 @@ internal fun PrimoKartRace(model: RacesModel, account: PrimoAccount, target: Rac
             driverRows(drivers, primo = links, source = Provider.KART_CENTER) { selected = it }
         }
         selected?.let { driver ->
-            DetailPage(driver.name, { selected = null }) { LapTable(driver, primo = links) }
+            DetailPage(driver.resultLabel(), { selected = null }) { LapTable(driver, primo = links) }
         }
         if (showAccount) DetailPage(stringResource(R.string.profile), { showAccount = false }) { PrimoScreen(account) }
     }
